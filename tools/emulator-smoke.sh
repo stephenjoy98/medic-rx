@@ -233,8 +233,16 @@ suite_scan() {
     look_at barcode
     expect "UPC 062600388926"
     shot 03-barcode-read 4
-    tap text "Next: the expiry date"
+    tap text "Next: the rest of the box"
+    expect "Looking for 4 things"
+    expect "Next to LOT, L or BATCH"
+    shot 03b-looking-for 1
     look_at date
+    # A number that may be the lot is only used once the person says it is.
+    expect "Is this the lot number?"
+    expect "LOT: K23A17"
+    shot 03c-lot-question 1
+    tap text "Yes, that's it"
     shot 04-date-read 3
     expect "30 September 2028"
     expect "Lot K23A17"
@@ -260,16 +268,23 @@ suite_scan() {
     look_at barcode
     expect "You have one of these already"
     shot 08-known 2
-    tap text "Next: the expiry date"
+    tap text "Next: the rest of the box"
     look_at unsure
+    expect "(L) B4471"
+    tap text "Yes, that's it"
     # The lot is sure, the date isn't.
     expect "Lot B4471"
     expect "2028" not
     shot 09-unsure 2
-    tap text "Skip"
+    # The size and DIN are known from the first box.
+    expect "1 thing left"
+    # Not a tap on "Pick the date": the form says what's needed.
+    tap text "Check it"
     expect "never filled in with a guess"
+    expect "1 box needs a look"
+    # Off without a date: a tap on it must leave the form as it is.
     tap text "Save"
-    expect "Pick the date on the box to save"
+    expect "1 box needs a look"
     shot 10-needs-date 2
     tap desc "Close"
     tap text "Discard"
@@ -318,9 +333,65 @@ suite_scan() {
     tap text "Add"
     expect "Ingredients · 1"
     expect "200 mg"
+    expect "3 boxes need a look"
     shot 14-ingredient-added 2
+
+    # Its picture: a drawn icon in a colour of one's own, then one found on the web.
+    adb shell input swipe 540 700 540 1700 300
+    tap text "Name"
+    adb shell input text "Pen%sneedles"
+    back
+    tap desc "Add a picture"
+    shot 15-picture 2
+    tap text "Use an icon"
+    tap text "Insulin pen"
+    tap desc "Green"
+    shot 16-icon 2
+    tap desc "Your own colour"
+    expect "Colour code"
+    shot 17-own-colour 2
+    local xy
+    xy=$(centre_match desc "Hue")
+    # A fifth of the way along the rainbow, dragged there.
+    # shellcheck disable=SC2086
+    [ -n "$xy" ] && adb shell input swipe $xy 280 "${xy#* }" 600
+    sleep 1
+    expect "#2E9E5B" not
+    shot 18-own-colour-dragged 1
+    tap text "Use it"
+    shot 19-icon-used 2
+    # The real Google Images once, only to look at; what's tested is a page of our own.
+    tap desc "Change the picture"
+    tap text "Find on Google Images"
+    shot 19a-google 6
+    tap desc "Back"
+    adb shell am start -n "$PKG/.ui.MainActivity" --es image_search "http://10.0.2.2:8092/images?q=" > /dev/null
+    sleep 1
+    tap desc "Change the picture"
+    shot 19b-picture-sheet 1
+    tap text "Find on Google Images"
+    shot 19c-found 4
+    adb shell input swipe 540 1000 540 1000 1500
+    expect "Use this picture?"
+    adb shell input swipe 540 1500 640 1500 300
+    shot 19d-fit 1
+    tap text "Use it"
+    shot 19e-found-used 3
+    expect "New package"
+    tap desc "Change the picture"
+    tap text "Remove the picture"
+    expect "Add a picture"
     tap desc "Close"
     tap text "Discard"
+}
+
+# Drags the card called $1 sideways from x $2 to x $3, slowly enough not to be a fling.
+swipe_card() {
+    local xy
+    xy=$(centre_of "$1")
+    if [ -z "$xy" ]; then note "MISSING card \"$1\""; FAILED=1; return; fi
+    adb shell input swipe "$2" "${xy#* }" "$3" "${xy#* }" 700
+    sleep 1
 }
 
 # Suite medicines: a full list, filters, search, using some with undo, correcting, reminders, deleting; light theme.
@@ -328,6 +399,34 @@ suite_medicines() {
     seed
     shot 20-list 3
     expect "Expired"
+    # Held partly open to either side: Use, or Discard for what has expired. Tapping the card closes it.
+    swipe_card "Cough Syrup DM" 200 620
+    expect 'text="Use"'
+    shot 20b-swiped-right 1
+    tap text "Cough Syrup DM"
+    expect 'text="Use"' not
+    swipe_card "Cough Syrup DM" 900 480
+    shot 20c-swiped-left 1
+    tap text "Use"
+    expect "How much did you use?"
+    shot 20d-use 2
+    tap text "Save"
+    expect "Undo"
+    shot 20e-used 1
+    expect "35 of 250 mL"
+    swipe_card "Ibuprofen Extra Strength" 900 480
+    shot 20f-swiped-expired 1
+    tap text "Discard"
+    expect "Discard this medication?"
+    tap text "Keep it"
+    tap text "Ibuprofen Extra Strength"
+    expect "Discard medication"
+    expect "I used some" not
+    shot 20g-expired 2
+    tap text "Discard medication"
+    shot 20h-discard 2
+    tap text "Keep it"
+    back
     tap text "Low · 2"
     shot 21-filter-low 2
     tap text "All · 6"
@@ -393,6 +492,12 @@ suite_medicines() {
     tap text "Delete"
     sleep 2
     expect "All · 5"
+    tap text "Ibuprofen Extra Strength"
+    tap text "Discard medication"
+    tap text "Discard"
+    sleep 2
+    expect "All · 4"
+    shot 34-discarded 1
 }
 
 # Suite app: Settings and its pages, Updates, About, Changelog, the winter switch.

@@ -9,6 +9,7 @@ import io.github.stephenjoy98.medicrx.store.IngredientConverter
 import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.TOLD
 import io.github.stephenjoy98.medicrx.ui.Draft
+import io.github.stephenjoy98.medicrx.ui.Need
 import io.github.stephenjoy98.medicrx.ui.Mark
 import io.github.stephenjoy98.medicrx.ui.matches
 import io.github.stephenjoy98.medicrx.ui.substance
@@ -84,5 +85,21 @@ class PackageTest {
         assertEquals("In 15 months", whenExpires(today.plusMonths(15), today))
         assertTrue(matches(pack(today), "famo 0227"))
         assertFalse(matches(pack(today), "advil"))
+    }
+
+    @Test fun boxesThatNeedALook() {
+        val new = Draft(lowAt = "10")
+        assertEquals(setOf(Need.NAME, Need.EXPIRY, Need.SIZE), new.needs)
+        val full = new.copy(name = "Pepcid", expiry = java.time.LocalDate.of(2028, 9, 30), size = "80", left = "80")
+        assertEquals(emptySet<Need>(), full.needs)
+        assertTrue(full.canSave)
+        assertEquals(setOf(Need.LEFT), full.copy(left = "").needs)
+        assertEquals(setOf(Need.DIN), full.copy(din = "0227").needs)
+        // A lot nobody has confirmed is pointed out, but it isn't needed to save.
+        val asked = full.copy(lot = "7K2041", lotAsk = "(L) 7K2041")
+        assertEquals(setOf(Need.LOT), asked.needs)
+        assertTrue(asked.canSave)
+        // Taking the picture off is remembered when it's saved.
+        assertNull(full.copy(editing = full.toPackage().copy(image = "a.jpg")).toPackage().image)
     }
 }

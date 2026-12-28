@@ -4,6 +4,26 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-28
+
+### Added
+
+- **Swipe a medicine to use some**: swipe its card a little to either side and tap Use, then say how much and when. An expired
+  one has Discard there instead.
+- **Discard expired medicine**: opening it shows when it expired and a red button at the bottom. It asks before anything goes.
+- **The scanner says what it looks for**: the expiry date, how many are in the package, the DIN and the lot, where each is
+  printed, and what's still missing. Point at them in any order.
+- **Lot numbers printed as (L), L, LOT or BATCH**: it asks whether that is the lot before using it.
+- **A picture for each package**: take a photo, find one on Google Images and press and hold it, choose one of yours, or use a
+  drawn icon. There are 12 kinds, from pill strips to insulin pens, in 15 colours or any colour you mix.
+- Pens and needles can be counted too, and a box's "100 pen needles" is read.
+
+### Changed
+
+- **Boxes that need a look are yellow**, with a line at the top that counts them. Save works once the name, expiry date and
+  package size are there.
+- When you used something has a time as well as a day, in the history too.
+
 ## [0.1.2] - 2026-12-28
 
 ### Added

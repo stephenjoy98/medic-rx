@@ -31,7 +31,22 @@ class LabelTextTest {
     @Test fun packageSize() {
         fun size(s: String) = LabelText.read(s, today).size
         for (s in listOf("80 TABLETS", "80 Film-Coated Tablets", "80 TABLETS / COMPRIMÉS", "PEPCID AC\n80 tablets\nEXP 2028 SE")) assertEquals(s, 80.0 to "tablets", size(s))
-        for (s in listOf("20 MG TABLETS", "2 TABLETS", "TAKE 8 TABLETS", "80 TABLETS\n40 TABLETS", "DO NOT TAKE MORE THAN 8 TABLETS", "80")) assertNull(s, size(s))
+        assertEquals(100.0 to "needles", size("100 PEN NEEDLES"))
+        for (s in listOf("20 MG TABLETS", "2 TABLETS", "TAKE 8 TABLETS", "4MM NEEDLES", "80 TABLETS\n40 TABLETS", "DO NOT TAKE MORE THAN 8 TABLETS", "80")) assertNull(s, size(s))
+    }
+
+    @Test fun lotHoweverItsPrinted() {
+        fun lot(s: String) = LabelText.read(s, today).let { it.lot to it.lotText }
+        assertEquals("7K2041" to "(L) 7K2041", lot("(L) 7K2041"))
+        assertEquals("7K2041" to "(L)7K2041", lot("EXP 2028 SE (l)7k2041"))
+        assertEquals("7K2041" to "L: 7K2041", lot("L: 7K2041"))
+        assertEquals("7K2041" to "L 7K2041", lot("L 7K2041"))
+        assertEquals("7K2041" to "BATCH NO. 7K2041", lot("Batch No. 7K2041"))
+        assertEquals("7K2041" to "LOT 7K2041", lot("Lot 7K2041\n(L) 7K2041"))
+        for (s in listOf("(L)", "L 500", "5 L 12345", "GEL 7K2041", "L: EXP", "LOT EXP", "TOTAL: 12345")) assertNull(s, lot(s).first)
+        // The date after an "(L)" could belong to the lot.
+        assertNull(expiry("EXP (L) 2028 SE"))
+        assertEquals(day(2028, 9, 30), expiry("EXP 2028 SE (L) 7K2041"))
     }
 
     @Test fun lotAndDin() {

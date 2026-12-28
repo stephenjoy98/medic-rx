@@ -33,6 +33,11 @@ import java.time.LocalDate
 /** Which side of the package the camera looks for. */
 enum class ScanStep { BARCODE, DATE }
 
+/** What the camera looks for once the barcode is read, and what to point it at. */
+enum class Look(val hint: String) {
+    EXPIRY("Now the side with the expiry date"), SIZE("Now the side that says how many"), DIN("Now the side with the DIN"), LOT("Now the lot number")
+}
+
 /** All that's known so far about the package in front of the camera. */
 data class ScanState(
     val step: ScanStep = ScanStep.BARCODE,
@@ -53,9 +58,22 @@ data class ScanState(
     val expiry: LocalDate? = null,
     val expiryText: String? = null,
     val lot: String? = null,
+    /** [lot] came in the barcode, so nobody had to be asked. */
+    val lotFromBarcode: Boolean = false,
+    /** What may be the lot, with how it's printed; it's only [lot] once the person says so. */
+    val lotAsk: Pair<String, String>? = null,
+    /** What the person said isn't the lot: not asked about again. */
+    val notLot: Set<String> = emptySet(),
     /** How many the box says there are, with their unit. */
     val size: Pair<Double, String>? = null,
 ) {
+    /** The earlier package, if it has the same barcode: then it's the same size too. A DIN is the medicine, not the package. */
+    val twin: MedPackage? get() = known?.takeIf { gtin != null && it.upc == gtin }
+
+    /** What's still to be read off the box, in the order it's asked for. */
+    val missing: List<Look> get() = Look.entries.filter {
+        when (it) { Look.EXPIRY -> expiry == null; Look.SIZE -> size == null && twin == null; Look.DIN -> din == null; Look.LOT -> lot == null }
+    }
     val name: String? get() = known?.name ?: product?.title ?: drug?.brand
 }
 
@@ -84,7 +102,7 @@ object ScanSession {
             is Code.Product -> {
                 Haptics.play(context, Haptic.CONFIRM)
                 val known = Meds.known(code.gtin).firstOrNull()
-                state.update { it.copy(gtin = code.gtin, known = known, expiry = code.expiry, expiryText = null, lot = code.lot, din = it.din ?: known?.din?.ifEmpty { null }) }
+                state.update { it.copy(gtin = code.gtin, known = known, expiry = code.expiry, expiryText = null, lot = code.lot, lotFromBarcode = code.lot != null, din = it.din ?: known?.din?.ifEmpty { null }) }
                 if (known == null) lookUp(context.applicationContext, code.gtin)
             }
         }
@@ -134,13 +152,19 @@ object ScanSession {
         val before = lastLabel
         lastLabel = now
         val expiry = now.expiry?.takeIf { it == before.expiry && s.expiry == null }
-        val lot = now.lot?.takeIf { it == before.lot && s.lot == null }
+        val ask = now.lot?.takeIf { it == before.lot && s.lot == null && s.lotAsk == null && it !in s.notLot }?.let { it to now.lotText.orEmpty() }
         val din = now.din?.takeIf { it == before.din && s.din == null }
         val size = now.size?.takeIf { it == before.size && s.size == null }
-        if (expiry == null && lot == null && din == null && size == null) return
-        state.update { it.copy(expiry = expiry ?: it.expiry, expiryText = if (expiry != null) now.expiryText else it.expiryText, lot = lot ?: it.lot, size = size ?: it.size) }
-        Haptics.play(context, if (expiry != null) Haptic.CONFIRM else Haptic.TAP)
+        if (expiry == null && ask == null && din == null && size == null) return
+        state.update { it.copy(expiry = expiry ?: it.expiry, expiryText = if (expiry != null) now.expiryText else it.expiryText, lotAsk = ask ?: it.lotAsk, size = size ?: it.size) }
+        Haptics.play(context, if (expiry != null || ask != null) Haptic.CONFIRM else Haptic.TAP)
         if (din != null) onDin(din)
+    }
+
+    /** The answer to "Is this the lot number?" */
+    fun onLot(yes: Boolean) = state.update { s ->
+        val (value, _) = s.lotAsk ?: return@update s
+        if (yes) s.copy(lot = value, lotAsk = null) else s.copy(lotAsk = null, notLot = s.notLot + value)
     }
 
     /** A DIN, read or typed: asks Health Canada, unless a package here has it already. */
@@ -176,14 +200,13 @@ object ScanSession {
         fun String?.some() = this?.ifBlank { null }
         val name = pick(From.NAME, k?.name to EARLIER, s.product?.title to BARCODE, s.drug?.brand.some() to CANADA)
         val ingredients = pick(From.INGREDIENTS, s.drug?.ingredients?.ifEmpty { null } to CANADA, k?.ingredients?.ifEmpty { null } to EARLIER)
-        // A DIN is the medicine, not the package, so an earlier package's size counts only for the same barcode.
-        val twin = k?.takeIf { s.gtin != null && it.upc == s.gtin }
+        val twin = s.twin
         val size = pick(From.SIZE, s.size?.first to BOX, twin?.size to EARLIER, s.product?.size to BARCODE)
         if (s.expiry != null) from[From.EXPIRY] = s.expiryText?.let { "Read from the box: $it" } ?: BARCODE
         val shown = size?.let(Amounts::show).orEmpty()
         return Draft(
             scanned = true, name = name.orEmpty(), ingredients = ingredients.orEmpty(), din = s.din.orEmpty(),
-            upc = s.gtin.orEmpty(), lot = s.lot.orEmpty(), expiry = s.expiry, size = shown, left = shown,
+            upc = s.gtin.orEmpty(), lot = s.lot ?: s.lotAsk?.first.orEmpty(), lotAsk = s.lotAsk?.second, expiry = s.expiry, size = shown, left = shown,
             unit = s.size?.second ?: twin?.unit ?: s.product?.unit ?: k?.unit ?: Amounts.UNITS.first(),
             lowAt = twin?.let { Amounts.show(it.lowAt) } ?: Prefs.usualLow.value,
             picture = s.picture ?: k?.let(Meds::picture),

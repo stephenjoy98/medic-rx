@@ -100,7 +100,7 @@ data class Use(
 /** Amounts as people write them. */
 object Amounts {
     /** The units offered, most likely first. */
-    val UNITS = listOf("tablets", "capsules", "mL", "g", "doses", "puffs", "drops", "patches", "sachets", "pieces")
+    val UNITS = listOf("tablets", "capsules", "mL", "g", "doses", "puffs", "drops", "patches", "sachets", "pens", "needles", "pieces")
 
     /** "12", "2.5": no needless zeros, two decimals at most. */
     fun show(v: Double): String = BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()

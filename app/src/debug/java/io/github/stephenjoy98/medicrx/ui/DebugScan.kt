@@ -16,13 +16,15 @@ import java.io.File
 /**
  * Debug builds only, for tools/emulator-smoke.sh, as an emulator has nothing to point a camera at: `--es scan_image <name>`
  * reads a picture in the app's files with the same readers as the camera's frames, a few times, as two frames must agree.
- * `--ez remind true` runs the daily check now, and `--es drug_api <url>` asks tools/fake_health_canada.py instead of Health Canada.
+ * `--ez remind true` runs the daily check now, and `--es drug_api <url>` asks tools/fake_health_canada.py instead of Health Canada;
+ * `--es image_search <url>` searches pictures there instead of on Google.
  */
 object DebugScan {
     fun handle(context: Context, intent: Intent) {
         val app = context.applicationContext
         if (intent.getBooleanExtra("remind", false)) CoroutineScope(Dispatchers.IO).launch { Reminders.checkAll(app) }
         intent.getStringExtra("drug_api")?.let { HealthCanada.api = it }
+        intent.getStringExtra("image_search")?.let { ImageSearch.api = it }
         val name = intent.getStringExtra("scan_image") ?: return
         val bitmap = BitmapFactory.decodeFile(File(app.filesDir, name).path)
         if (bitmap == null) { Log.w("DebugScan", "No picture $name"); return }

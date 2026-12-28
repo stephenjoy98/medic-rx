@@ -30,12 +30,14 @@ import io.github.stephenjoy98.common.settings.rememberResumeTick
 import io.github.stephenjoy98.common.settings.tileShape
 import io.github.stephenjoy98.common.theme.LocalExpressive
 import io.github.stephenjoy98.common.ui.LocalDockInset
+import io.github.stephenjoy98.common.ui.SwipeSnackbarHost
 import io.github.stephenjoy98.common.winter.snowCap
 import io.github.stephenjoy98.medicrx.R
 import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.Meds
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -87,7 +89,14 @@ fun MedicinesScreen(open: (Page) -> Unit) {
     LaunchedEffect(marks) { if (filter != null && marks.values.none { filter in it }) filter = null }
     val shown = remember(all, query, filter, marks) { all.filter { matches(it, query.trim()) && (filter == null || filter in marks.getValue(it.id)) } }
     val outer = if (LocalExpressive.current) 24.dp else 16.dp
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    // The one card that's held open; opening another closes it.
+    var held by remember { mutableStateOf<String?>(null) }
+    var using by rememberSaveable { mutableStateOf<String?>(null) }
+    var discarding by rememberSaveable { mutableStateOf<String?>(null) }
 
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
         Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp + LocalDockInset.current),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -125,12 +134,35 @@ fun MedicinesScreen(open: (Page) -> Unit) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 32.dp))
         }
         itemsIndexed(shown, key = { _, p -> p.id }) { i, p ->
+            val expired = Mark.EXPIRED in marks.getValue(p.id)
             Surface(
                 shape = tileShape(i, shown.size, outer), color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth().animateItem().let { if (i == 0) it.snowCap(outer) else it },
-            ) { PackageRow(p, marks.getValue(p.id), today) { open(Page.Package(p.id)) } }
+            ) {
+                SwipeCard(
+                    if (expired) "Discard" else "Use", if (expired) R.drawable.ic_delete else R.drawable.ic_medication, danger = expired,
+                    // Nothing left to use, and not expired: there's nothing to swipe for.
+                    enabled = expired || p.left > 0, open = held == p.id, onOpen = { held = if (it) p.id else held.takeIf { h -> h != p.id } },
+                    onAct = { held = null; if (expired) discarding = p.id else using = p.id },
+                ) { PackageRow(p, marks.getValue(p.id), today) { if (held != null) held = null else open(Page.Package(p.id)) } }
+            }
         }
     }
+    SwipeSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalDockInset.current))
+    }
+
+    all.firstOrNull { it.id == using }?.let { p ->
+        UseSheet(p, onDismiss = { using = null }) { amount, at ->
+            using = null
+            Haptics.play(Haptic.CONFIRM)
+            scope.launch {
+                val change = Meds.use(p.id, amount, at) ?: return@launch
+                snackbar.currentSnackbarData?.dismiss()
+                if (snackbar.showSnackbar("${Amounts.show(amount, p.unit)} of ${p.name} used", "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) Meds.undo(change)
+            }
+        }
+    }
+    all.firstOrNull { it.id == discarding }?.let { p -> DiscardDialog(p) { discarding = null } }
 }
 
 @Composable
