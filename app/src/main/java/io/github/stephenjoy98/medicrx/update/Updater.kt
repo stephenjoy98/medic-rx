@@ -36,7 +36,7 @@ import java.net.URL
  * installed itself, Android 12 and later let later updates install without asking.
  */
 object Updater {
-    private const val RELEASES = "https://api.github.com/repos/stephenjoy98/medication/releases"
+    private const val RELEASES = "https://api.github.com/repos/stephenjoy98/medic-rx/releases"
     private const val LATEST = "$RELEASES/latest"
     const val CHANNEL_ID = "updates"
     private const val NOTIFICATION_ID = 7

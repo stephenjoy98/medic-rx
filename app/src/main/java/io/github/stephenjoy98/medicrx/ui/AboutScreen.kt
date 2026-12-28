@@ -136,11 +136,11 @@ fun AboutScreen(onBack: () -> Unit, open: (Page) -> Unit) {
                 Column(Modifier.padding(vertical = 8.dp)) {
                     LinkRow(R.drawable.ic_code, "GitHub", "@$GITHUB_USER") { browse(GITHUB_PROFILE) }
                     LinkRow(R.drawable.ic_history, "Changelog", "Everything that changed, version by version") { open(Page.Changelog) }
-                    LinkRow(R.drawable.ic_code, "Source code", "github.com/$GITHUB_USER/medication") {
-                        browse("https://github.com/$GITHUB_USER/medication")
+                    LinkRow(R.drawable.ic_code, "Source code", "github.com/$GITHUB_USER/medic-rx") {
+                        browse("https://github.com/$GITHUB_USER/medic-rx")
                     }
                     LinkRow(R.drawable.ic_description, "Licence", "GNU GPL 3.0 or later") {
-                        browse("https://github.com/$GITHUB_USER/medication/blob/main/LICENSE")
+                        browse("https://github.com/$GITHUB_USER/medic-rx/blob/main/LICENSE")
                     }
                 }
             }

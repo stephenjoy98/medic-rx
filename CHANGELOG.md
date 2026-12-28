@@ -4,6 +4,12 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-28
+
+### Changed
+
+- **MedicRx's page on GitHub has a new address**: github.com/stephenjoy98/medic-rx. Updates and the links in About use it.
+
 ## [0.1.1] - 2026-12-28
 
 ### Changed

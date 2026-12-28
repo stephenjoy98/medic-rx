@@ -5,7 +5,8 @@ docs/ARCHITECTURE.md the code, CHANGELOG.md every release.
 
 ## The project
 
-**MedicRx** (name by the user, 2026-12-28; repo `stephenjoy98/medication`): an Android app that tracks medicine packages at
+**MedicRx** (name by the user, 2026-12-28; repo `stephenjoy98/medic-rx`, renamed by the user from `medication` on 2026-12-28; the old
+address forwards, so 0.1.1 and older still find updates: never make a new repo called `medication`): an Android app that tracks medicine packages at
 home: scan, count, expiry and refill reminders. Same owner and **same rules as heat-map, mycopi, recipes, toolkit, waypoint and
 pulse** (read heat-map's CLAUDE.md and app-common's): mockup first, before/after pictures, SemVer, beta/stable CI, wide dialogs,
 Material Round icons from app-common, M3 Expressive springs, haptics, the settings tree, dock and About page.
@@ -14,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.1.1**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.1.2**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
