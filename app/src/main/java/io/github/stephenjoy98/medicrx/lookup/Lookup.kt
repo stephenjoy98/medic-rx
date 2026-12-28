@@ -58,13 +58,14 @@ object UpcItemDb : ProductLookup {
 
 /** Health Canada's [Drug Product Database](https://health-products.canada.ca/api/documentation/dpd-documentation-en.html). Read-only, no key. */
 object HealthCanada {
-    private const val API = "https://health-products.canada.ca/api/drug"
+    /** Only a debug build in the emulator test changes this (see DebugScan). */
+    @Volatile var api = "https://health-products.canada.ca/api/drug"
 
     /** The medicine with this DIN: its brand name, then its ingredients with their strengths, which take a second question. */
     suspend fun byDin(din: String): Answer<DrugInfo> {
         require(din.length == 8 && din.all { it in '0'..'9' }) { "A DIN is 8 digits" }
-        return when (val drug = ask("$API/drugproduct/?din=$din&lang=en&type=json", ::parseDrug)) {
-            is Answer.Found -> when (val parts = ask("$API/activeingredient/?id=${drug.value.first}&lang=en&type=json", ::parseIngredients)) {
+        return when (val drug = ask("$api/drugproduct/?din=$din&lang=en&type=json", ::parseDrug)) {
+            is Answer.Found -> when (val parts = ask("$api/activeingredient/?id=${drug.value.first}&lang=en&type=json", ::parseIngredients)) {
                 is Answer.Found -> Answer.Found(DrugInfo(din, drug.value.second, parts.value))
                 Answer.Unknown -> Answer.Found(DrugInfo(din, drug.value.second, emptyList()))
                 is Answer.Failed -> parts

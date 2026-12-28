@@ -222,6 +222,11 @@ seed() {
 # Suite scan: a barcode, the date, checking and saving; a date that can't be sure; a pharmacy label; typing in.
 suite_scan() {
     shot 01-empty 4
+    # Its first answer is an error, so the DIN is only filled in if the form asks again.
+    python3 -I tools/fake_health_canada.py 8092 > "$OUT/health-canada.txt" 2>&1 &
+    trap "kill $! 2> /dev/null || true" EXIT
+    adb shell am start -n "$PKG/.ui.MainActivity" --es drug_api http://10.0.2.2:8092 > /dev/null
+    sleep 1
     tap desc "Scan a package"
     shot 02-scan 4
     look_at barcode

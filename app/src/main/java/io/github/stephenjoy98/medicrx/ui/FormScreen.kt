@@ -101,13 +101,18 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
             if (ok) Drafts.edit { copy(picture = f) }
         }
     }
-    fun lookUpDin() {
+    /** Asks Health Canada about the DIN. [byItself], after a scan, it leaves ingredients that were typed meanwhile alone. */
+    fun lookUpDin(byItself: Boolean = false) {
         asking = true
+        dinNote = null
+        val din = d.din
         scope.launch {
-            when (val a = HealthCanada.byDin(d.din)) {
+            when (val a = HealthCanada.byDin(din)) {
                 is Answer.Found -> {
+                    // The DIN may have been corrected while this was on its way.
+                    if (Drafts.current.value?.din != din) { asking = false; return@launch }
                     Drafts.edit {
-                        copy(
+                        if (byItself && ingredients.isNotEmpty()) this else copy(
                             // A name that's already typed is the person's own.
                             name = name.ifBlank { a.value.brand }, ingredients = a.value.ingredients.ifEmpty { ingredients },
                             from = from + (if (a.value.ingredients.isEmpty()) emptyMap() else mapOf(From.INGREDIENTS to CANADA)) + (if (name.isBlank()) mapOf(From.NAME to CANADA) else emptyMap()),
@@ -119,9 +124,12 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
                 Answer.Unknown -> { dinNote = "Health Canada doesn't know this DIN"; Haptics.play(context, Haptic.REJECT) }
                 is Answer.Failed -> { dinNote = "Health Canada: ${a.why.replaceFirstChar(Char::lowercase)}"; Haptics.play(context, Haptic.REJECT) }
             }
+            Drafts.edit { copy(askDin = false) }
             asking = false
         }
     }
+    // Cleared only once there's an answer, so turning the phone meanwhile asks again.
+    LaunchedEffect(d.id) { if (d.askDin && d.din.length == 8) lookUpDin(byItself = true) }
 
     fun close() { if (d.changed || d.scanned) confirmClose = true else onClose() }
     BackHandler(d.changed || d.scanned) { confirmClose = true }
@@ -186,7 +194,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
             })
             Field(
                 "DIN", d.din, { v -> dinNote = null; Drafts.edit { copy(din = v.filter { it in '0'..'9' }.take(8)) } }, Modifier.fillMaxWidth(), icon = R.drawable.ic_tag,
-                hint = "8 digits, on the box", number = true, note = dinNote ?: "Health Canada's number: fills in all the ingredients",
+                hint = "8 digits, on the box", number = true, note = if (asking) "Asking Health Canada…" else dinNote ?: "Health Canada's number: fills in all the ingredients",
                 problem = "A DIN has 8 digits".takeIf { tried && !d.dinOk },
                 end = {
                     val on by Prefs.lookUp.collectAsStateWithLifecycle()

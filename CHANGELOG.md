@@ -10,6 +10,11 @@ Everything that changes in MedicRx, newest first. The format follows
 
 - **MedicRx's page on GitHub has a new address**: github.com/stephenjoy98/medic-rx. Updates and the links in About use it.
 
+### Fixed
+
+- **Ingredients no longer go missing on a slow connection**: if Health Canada hasn't answered when you tap Check it, the next page
+  asks again, shows that it's asking, and fills them in. If it can't be reached, it says so.
+
 ## [0.1.1] - 2026-12-28
 
 ### Changed

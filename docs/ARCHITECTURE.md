@@ -72,4 +72,5 @@ on the lock screen.
 
 `./gradlew testDebugUnitTest` covers barcodes, print, the services' answers, marks and reminders. CI
 (`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs three smoke test suites on emulators (scan, medicines, app) and
-puts their pictures on the `ci-screenshots` branch. The smoke test asks the real services about one ordinary product.
+puts their pictures on the `ci-screenshots` branch. The smoke test asks UPCitemdb about one ordinary
+product, and `tools/fake_health_canada.py` in place of Health Canada, whose first answer there is an error on purpose.

@@ -183,7 +183,8 @@ object ScanSession {
             upc = s.gtin.orEmpty(), lot = s.lot.orEmpty(), expiry = s.expiry, size = shown, left = shown,
             unit = twin?.unit ?: s.product?.unit ?: k?.unit ?: Amounts.UNITS.first(),
             lowAt = twin?.let { Amounts.show(it.lowAt) } ?: Prefs.usualLow.value,
-            picture = s.picture ?: k?.let(Meds::picture), from = from,
+            picture = s.picture ?: k?.let(Meds::picture),
+            askDin = s.din != null && s.drug == null && ingredients == null && Prefs.lookUp.value, from = from,
         )
     }
 
