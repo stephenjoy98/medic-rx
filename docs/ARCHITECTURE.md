@@ -88,4 +88,4 @@ on the lock screen.
 `./gradlew testDebugUnitTest` covers barcodes, print, the services' answers, marks and reminders. CI
 (`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs three smoke test suites on emulators (scan, medicines, app) and
 puts their pictures on the `ci-screenshots` branch. The smoke test asks UPCitemdb about one ordinary
-product, and `tools/fake_health_canada.py` in place of Health Canada and Google Images, whose first answer there is an error on purpose.
+product, and `tools/fake_health_canada.py` in place of Health Canada, Google Images and GitHub's releases, whose first answer there is an error on purpose.

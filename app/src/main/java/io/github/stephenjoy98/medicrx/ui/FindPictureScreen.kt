@@ -94,6 +94,7 @@ fun FindPictureScreen(onBack: () -> Unit) {
             }
             // Always there, so the page doesn't jump when it goes.
             Box(Modifier.fillMaxWidth().height(12.dp), contentAlignment = Alignment.Center) {
+                ProgressHaptics(if (progress in 1..99) progress / 100f else null)
                 if (progress in 1..99) LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
             }
             AndroidView(

@@ -8,6 +8,7 @@ import com.google.mlkit.vision.common.InputImage
 import io.github.stephenjoy98.medicrx.lookup.HealthCanada
 import io.github.stephenjoy98.medicrx.remind.Reminders
 import io.github.stephenjoy98.medicrx.scan.ScanSession
+import io.github.stephenjoy98.medicrx.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -17,7 +18,8 @@ import java.io.File
  * Debug builds only, for tools/emulator-smoke.sh, as an emulator has nothing to point a camera at: `--es scan_image <name>`
  * reads a picture in the app's files with the same readers as the camera's frames, a few times, as two frames must agree.
  * `--ez remind true` runs the daily check now, and `--es drug_api <url>` asks tools/fake_health_canada.py instead of Health Canada;
- * `--es image_search <url>` searches pictures there instead of on Google.
+ * `--es image_search <url>` searches pictures there instead of on Google, and
+ * `--es releases <url>` looks for updates there instead of on GitHub.
  */
 object DebugScan {
     fun handle(context: Context, intent: Intent) {
@@ -25,6 +27,7 @@ object DebugScan {
         if (intent.getBooleanExtra("remind", false)) CoroutineScope(Dispatchers.IO).launch { Reminders.checkAll(app) }
         intent.getStringExtra("drug_api")?.let { HealthCanada.api = it }
         intent.getStringExtra("image_search")?.let { ImageSearch.api = it }
+        intent.getStringExtra("releases")?.let { Updater.releases = it }
         val name = intent.getStringExtra("scan_image") ?: return
         val bitmap = BitmapFactory.decodeFile(File(app.filesDir, name).path)
         if (bitmap == null) { Log.w("DebugScan", "No picture $name"); return }

@@ -174,6 +174,7 @@ for _ in $(seq 1 20); do
 done
 
 FAILED=0
+adb shell setprop log.tag.Haptics VERBOSE
 
 # Notes whether the screen has a text or description that contains $1 (or, with "not" as $2, that it hasn't).
 expect() {
@@ -220,12 +221,28 @@ seed() {
     sleep 3
 }
 
+# Starts the stand-ins for Health Canada, Google Images and GitHub, once.
+fake_services() {
+    [ -n "${FAKE:-}" ] && return
+    python3 -I tools/fake_health_canada.py 8092 > "$OUT/health-canada.txt" 2>&1 &
+    FAKE=$!
+    trap 'kill "$FAKE" 2> /dev/null || true' EXIT
+    sleep 1
+}
+
+# Whether $1 (a kind in app-common's Haptic) was played so far: an emulator can't be felt, but it says so in the log.
+felt() {
+    local n
+    n=$(adb logcat -d -s Haptics:V | grep -c "Haptics *: $1")
+    note "felt $1 $n times"
+    [ "$n" -gt 0 ] || FAILED=1
+}
+
 # Suite scan: a barcode, the date, checking and saving; a date that can't be sure; a pharmacy label; typing in.
 suite_scan() {
     shot 01-empty 4
     # Its first answer is an error, so the DIN is only filled in if the form asks again.
-    python3 -I tools/fake_health_canada.py 8092 > "$OUT/health-canada.txt" 2>&1 &
-    trap "kill $! 2> /dev/null || true" EXIT
+    fake_services
     adb shell am start -n "$PKG/.ui.MainActivity" --es drug_api http://10.0.2.2:8092 > /dev/null
     sleep 1
     tap desc "Scan a package"
@@ -357,6 +374,7 @@ suite_scan() {
     [ -n "$xy" ] && adb shell input swipe $xy 280 "${xy#* }" 600
     sleep 1
     expect "#2E9E5B" not
+    felt STEP
     shot 18-own-colour-dragged 1
     tap text "Use it"
     shot 19-icon-used 2
@@ -527,6 +545,25 @@ suite_app() {
     back
     tap_scrolling text "Updates"
     shot 47-updates 4
+    fake_services
+    adb shell am start -n "$PKG/.ui.MainActivity" --es releases http://10.0.2.2:8092/releases > /dev/null
+    tap text "Check now"
+    expect "Made-up feature 1"
+    shot 47b-update-notes 2
+    local xy
+    xy=$(centre_match prefix "Made-up feature 1")
+    # shellcheck disable=SC2086
+    [ -n "$xy" ] && for _ in 1 2 3 4; do adb shell input swipe ${xy% *} "$((${xy#* } + 150))" ${xy% *} "$((${xy#* } - 350))" 300; done
+    expect "The last line of the notes."
+    shot 47c-update-notes-end 1
+    tap text "Download and install"
+    shot 47d-downloading 3
+    sleep 7
+    expect "Couldn't download"
+    felt progress
+    # Found again, it's offered in a sheet back on the first page (see the end).
+    tap text "Check now"
+    expect "Download and install"
     back
     tap_scrolling text "About MedicRx"
     shot 48-about 3
@@ -541,6 +578,9 @@ suite_app() {
     shot 51-about-bottom 2
     back
     back
+    expect "A new version is available"
+    shot 51b-update-sheet 2
+    tap text "Later"
     shot 52-home 2
     expect "No medicines yet"
 }

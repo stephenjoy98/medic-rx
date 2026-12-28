@@ -23,6 +23,17 @@ asked = 0
 IMAGES = b"<meta name=viewport content='width=device-width'><body style='margin:0'><p>Results</p><a href='/shop'><img src='/box.png' style='width:100%'></a>"
 
 
+# In place of GitHub's releases (--es releases http://10.0.2.2:<port>/releases): notes long enough to scroll, and a download that
+# breaks off after a few seconds, so nothing gets installed.
+SIZE = 2_000_000
+RELEASE = {
+    "tag_name": "v0.99.0-beta.1", "draft": False, "html_url": "",
+    "body": "### Added\n\n" + "".join(f"- **Made-up feature {n}**: a line about it that is long enough\n  to go over two lines.\n" for n in range(1, 13))
+            + "\n### Fixed\n\n- The last line of the notes.\n\n---\n<!-- build: 0000000 -->",
+    "assets": [{"name": "medicrx-0.99.0-debug.apk", "size": SIZE, "browser_download_url": f"http://10.0.2.2:{PORT}/apk"}],
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         global asked
@@ -37,8 +48,19 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if url.path == "/apk":
+            self.send_response(200)
+            self.send_header("Content-Length", str(SIZE))
+            self.end_headers()
+            for _ in range(16):
+                self.wfile.write(bytes(SIZE // 20))
+                time.sleep(0.5)
+            self.close_connection = True
+            return
         code, rows = 200, []
-        if url.path.startswith("/drugproduct"):
+        if url.path.startswith("/releases"):
+            rows = RELEASE if url.path.endswith("/latest") else [RELEASE]
+        elif url.path.startswith("/drugproduct"):
             asked += 1
             if asked == 1:
                 code = 503

@@ -62,10 +62,11 @@ fun IconScreen(onBack: () -> Unit) {
     LaunchedEffect(own, scroll.maxValue) { if (own) scroll.animateScrollTo(scroll.maxValue, spring) }
     Scaffold(topBar = {
         TopAppBar(title = { Text("Use an icon") }, navigationIcon = { BackButton(onBack) }, actions = {
-            Button(modifier = Modifier.padding(end = 12.dp), onClick = tapped(Haptic.CONFIRM) {
+            Button(modifier = Modifier.padding(end = 12.dp), onClick = tapped {
                 scope.launch {
                     val f = withContext(Dispatchers.IO) { draftFile(context, "icon").also { kind.save(it, colour) } }
                     Drafts.edit { copy(picture = f) }
+                    Haptics.play(context, Haptic.CONFIRM)
                     onBack()
                 }
             }) { Text("Use it") }
@@ -158,15 +159,20 @@ private fun OwnColour(start: Int, onChange: (Int) -> Unit) {
     var light by rememberSaveable { mutableFloatStateOf(first[2]) }
     var text by rememberSaveable { mutableStateOf(hex(start)) }
     val change by rememberUpdatedState(onChange)
+    val context = LocalContext.current
+    // Something to feel along the bar, and across and down the box: few enough that it stays ticks.
+    val hues = rememberNotches(18)
+    val across = rememberNotches(10)
+    val down = rememberNotches(10)
     fun moved() { val c = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, light)); text = hex(c); change(c) }
 
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            fun shade(p: Offset, w: Int, h: Int) { sat = (p.x / w).coerceIn(0f, 1f); light = 1f - (p.y / h).coerceIn(0f, 1f); moved() }
+            fun shade(p: Offset, w: Int, h: Int) { sat = (p.x / w).coerceIn(0f, 1f); light = 1f - (p.y / h).coerceIn(0f, 1f); across.at(sat); down.at(light); moved() }
             Canvas(
                 Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(16.dp)).semantics { contentDescription = "Shade" }
-                    .pointerInput(Unit) { detectTapGestures { shade(it, size.width, size.height) } }
-                    .pointerInput(Unit) { detectDragGestures { c, _ -> c.consume(); shade(c.position, size.width, size.height) } },
+                    .pointerInput(Unit) { detectTapGestures { across.reset(); down.reset(); shade(it, size.width, size.height); Haptics.play(context, Haptic.SELECT) } }
+                    .pointerInput(Unit) { detectDragGestures(onDragStart = { across.reset(); down.reset() }) { c, _ -> c.consume(); shade(c.position, size.width, size.height) } },
             ) {
                 drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(hue.coerceIn(0f, 360f), 1f, 1f))))
                 drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
@@ -174,11 +180,11 @@ private fun OwnColour(start: Int, onChange: (Int) -> Unit) {
                 drawCircle(Color.White, 10.dp.toPx(), at, style = Stroke(3.dp.toPx()))
                 drawCircle(Color.Black.copy(alpha = 0.4f), 12.dp.toPx(), at, style = Stroke(1.dp.toPx()))
             }
-            fun turn(x: Float, w: Int) { hue = (x / w).coerceIn(0f, 1f) * 360f; moved() }
+            fun turn(x: Float, w: Int) { hue = (x / w).coerceIn(0f, 1f) * 360f; hues.at(hue / 360f); moved() }
             Canvas(
                 Modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(16.dp)).semantics { contentDescription = "Hue" }
-                    .pointerInput(Unit) { detectTapGestures { turn(it.x, size.width) } }
-                    .pointerInput(Unit) { detectDragGestures { c, _ -> c.consume(); turn(c.position.x, size.width) } },
+                    .pointerInput(Unit) { detectTapGestures { hues.reset(); turn(it.x, size.width); Haptics.play(context, Haptic.SELECT) } }
+                    .pointerInput(Unit) { detectDragGestures(onDragStart = { hues.reset() }) { c, _ -> c.consume(); turn(c.position.x, size.width) } },
             ) {
                 drawRect(Brush.horizontalGradient(RAINBOW))
                 val r = 12.dp.toPx()
