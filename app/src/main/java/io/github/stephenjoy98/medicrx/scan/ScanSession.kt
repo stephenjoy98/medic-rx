@@ -172,15 +172,14 @@ object ScanSession {
         fun <T> pick(field: From, vararg options: Pair<T?, String>): T? = options.firstOrNull { it.first != null }?.also { from[field] = it.second }?.first
         fun String?.some() = this?.ifBlank { null }
         val name = pick(From.NAME, k?.name to EARLIER, s.product?.title to BARCODE, s.drug?.brand.some() to CANADA)
-        val ingredient = pick(From.INGREDIENT, s.drug?.ingredient.some() to CANADA, k?.ingredient.some() to EARLIER)
-        val strength = pick(From.STRENGTH, s.drug?.strength.some() to CANADA, k?.strength.some() to EARLIER)
+        val ingredients = pick(From.INGREDIENTS, s.drug?.ingredients?.ifEmpty { null } to CANADA, k?.ingredients?.ifEmpty { null } to EARLIER)
         // A DIN is the medicine, not the package, so an earlier package's size counts only for the same barcode.
         val twin = k?.takeIf { s.gtin != null && it.upc == s.gtin }
         val size = pick(From.SIZE, twin?.size to EARLIER, s.product?.size to BARCODE)
         if (s.expiry != null) from[From.EXPIRY] = s.expiryText?.let { "Read from the box: $it" } ?: BARCODE
         val shown = size?.let(Amounts::show).orEmpty()
         return Draft(
-            scanned = true, name = name.orEmpty(), ingredient = ingredient.orEmpty(), strength = strength.orEmpty(), din = s.din.orEmpty(),
+            scanned = true, name = name.orEmpty(), ingredients = ingredients.orEmpty(), din = s.din.orEmpty(),
             upc = s.gtin.orEmpty(), lot = s.lot.orEmpty(), expiry = s.expiry, size = shown, left = shown,
             unit = twin?.unit ?: s.product?.unit ?: k?.unit ?: Amounts.UNITS.first(),
             lowAt = twin?.let { Amounts.show(it.lowAt) } ?: Prefs.usualLow.value,

@@ -34,10 +34,10 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
 - `docs/design/medication-1.0-mockup.png` (`mock.py`, `mock.js`): **approved** by the user (2026-12-28).
 - **Icon**: the user's picture `docs/design/logo-source.png`, a *temporary* icon "until a better one is finalized", with their
   changes: a score line on both round pills, and the round pills slightly bigger. `tools/make_launcher_icon.py` redraws it as
-  vectors and makes `icon-options.png` with two suggestions (barcode capsule, framed capsule). No pick yet.
-- `docs/design/shared-list-mockup.png` (`mock_shared.py`): sign-in, backup and the shared list, sent 2026-12-28, **not approved yet**.
+  vectors and makes `icon-options.png` with two suggestions. **The user picked B, the framed capsule** (2026-12-28); it's the launcher icon.
+- `docs/design/shared-list-mockup.png` (`mock_shared.py`): sign-in, backup and the shared list, **approved** (2026-12-28).
 
-- `docs/design/suggest-and-codes-mockup.png` (`mock_suggest.py`), sent 2026-12-28, **not approved yet**. The user's asks that day:
+- `docs/design/suggest-and-codes-mockup.png` (`mock_suggest.py`), **approved** (2026-12-28). The user's asks that day:
   suggest that a product's name or picture changed or that there's a new version (their BD Nano Pro 4 mm pen needles are sold
   under another name now, Embecta by what they wrote); ingredients as a list (one, several, none for supplies); when a barcode isn't
   in the shared list yet, offer to scan every other code on the box. `Codes` reads GS1 Digital Link QR codes already; the camera
@@ -45,7 +45,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
 
 ## Plan
 
-- **0.1.0**: the approved mockup, on the phone only.
+- **0.1.0**: the approved mockup, on the phone only, with ingredients as a list. "Merge and release as beta once done" (user, 2026-12-28).
 - **0.2.0 Google sign-in and backup with Firebase and Firestore** (user, 2026-12-28): app-common's `AccountPage` and `BackupPage`,
   as in Cookbook Recipes. Needs the user's Firebase project (Android app with the SHA-1 above, Google sign-in, Firestore) and the
   `GOOGLE_SERVICES_JSON` repo secret; the app must build without it.

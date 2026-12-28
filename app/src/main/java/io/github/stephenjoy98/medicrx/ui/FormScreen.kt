@@ -29,11 +29,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stephenjoy98.common.haptics.*
+import io.github.stephenjoy98.common.settings.SettingRow
+import io.github.stephenjoy98.common.settings.tileShape
+import io.github.stephenjoy98.common.theme.LocalExpressive
 import io.github.stephenjoy98.medicrx.R
 import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.lookup.Answer
 import io.github.stephenjoy98.medicrx.lookup.HealthCanada
 import io.github.stephenjoy98.medicrx.store.Amounts
+import io.github.stephenjoy98.medicrx.store.Ingredient
 import io.github.stephenjoy98.medicrx.store.Meds
 import io.github.stephenjoy98.medicrx.store.Pictures
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +65,8 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
     var pickDate by rememberSaveable { mutableStateOf(false) }
     var confirmClose by rememberSaveable { mutableStateOf(false) }
     var tried by rememberSaveable { mutableStateOf(false) }
+    // The place of the ingredient in the dialog; one past the last is a new one.
+    var editIngredient by rememberSaveable { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
     var dinNote by remember(d.id) { mutableStateOf<String?>(null) }
     var asking by remember { mutableStateOf(false) }
@@ -99,8 +105,8 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
                     Drafts.edit {
                         copy(
                             // A name that's already typed is the person's own.
-                            name = name.ifBlank { a.value.brand }, ingredient = a.value.ingredient, strength = a.value.strength,
-                            from = from + (From.INGREDIENT to CANADA) + (From.STRENGTH to CANADA) + (if (name.isBlank()) mapOf(From.NAME to CANADA) else emptyMap()),
+                            name = name.ifBlank { a.value.brand }, ingredients = a.value.ingredients.ifEmpty { ingredients },
+                            from = from + (if (a.value.ingredients.isEmpty()) emptyMap() else mapOf(From.INGREDIENTS to CANADA)) + (if (name.isBlank()) mapOf(From.NAME to CANADA) else emptyMap()),
                         )
                     }
                     dinNote = "${a.value.brand}, says Health Canada"
@@ -153,11 +159,9 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
                 Field("Name", d.name, { v -> Drafts.edit(From.NAME) { copy(name = v) } }, Modifier.weight(1f), note = d.from[From.NAME],
                     problem = "Needed".takeIf { tried && d.name.isBlank() }, words = true)
             }
-            Pair({ m ->
-                Field("Ingredient", d.ingredient, { v -> Drafts.edit(From.INGREDIENT) { copy(ingredient = v) } }, m, note = d.from[From.INGREDIENT], hint = "Optional", words = true)
-            }, { m ->
-                Field("Strength", d.strength, { v -> Drafts.edit(From.STRENGTH) { copy(strength = v) } }, m, note = d.from[From.STRENGTH], hint = "Optional")
-            })
+            Ingredients(d.ingredients, d.from[From.INGREDIENTS], onEdit = { editIngredient = it }) { i ->
+                Drafts.edit(From.INGREDIENTS) { copy(ingredients = ingredients.filterIndexed { n, _ -> n != i }) }
+            }
             PressField(
                 "Expiry date", d.expiry?.let(::showDate).orEmpty(), Modifier.fillMaxWidth(), R.drawable.ic_event, R.drawable.ic_edit, hint = "Pick the date on the box",
                 note = d.from[From.EXPIRY] ?: if (d.expiry == null) "Needed to save. It's never filled in with a guess." else null,
@@ -176,7 +180,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
             })
             Field(
                 "DIN", d.din, { v -> dinNote = null; Drafts.edit { copy(din = v.filter { it in '0'..'9' }.take(8)) } }, Modifier.fillMaxWidth(), icon = R.drawable.ic_tag,
-                hint = "8 digits, on the box", number = true, note = dinNote ?: "Health Canada's number: fills in the ingredient and strength",
+                hint = "8 digits, on the box", number = true, note = dinNote ?: "Health Canada's number: fills in all the ingredients",
                 problem = "A DIN has 8 digits".takeIf { tried && !d.dinOk },
                 end = {
                     val on by Prefs.lookUp.collectAsStateWithLifecycle()
@@ -192,6 +196,12 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
     }
 
     if (pickDate) ExpiryDialog(d.expiry, { pickDate = false }) { v -> pickDate = false; Drafts.edit(From.EXPIRY) { copy(expiry = v) } }
+    editIngredient?.let { at ->
+        IngredientDialog(d.ingredients.getOrNull(at), { editIngredient = null }) { v ->
+            editIngredient = null
+            Drafts.edit(From.INGREDIENTS) { copy(ingredients = if (at in ingredients.indices) ingredients.mapIndexed { n, old -> if (n == at) v else old } else ingredients + v) }
+        }
+    }
     if (confirmClose) WideAlertDialog(
         onDismiss = { confirmClose = false }, title = if (d.editing == null) "Discard this package?" else "Discard your changes?",
         confirm = { TextButton(onClick = tapped(Haptic.REJECT) { confirmClose = false; onClose() }) { Text("Discard") } },
@@ -200,6 +210,48 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
 }
 
 private const val CANADA = "Health Canada"
+
+/** What's in it: one, several or none, each with its strength. A tap changes one, the cross takes it off. */
+@Composable
+private fun Ingredients(list: List<Ingredient>, from: String?, onEdit: (Int) -> Unit, onRemove: (Int) -> Unit) = Column {
+    Text(
+        if (list.isEmpty()) "Ingredients" else "Ingredients · ${list.size}", style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp),
+    )
+    val outer = if (LocalExpressive.current) 24.dp else 16.dp
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        list.forEachIndexed { i, x ->
+            Surface(shape = tileShape(i, list.size + 1, outer), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SettingRow(R.drawable.ic_science, x.name, from, onClick = { onEdit(i) }) }
+                    if (x.strength.isNotEmpty()) Text(x.strength, style = MaterialTheme.typography.titleMedium, modifier = Modifier.widthIn(max = 120.dp))
+                    TipIconButton(R.drawable.ic_close, "Remove ${x.name}", { onRemove(i) })
+                }
+            }
+        }
+        Surface(shape = tileShape(list.size, list.size + 1, outer), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            SettingRow(R.drawable.ic_add, "Add an ingredient", if (list.isEmpty()) "None for things like needles or test strips" else null, onClick = { onEdit(list.size) })
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+}
+
+@Composable
+private fun IngredientDialog(old: Ingredient?, onDismiss: () -> Unit, onSave: (Ingredient) -> Unit) {
+    var name by rememberSaveable { mutableStateOf(old?.name.orEmpty()) }
+    var strength by rememberSaveable { mutableStateOf(old?.strength.orEmpty()) }
+    WideAlertDialog(
+        onDismiss, if (old == null) "Add an ingredient" else "Change the ingredient",
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field("Ingredient", name, { name = it }, Modifier.fillMaxWidth(), words = true)
+                Field("Strength", strength, { strength = it }, Modifier.fillMaxWidth(), hint = "Such as 20 mg")
+            }
+        },
+        confirm = { TextButton(enabled = name.isNotBlank(), onClick = tapped { onSave(Ingredient(name.trim(), strength.trim())) }) { Text(if (old == null) "Add" else "Change") } },
+        dismiss = { TextButton(onClick = tapped(onClick = onDismiss)) { Text("Cancel") } },
+    )
+}
 
 /** Two fields side by side. */
 @Composable

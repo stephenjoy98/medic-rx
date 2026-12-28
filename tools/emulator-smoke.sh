@@ -223,6 +223,8 @@ suite_scan() {
     shot 05-check 3
     expect "Check it against the box"
     expect "Read from the box: 2028 SE"
+    expect "Famotidine"
+    expect "20 mg"
     adb shell input swipe 540 1700 540 700 300
     shot 06-check-lower 2
     # UPCitemdb may not answer (it has a daily limit): then the size has to be typed.
@@ -268,7 +270,18 @@ suite_scan() {
     shot 11-pharmacy 2
     tap text "Type it all in"
     shot 12-type-in 3
-    back
+    tap text "Add an ingredient"
+    tap text "Ingredient"
+    adb shell input text "Ibuprofen"
+    tap text "Strength"
+    adb shell input text "200%smg"
+    shot 13-ingredient 2
+    tap text "Add"
+    expect "Ingredients · 1"
+    expect "200 mg"
+    shot 14-ingredient-added 2
+    tap desc "Close"
+    tap text "Discard"
 }
 
 # Suite medicines: a full list, filters, search, using some with undo, correcting, reminders, deleting; light theme.

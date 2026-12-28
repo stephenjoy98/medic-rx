@@ -285,7 +285,7 @@ private fun DateCard(s: ScanState, onPick: () -> Unit, onCheck: () -> Unit) {
         if (s.din != null) add {
             Found(R.drawable.ic_health_and_safety, "DIN ${s.din}", when {
                 s.lookingUpDin -> "Asking Health Canada…"
-                s.drug != null -> listOf(s.drug.brand, s.drug.strength).filter { it.isNotEmpty() }.joinToString(" · ")
+                s.drug != null -> (listOf(s.drug.brand) + s.drug.ingredients).joinToString(" · ")
                 else -> s.dinNote
             }, busy = s.lookingUpDin, ok = s.drug != null)
         }

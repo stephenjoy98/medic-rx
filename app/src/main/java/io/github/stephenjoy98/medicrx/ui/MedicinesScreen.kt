@@ -63,7 +63,7 @@ enum class Mark(@DrawableRes val icon: Int, val label: String, private val dark:
 
 /** Whether every word of [query] is somewhere in [p]'s name, ingredient, numbers or notes. */
 fun matches(p: MedPackage, query: String): Boolean {
-    val hay = listOf(p.name, p.ingredient, p.strength, p.din, p.upc, p.lot, p.notes).joinToString("\n").lowercase()
+    val hay = listOf(p.name, p.din, p.upc, p.lot, p.notes, *p.ingredients.toTypedArray()).joinToString("\n").lowercase()
     return query.lowercase().split(Regex("\\s+")).all { it in hay }
 }
 
@@ -153,8 +153,8 @@ private fun SearchField(query: String, onChange: (String) -> Unit) = TextField(
     ),
 )
 
-/** "Famotidine 20 mg", or whichever of the two there is. */
-fun substance(p: MedPackage) = listOf(p.ingredient, p.strength).filter { it.isNotBlank() }.joinToString(" ")
+/** "Famotidine 20 mg"; several are joined with " + ". Empty when there are none. */
+fun substance(p: MedPackage) = p.ingredients.joinToString(" + ")
 
 private val MONTH = DateTimeFormatter.ofPattern("MMM yyyy")
 private val DAY = DateTimeFormatter.ofPattern("d MMM")

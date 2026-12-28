@@ -3,6 +3,7 @@ package io.github.stephenjoy98.medicrx
 import io.github.stephenjoy98.medicrx.lookup.HealthCanada
 import io.github.stephenjoy98.medicrx.lookup.Titles
 import io.github.stephenjoy98.medicrx.lookup.UpcItemDb
+import io.github.stephenjoy98.medicrx.store.Ingredient
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -16,11 +17,11 @@ class LookupTest {
 
     @Test fun ingredients() {
         val one = """[{"dosage_unit":"","dosage_value":"","drug_code":75884,"ingredient_name":"FAMOTIDINE","strength":"20","strength_unit":"MG"}]"""
-        assertEquals("Famotidine" to "20 mg", HealthCanada.parseIngredients(one))
+        assertEquals(listOf(Ingredient("Famotidine", "20 mg")), HealthCanada.parseIngredients(one))
         val syrup = """[{"dosage_unit":"ML","dosage_value":"5","ingredient_name":"ACETAMINOPHEN","strength":"160","strength_unit":"MG"}]"""
-        assertEquals("Acetaminophen" to "160 mg/5 mL", HealthCanada.parseIngredients(syrup))
+        assertEquals(listOf(Ingredient("Acetaminophen", "160 mg/5 mL")), HealthCanada.parseIngredients(syrup))
         val two = """[{"ingredient_name":"IBUPROFEN","strength":"200","strength_unit":"MG"},{"ingredient_name":"PSEUDOEPHEDRINE HYDROCHLORIDE","strength":"30","strength_unit":"MG"}]"""
-        assertEquals("Ibuprofen + Pseudoephedrine Hydrochloride" to "200 mg + 30 mg", HealthCanada.parseIngredients(two))
+        assertEquals(listOf(Ingredient("Ibuprofen", "200 mg"), Ingredient("Pseudoephedrine Hydrochloride", "30 mg")), HealthCanada.parseIngredients(two))
     }
 
     @Test fun product() {

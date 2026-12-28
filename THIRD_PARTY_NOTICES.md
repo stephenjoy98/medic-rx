@@ -21,6 +21,6 @@ Asked over the internet, not included:
 
 Test-only: JUnit 4 (EPL-1.0), org.json (public domain).
 
-The app icon is drawn after the owner's own picture (`docs/design/logo-source.png`).
+The app icon is drawn for this app by `tools/make_launcher_icon.py`.
 
 The Apache License 2.0 is available at <https://www.apache.org/licenses/LICENSE-2.0>.

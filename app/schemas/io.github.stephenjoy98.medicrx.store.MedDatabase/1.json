@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "dddf164103fed258b3e3061302e0f0ee",
+    "identityHash": "6dfd4e30777c130d540e3d20017c57ce",
     "entities": [
       {
         "tableName": "packages",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `ingredient` TEXT NOT NULL, `strength` TEXT NOT NULL, `din` TEXT NOT NULL, `upc` TEXT NOT NULL, `image` TEXT, `size` REAL NOT NULL, `quantity_left` REAL NOT NULL, `unit` TEXT NOT NULL, `expiry` TEXT NOT NULL, `lot` TEXT NOT NULL, `low_at` REAL NOT NULL, `notes` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `quiet_soon` INTEGER NOT NULL, `quiet_expired` INTEGER NOT NULL, `quiet_low` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `ingredients` TEXT NOT NULL, `din` TEXT NOT NULL, `upc` TEXT NOT NULL, `image` TEXT, `size` REAL NOT NULL, `quantity_left` REAL NOT NULL, `unit` TEXT NOT NULL, `expiry` TEXT NOT NULL, `lot` TEXT NOT NULL, `low_at` REAL NOT NULL, `notes` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `quiet_soon` INTEGER NOT NULL, `quiet_expired` INTEGER NOT NULL, `quiet_low` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -21,14 +21,8 @@
             "notNull": true
           },
           {
-            "fieldPath": "ingredient",
-            "columnName": "ingredient",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "strength",
-            "columnName": "strength",
+            "fieldPath": "ingredients",
+            "columnName": "ingredients",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -218,7 +212,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'dddf164103fed258b3e3061302e0f0ee')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6dfd4e30777c130d540e3d20017c57ce')"
     ]
   }
 }

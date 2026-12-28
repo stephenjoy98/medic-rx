@@ -4,11 +4,14 @@ import io.github.stephenjoy98.medicrx.remind.About
 import io.github.stephenjoy98.medicrx.remind.ReminderRules
 import io.github.stephenjoy98.medicrx.remind.Reminders
 import io.github.stephenjoy98.medicrx.store.Amounts
+import io.github.stephenjoy98.medicrx.store.Ingredient
+import io.github.stephenjoy98.medicrx.store.IngredientConverter
 import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.TOLD
 import io.github.stephenjoy98.medicrx.ui.Draft
 import io.github.stephenjoy98.medicrx.ui.Mark
 import io.github.stephenjoy98.medicrx.ui.matches
+import io.github.stephenjoy98.medicrx.ui.substance
 import io.github.stephenjoy98.medicrx.ui.whenExpires
 import org.junit.Assert.*
 import org.junit.Test
@@ -19,7 +22,7 @@ class PackageTest {
     private val today = LocalDate.of(2026, 12, 28)
     private val rules = ReminderRules(soon = true, soonDays = 60, expired = true, low = true)
     private fun pack(expiry: LocalDate, left: Double = 40.0) = MedPackage(
-        id = "a", name = "Pepcid AC", ingredient = "Famotidine", strength = "20 mg", din = "02273357", upc = "062600388926",
+        id = "a", name = "Pepcid AC", ingredients = listOf(Ingredient("Famotidine", "20 mg")), din = "02273357", upc = "062600388926",
         size = 80.0, left = left, unit = "tablets", expiry = expiry.toString(), lowAt = 10.0, createdAt = 0, updatedAt = 0,
     )
     private fun due(p: MedPackage) = Reminders.due(p, today, 1_000, rules)
@@ -52,6 +55,15 @@ class PackageTest {
         assertFalse(d.copy(expiry = today, left = "81").canSave)
         assertFalse(d.copy(expiry = today, din = "123").canSave)
         assertFalse(d.copy(expiry = today, name = " ").canSave)
+    }
+
+    @Test fun ingredientsAreAList() {
+        val two = listOf(Ingredient("Ibuprofen", "200 mg"), Ingredient("Pseudoephedrine", "30 mg"))
+        val c = IngredientConverter()
+        for (list in listOf(two, two.take(1), emptyList(), listOf(Ingredient("Zinc \"Zn\"")))) assertEquals(list, c.read(c.write(list)))
+        assertEquals("Ibuprofen 200 mg + Pseudoephedrine 30 mg", substance(pack(today).copy(ingredients = two)))
+        assertEquals("", substance(pack(today).copy(ingredients = emptyList())))
+        assertTrue(matches(pack(today).copy(ingredients = two), "pseudo"))
     }
 
     @Test fun amounts() {

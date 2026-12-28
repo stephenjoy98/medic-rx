@@ -75,7 +75,7 @@ private val FEATURES = listOf(
     R.drawable.ic_inventory_2 to "Counts what's left: note what you used, put the count right, and see when a package runs low",
     R.drawable.ic_notifications to "Reminds you 30, 60 or 90 days before a package expires, once it has expired, and when it's time for a refill, at the time you choose",
     R.drawable.ic_rule to "Shows everything it found, and where from, for you to check before anything is saved",
-    R.drawable.ic_health_and_safety to "Looks up the ingredient and strength by DIN in Health Canada's Drug Product Database",
+    R.drawable.ic_health_and_safety to "Lists every ingredient with its strength, looked up by DIN in Health Canada's Drug Product Database",
     R.drawable.ic_medication to "Keeps several packages of the same medicine apart, each with its own expiry date and count",
     R.drawable.ic_lock to "Keeps pharmacy labels private: their barcodes are never looked up, saved or sent",
     R.drawable.ic_search to "Search names, ingredients, DINs and notes; filter by expired, soon and low",

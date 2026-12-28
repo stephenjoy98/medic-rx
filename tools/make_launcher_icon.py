@@ -1,11 +1,12 @@
-"""Draws the launcher icon: the owner's picture (docs/design/logo-source.png) redrawn as vectors, with their two changes: a
-score line on both round pills, and the round pills a bit bigger.
+"""Draws the launcher icon: a capsule in the corners of the scanner's frame, which the owner picked (2026-12-28) over their own
+picture (docs/design/logo-source.png, redrawn here with a score line on both round pills and the pills bigger) and a barcode
+capsule.
 
     pip install shapely cairosvg pillow
     python3 tools/make_launcher_icon.py
 
 Writes drawable/ic_launcher_{foreground,monochrome}.xml, docs/design/icon-256.png (for the apps list in app-common) and
-docs/design/icon-options.png (the owner's picture, this icon, and two suggestions).
+docs/design/icon-options.png (all of them side by side).
 """
 import io
 import math
@@ -46,7 +47,7 @@ def tablet(cx, cy, s, tilt, line):
 
 
 def owners():
-    """The icon in use: [(shape, colour, alpha)], back to front."""
+    """The owner's picture redrawn: [(shape, colour, alpha)], back to front."""
     red, cream = capsule(570, 601, 145, 193, 30, 39)
     back = tablet(905, 610, 1.17, -8, 43)
     front = tablet(958, 777, 1.17, 14, 43)
@@ -59,7 +60,7 @@ def owners():
 
 
 def owners_mono():
-    """One colour for themed icons: the score lines and a gap round the front pill are cut out."""
+    """The owner's picture in one colour: the score lines and a gap round the front pill are cut out."""
     red, cream = capsule(570, 601, 145, 193, 30, 39)
     back = tablet(905, 610, 1.17, -8, 43)
     front = tablet(958, 777, 1.17, 14, 43)
@@ -83,15 +84,15 @@ def barcode_capsule(cx=570, cy=601, k=1.0):
     return out
 
 
-def framed():
-    """Suggestion B: the capsule in the corners of the scanner's frame."""
+def framed(cream_alpha=1.0, one=None):
+    """The icon in use (the owner's pick, 2026-12-28): the capsule in the corners of the scanner's frame."""
     red, cream = capsule(570, 601, 112, 142, 30, 32)
     frame = box(570 - 285, 601 - 285, 570 + 285, 601 + 285).buffer(40, quad_segs=16).exterior.buffer(21)
     keep = box(0, 0, 0, 0)
     for sx in (-1, 1):
         for sy in (-1, 1):
             keep = keep.union(box(min(570 + sx * 170, 570 + sx * 400), min(601 + sy * 170, 601 + sy * 400), max(570 + sx * 170, 570 + sx * 400), max(601 + sy * 170, 601 + sy * 400)))
-    return [(frame.intersection(keep), CREAM, 1), (red, RED, 1), (cream, CREAM, 1)]
+    return [(frame.intersection(keep), one or CREAM, 1), (red, one or RED, 1), (cream, one or CREAM, cream_alpha)]
 
 
 def placed(layers):
@@ -142,9 +143,9 @@ def sheet():
     src.putalpha(mask.resize((300, 300), Image.LANCZOS))
     columns = [
         ("Your picture", "as you sent it", src, None),
-        ("In the app now", "both scored, 17% bigger", picture(owners(), 300, 18), owners()),
+        ("Yours, redrawn", "both scored, 17% bigger", picture(owners(), 300, 18), owners()),
         ("Suggestion A", "the white half is a barcode", picture(barcode_capsule(), 300, 18), barcode_capsule()),
-        ("Suggestion B", "a capsule being scanned", picture(framed(), 300, 18), framed()),
+        ("In the app (B)", "a capsule being scanned", picture(framed(), 300, 18), framed()),
     ]
     for i, (name, sub, img, layers) in enumerate(columns):
         x = 40 + i * 370
@@ -154,7 +155,7 @@ def sheet():
         if layers:
             out.alpha_composite(picture(layers, 96, 36), (x, 450))
             out.alpha_composite(picture(layers, 48, 36), (x + 116, 474))
-        if layers and name == "In the app now":
+        if layers and name == "Yours, redrawn":
             out.alpha_composite(picture(owners_mono(), 96, 36, "#D7E3FF", "#1D3B74"), (x + 184, 450))
             d.text((x + 184, 556), "themed", "#5B5B63", font(16))
             d.text((x, 556), "on the phone", "#5B5B63", font(16))
@@ -162,7 +163,7 @@ def sheet():
 
 
 (RES / "drawable").mkdir(parents=True, exist_ok=True)
-(RES / "drawable/ic_launcher_foreground.xml").write_text(vector(owners(), "The launcher icon's picture."))
-(RES / "drawable/ic_launcher_monochrome.xml").write_text(vector(owners_mono(), "The launcher icon in one colour, for themed icons."))
-picture(owners(), 256).convert("RGB").save(ROOT / "docs/design/icon-256.png")
+(RES / "drawable/ic_launcher_foreground.xml").write_text(vector(framed(), "The launcher icon's picture."))
+(RES / "drawable/ic_launcher_monochrome.xml").write_text(vector(framed(0.6, "#FFFFFF"), "The launcher icon in one colour, for themed icons."))
+picture(framed(), 256).convert("RGB").save(ROOT / "docs/design/icon-256.png")
 sheet()

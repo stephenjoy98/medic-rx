@@ -11,7 +11,8 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
   reads the expiry date, lot and DIN from the box. A GS1 Data Matrix gives the expiry date and lot by itself.
 - **Check before saving**: each value says where it came from. Nothing is saved until you tap Save, and an expiry date that
   could be read two ways ("03/04/2028") is left for you to pick.
-- **Look up by DIN** in Health Canada's Drug Product Database for the ingredient and strength.
+- **Look up by DIN** in Health Canada's Drug Product Database for every ingredient with its strength. A product can
+  have one, several or none, like needles.
 - **Soonest expiry first**, with marks for expired, expiring soon (30, 60 or 90 days) and running low. Search and filter.
 - **Count what's left**: note what you used and on what day, or put the count right. Every change can be undone.
 - **Several packages of the same medicine**, each with its own expiry date and count.

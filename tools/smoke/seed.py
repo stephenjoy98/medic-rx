@@ -1,5 +1,6 @@
 """Puts six packages in a copy of the app's (empty) database, for the emulator smoke test: python3 -I seed.py <file.db>"""
 import datetime
+import json
 import sqlite3
 import sys
 
@@ -12,15 +13,15 @@ ROWS = [
     ("Pepcid AC Maximum Strength", "Famotidine", "20 mg", "02273357", "062600388926", 80, 52, "tablets", 34, 10),
     ("Cough Syrup DM", "Dextromethorphan", "15 mg/5 mL", "", "", 250, 40, "mL", 52, 50),
     ("Pepcid AC Maximum Strength 2", "Famotidine", "20 mg", "02273357", "062600388926", 80, 80, "tablets", 640, 10),
-    ("Allergy Relief", "Cetirizine", "10 mg", "", "", 30, 6, "tablets", 300, 10),
+    ("Cold and Sinus", "Ibuprofen + Pseudoephedrine", "200 mg + 30 mg", "", "", 30, 6, "tablets", 300, 10),
     ("Vitamin D", "Cholecalciferol", "1000 IU", "", "", 100, 71, "tablets", 460, 10),
 ]
 db = sqlite3.connect(sys.argv[1])
 for i, (name, ingredient, strength, din, upc, size, left, unit, days, low) in enumerate(ROWS):
     db.execute(
-        "INSERT INTO packages (id, name, ingredient, strength, din, upc, image, size, quantity_left, unit, expiry, lot, low_at, notes, created_at, updated_at,"
-        " quiet_soon, quiet_expired, quiet_low) VALUES (?,?,?,?,?,?,NULL,?,?,?,?,?,?,?,?,?,0,0,0)",
-        (f"seed{i}", name, ingredient, strength, din, upc, size, left, unit, str(today + datetime.timedelta(days)), "K23A17" if din else "", low, "", now - 40 * DAY, now),
+        "INSERT INTO packages (id, name, ingredients, din, upc, image, size, quantity_left, unit, expiry, lot, low_at, notes, created_at, updated_at,"
+        " quiet_soon, quiet_expired, quiet_low) VALUES (?,?,?,?,?,NULL,?,?,?,?,?,?,?,?,?,0,0,0)",
+        (f"seed{i}", name, json.dumps([{"name": n, "strength": m} for n, m in zip(ingredient.split(" + "), strength.split(" + "))]), din, upc, size, left, unit, str(today + datetime.timedelta(days)), "K23A17" if din else "", low, "", now - 40 * DAY, now),
     )
 for ago, amount in ((1, 2), (4, 2), (9, 24)):
     db.execute("INSERT INTO uses (package_id, amount, at, kind) VALUES ('seed1', ?, ?, 'used')", (amount, now - ago * DAY))

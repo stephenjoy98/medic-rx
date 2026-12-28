@@ -2,6 +2,7 @@ package io.github.stephenjoy98.medicrx.ui
 
 import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.store.Amounts
+import io.github.stephenjoy98.medicrx.store.Ingredient
 import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.Meds
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,7 +12,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 /** The fields that say under them where their value came from. */
-enum class From { NAME, INGREDIENT, STRENGTH, EXPIRY, SIZE }
+enum class From { NAME, INGREDIENTS, EXPIRY, SIZE }
 
 /**
  * A package as it's being checked or typed in. Numbers are kept as typed. [expiry] is null until it's read from the box or
@@ -23,7 +24,7 @@ data class Draft(
     val editing: MedPackage? = null,
     /** Came from the camera, so there's something to check it against. */
     val scanned: Boolean = false,
-    val name: String = "", val ingredient: String = "", val strength: String = "",
+    val name: String = "", val ingredients: List<Ingredient> = emptyList(),
     val din: String = "", val upc: String = "", val lot: String = "", val notes: String = "",
     val expiry: LocalDate? = null,
     val size: String = "", val unit: String = Amounts.UNITS.first(), val left: String = "", val lowAt: String = Prefs.usualLow.value,
@@ -47,7 +48,7 @@ data class Draft(
         val date = checkNotNull(expiry).toString()
         val old = editing
         val p = MedPackage(
-            id = id, name = name.trim(), ingredient = ingredient.trim(), strength = strength.trim(), din = din, upc = upc.trim(),
+            id = id, name = name.trim(), ingredients = ingredients, din = din, upc = upc.trim(),
             image = old?.image, size = checkNotNull(sizeValue), left = checkNotNull(leftValue), unit = unit, expiry = date, lot = lot.trim(),
             lowAt = checkNotNull(lowValue), notes = notes.trim(), createdAt = old?.createdAt ?: now, updatedAt = now,
         )
@@ -60,7 +61,7 @@ data class Draft(
 
     companion object {
         fun of(p: MedPackage) = Draft(
-            id = p.id, editing = p, name = p.name, ingredient = p.ingredient, strength = p.strength, din = p.din, upc = p.upc, lot = p.lot,
+            id = p.id, editing = p, name = p.name, ingredients = p.ingredients, din = p.din, upc = p.upc, lot = p.lot,
             notes = p.notes, expiry = p.expiryDate, size = Amounts.show(p.size), unit = p.unit, left = Amounts.show(p.left),
             lowAt = Amounts.show(p.lowAt), leftTouched = true, picture = Meds.picture(p),
         )

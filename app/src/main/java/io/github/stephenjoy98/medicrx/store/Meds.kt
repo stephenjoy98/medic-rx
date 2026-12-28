@@ -8,6 +8,7 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.TypeConverters
 import androidx.room.Update
 import androidx.room.Upsert
 import io.github.stephenjoy98.medicrx.remind.Reminders
@@ -86,6 +87,7 @@ interface MedDao {
 
 /** The database file. Raise the version with a migration, never with a fallback that empties it: this is people's own data. */
 @Database(entities = [MedPackage::class, Use::class], version = 1, exportSchema = true)
+@TypeConverters(IngredientConverter::class)
 abstract class MedDatabase : RoomDatabase() {
     abstract fun dao(): MedDao
 }

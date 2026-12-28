@@ -157,7 +157,7 @@ fun LookupScreen(onBack: () -> Unit) = SettingsPage("Scanning and lookup", onBac
     }
     SettingsGroup("What's sent") {
         tile { SettingRow(R.drawable.ic_qr_code_scanner, "A product's barcode number", "To UPCitemdb, for its name, size and picture. The picture comes from a shop's site.") }
-        tile { SettingRow(R.drawable.ic_health_and_safety, "A DIN", "To Health Canada, for the ingredient and strength") }
+        tile { SettingRow(R.drawable.ic_health_and_safety, "A DIN", "To Health Canada, for the ingredients and strengths") }
         tile { SettingRow(R.drawable.ic_lock, "Never sent", "Pharmacy labels, pictures from the camera, expiry dates, counts and notes") }
     }
     Footnote("The camera's pictures are read on your phone and not kept. A barcode you already have is filled in from your own packages, without asking anyone.")

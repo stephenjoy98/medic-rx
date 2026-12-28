@@ -1,6 +1,7 @@
 package io.github.stephenjoy98.medicrx.lookup
 
 import io.github.stephenjoy98.medicrx.BuildConfig
+import io.github.stephenjoy98.medicrx.store.Ingredient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -14,7 +15,7 @@ import java.net.URL
 data class ProductInfo(val title: String, val size: Double? = null, val unit: String? = null, val images: List<String> = emptyList())
 
 /** A medicine as Health Canada knows it. */
-data class DrugInfo(val din: String, val brand: String, val ingredient: String, val strength: String)
+data class DrugInfo(val din: String, val brand: String, val ingredients: List<Ingredient>)
 
 /** The outcome of asking a service: not knowing the product is an answer, not reaching the service isn't. */
 sealed interface Answer<out T> {
@@ -64,8 +65,8 @@ object HealthCanada {
         require(din.length == 8 && din.all { it in '0'..'9' }) { "A DIN is 8 digits" }
         return when (val drug = ask("$API/drugproduct/?din=$din&lang=en&type=json", ::parseDrug)) {
             is Answer.Found -> when (val parts = ask("$API/activeingredient/?id=${drug.value.first}&lang=en&type=json", ::parseIngredients)) {
-                is Answer.Found -> Answer.Found(DrugInfo(din, drug.value.second, parts.value.first, parts.value.second))
-                Answer.Unknown -> Answer.Found(DrugInfo(din, drug.value.second, "", ""))
+                is Answer.Found -> Answer.Found(DrugInfo(din, drug.value.second, parts.value))
+                Answer.Unknown -> Answer.Found(DrugInfo(din, drug.value.second, emptyList()))
                 is Answer.Failed -> parts
             }
             Answer.Unknown -> Answer.Unknown
@@ -84,16 +85,12 @@ object HealthCanada {
     fun parseDrug(json: String): Pair<Int, String>? = rows(json).firstOrNull { it.optInt("drug_code") > 0 }
         ?.let { it.getInt("drug_code") to Titles.nice(it.optString("brand_name")) }
 
-    /** Ingredients and strengths as shown: "Famotidine" and "20 mg"; several are joined with " + ". */
-    fun parseIngredients(json: String): Pair<String, String>? {
-        val rows = rows(json).filter { it.optString("ingredient_name").isNotBlank() }
-        if (rows.isEmpty()) return null
-        return rows.joinToString(" + ") { Titles.nice(it.getString("ingredient_name")) } to rows.joinToString(" + ") { r ->
-            val per = listOf(r.optString("dosage_value"), Titles.unit(r.optString("dosage_unit"))).filter { it.isNotBlank() }.joinToString(" ")
-            val amount = listOf(r.optString("strength"), Titles.unit(r.optString("strength_unit"))).filter { it.isNotBlank() }.joinToString(" ")
-            if (per.isEmpty()) amount else "$amount/$per"
-        }
-    }
+    /** Every active ingredient with its strength as shown: "20 mg", or "160 mg/5 mL" for a liquid. Null when there are none. */
+    fun parseIngredients(json: String): List<Ingredient>? = rows(json).filter { it.optString("ingredient_name").isNotBlank() }.map { r ->
+        val per = listOf(r.optString("dosage_value"), Titles.unit(r.optString("dosage_unit"))).filter { it.isNotBlank() }.joinToString(" ")
+        val amount = listOf(r.optString("strength"), Titles.unit(r.optString("strength_unit"))).filter { it.isNotBlank() }.joinToString(" ")
+        Ingredient(Titles.nice(r.getString("ingredient_name")), if (per.isEmpty()) amount else "$amount/$per")
+    }.distinct().ifEmpty { null }
 }
 
 /** Tidies names and finds the package size in them. Pure Kotlin. */
