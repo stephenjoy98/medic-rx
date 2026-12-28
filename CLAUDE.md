@@ -27,7 +27,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
 - **No dosing advice.** **Keep API keys out of the app and the repo**; barcode services sit behind `ProductLookup`.
 - Expired, within 60 days (default) and low stock are flagged; the list goes by expiry; the same UPC can have several packages.
 - Test case: UPC 062600388926 = Maximum Strength Pepcid AC, 80 tablets, famotidine 20 mg, DIN 02273357 (Health Canada, checked).
-  UPCitemdb's answer for that UPC isn't confirmed: its limit was used up from here.
+  UPCitemdb doesn't know that UPC (asked by CI, 2026-12-28), so its name comes from the DIN and its size is typed in.
 
 ## Design
 

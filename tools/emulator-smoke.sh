@@ -325,7 +325,9 @@ suite_medicines() {
     tap text "I used some"
     tap text "Save"
     shot 25-used 1
-    expect 'text="50"'
+    # One this time: the first time "More" made it two.
+    expect 'text="51"'
+    expect "1 tablet used"
     tap text "Correct count"
     shot 27-correct 2
     tap text "Cancel"
