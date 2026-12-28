@@ -1,0 +1,283 @@
+package io.github.stephenjoy98.medicrx.ui
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.stephenjoy98.common.haptics.*
+import io.github.stephenjoy98.common.settings.SettingRow
+import io.github.stephenjoy98.common.settings.SettingsGroup
+import io.github.stephenjoy98.common.settings.TiledCard
+import io.github.stephenjoy98.common.theme.spatialSpring
+import io.github.stephenjoy98.common.ui.SwipeSnackbarHost
+import io.github.stephenjoy98.medicrx.R
+import io.github.stephenjoy98.medicrx.data.Prefs
+import io.github.stephenjoy98.medicrx.store.Amounts
+import io.github.stephenjoy98.medicrx.store.MedPackage
+import io.github.stephenjoy98.medicrx.store.Meds
+import io.github.stephenjoy98.medicrx.store.Use
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+
+private val DAY_NAME = DateTimeFormatter.ofPattern("EEEE, d MMMM")
+private val DAY_YEAR = DateTimeFormatter.ofPattern("d MMMM yyyy")
+
+private fun day(ms: Long, today: LocalDate): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().let {
+    when {
+        it == today -> "Today"
+        it.year == today.year -> it.format(DAY_NAME)
+        else -> it.format(DAY_YEAR)
+    }
+}
+
+/** "In 15 months", "In 34 days", "28 days ago". */
+fun whenExpires(date: LocalDate, today: LocalDate): String {
+    val days = ChronoUnit.DAYS.between(today, date)
+    val months = ChronoUnit.MONTHS.between(today, date)
+    fun n(v: Long, unit: String) = "$v $unit${if (v == 1L) "" else "s"}"
+    return when {
+        days == 0L -> "Today is its last day"
+        days < -60 -> n(-months, "month") + " ago"
+        days < 0 -> n(-days, "day") + " ago"
+        days <= 60 -> "In " + n(days, "day")
+        months < 24 -> "In " + n(months, "month")
+        else -> "In " + n(months / 12, "year")
+    }
+}
+
+/** One package: what's left, what was used and when it expires. [askGone] opens the question to delete it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page) -> Unit) {
+    val all = Meds.packages.collectAsStateWithLifecycle().value ?: return
+    val p = all.firstOrNull { it.id == id }
+    if (p == null) { LaunchedEffect(Unit) { onBack() }; return }
+    val uses by remember(id) { Meds.dao.uses(id) }.collectAsStateWithLifecycle(emptyList())
+    val soonDays by Prefs.soonDays.collectAsStateWithLifecycle()
+    val today = rememberToday()
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    var using by rememberSaveable { mutableStateOf(false) }
+    var correcting by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(askGone) }
+    var menu by remember { mutableStateOf(false) }
+    var allUses by rememberSaveable { mutableStateOf(false) }
+    val marks = Mark.of(p, today, soonDays)
+
+    fun told(message: String, change: Long?) {
+        if (change == null) return
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            if (snackbar.showSnackbar(message, "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) Meds.undo(change)
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {}, navigationIcon = { BackButton(onBack) },
+                actions = {
+                    TipIconButton(R.drawable.ic_edit, "Edit", { Drafts.current.value = Draft.of(p); open(Page.Form) })
+                    Box {
+                        TipIconButton(R.drawable.ic_more_vert, "More", { menu = true })
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem({ Text("Delete") }, leadingIcon = { MaterialIcon(R.drawable.ic_delete, null) }, onClick = tapped(Haptic.WARNING) { menu = false; deleting = true })
+                        }
+                    }
+                },
+            )
+        },
+        snackbarHost = { SwipeSnackbarHost(snackbar) },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
+            Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                MedImage(Meds.picture(p), Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)), targetPx = 240)
+                Column(Modifier.padding(start = 16.dp)) {
+                    Text(p.name, style = MaterialTheme.typography.titleLarge)
+                    substance(p).ifEmpty { null }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
+            TiledCard(Modifier.padding(horizontal = 12.dp)) {
+                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Ring(p, Mark.LOW in marks)
+                    Column(Modifier.padding(start = 20.dp)) {
+                        val used = uses.filter { it.kind == Use.USED }.sumOf { it.amount }
+                        Text(if (used > 0) "${Amounts.show(used, p.unit)} used" else "None used yet", style = MaterialTheme.typography.bodyLarge)
+                        Text("Since ${day(p.createdAt, today).substringAfter(", ").replace("Today", "today")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 10.dp))
+                        Button(onClick = tapped { using = true }, enabled = p.left > 0, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                            MaterialIcon(R.drawable.ic_remove, null, Modifier.size(20.dp)); Text("I used some", Modifier.padding(start = 8.dp), maxLines = 1)
+                        }
+                        FilledTonalButton(onClick = tapped { correcting = true }, modifier = Modifier.fillMaxWidth()) { Text("Correct count", maxLines = 1) }
+                    }
+                }
+            }
+            SettingsGroup(null, Modifier.padding(top = 12.dp)) {
+                tile {
+                    val mark = marks.firstOrNull { it != Mark.LOW }
+                    SettingRow(mark?.icon ?: R.drawable.ic_event, (if (mark == Mark.EXPIRED) "Expired " else "Expires ") + showDate(p.expiryDate), whenExpires(p.expiryDate, today))
+                }
+                tile { SettingRow(R.drawable.ic_inventory_2, "Low at ${Amounts.show(p.lowAt, p.unit)}", if (p.isLow) "It's there now" else "Tells you once, when it gets there") }
+                val numbers = listOf("DIN" to p.din, "Lot" to p.lot).filter { it.second.isNotEmpty() }.joinToString(" · ") { "${it.first} ${it.second}" }
+                val upc = p.upc.takeIf { it.isNotEmpty() }?.let { "UPC $it" }
+                if (numbers.isNotEmpty() || upc != null) tile { SettingRow(R.drawable.ic_tag, numbers.ifEmpty { upc!! }, upc.takeIf { numbers.isNotEmpty() }) }
+                if (p.notes.isNotEmpty()) tile { SettingRow(R.drawable.ic_notes, "Notes", p.notes) }
+            }
+            val others = all.filter { it.sameProduct(p) }
+            if (others.isNotEmpty()) SettingsGroup(if (others.size == 1) "Your other package" else "Your other packages") {
+                for (o in others) tile {
+                    SettingRow(R.drawable.ic_medication, "${Amounts.show(o.left)} of ${Amounts.show(o.size, o.unit)}", "Expires ${showDate(o.expiryDate)}", onClick = { open(Page.Package(o.id)) }, chevron = true)
+                }
+            }
+            if (uses.isNotEmpty()) SettingsGroup("History") {
+                for (u in if (allUses) uses else uses.take(5)) tile {
+                    if (u.kind == Use.USED) SettingRow(R.drawable.ic_remove_circle, "Used ${Amounts.show(u.amount)}", day(u.at, today))
+                    else SettingRow(R.drawable.ic_edit, "Count corrected by ${if (u.amount > 0) "−" else "+"}${Amounts.show(kotlin.math.abs(u.amount))}", day(u.at, today))
+                }
+                if (!allUses && uses.size > 5) tile { SettingRow(R.drawable.ic_history, "Show all ${uses.size}", onClick = { allUses = true }) }
+            }
+        }
+    }
+
+    if (using) UseSheet(p, onDismiss = { using = false }) { amount, at ->
+        using = false
+        scope.launch { told("${Amounts.show(amount, p.unit)} used", Meds.use(p.id, amount, at)) }
+        Haptics.play(Haptic.CONFIRM)
+    }
+    if (correcting) CorrectDialog(p, onDismiss = { correcting = false }) { left ->
+        correcting = false
+        scope.launch { told("Now ${Amounts.show(left)} left", Meds.correct(p.id, left)) }
+        Haptics.play(Haptic.CONFIRM)
+    }
+    if (deleting) WideAlertDialog(
+        onDismiss = { deleting = false }, title = "Delete this package?",
+        text = { Text("${p.name}, ${Amounts.show(p.left, p.unit)} left, and its history. This can't be undone.", style = MaterialTheme.typography.bodyLarge) },
+        confirm = { TextButton(onClick = tapped(Haptic.REJECT) { deleting = false; scope.launch { Meds.delete(p.id) } }) { Text("Delete") } },
+        dismiss = { TextButton(onClick = tapped { deleting = false }) { Text("Keep it") } },
+    )
+}
+
+/** What's left, as a ring round the number. */
+@Composable
+private fun Ring(p: MedPackage, low: Boolean) {
+    val share by animateFloatAsState((p.left / p.size).toFloat().coerceIn(0f, 1f), spatialSpring(), label = "left")
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    val fill = if (low) Mark.LOW.color else MaterialTheme.colorScheme.primary
+    Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.matchParentSize()) {
+            val w = 12.dp.toPx()
+            val box = Size(size.width - w, size.height - w)
+            drawArc(track, 0f, 360f, false, Offset(w / 2, w / 2), box, style = Stroke(w))
+            if (share > 0.005f) drawArc(fill, -90f, 360f * share.coerceAtMost(1f), false, Offset(w / 2, w / 2), box, style = Stroke(w, cap = StrokeCap.Round))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(Amounts.show(p.left), style = if (Amounts.show(p.left).length > 4) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge)
+            Text("of ${Amounts.show(p.size)} left", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** "How many did you use?" It only counts: nothing here says how many to take. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UseSheet(p: MedPackage, onDismiss: () -> Unit, onSave: (Double, Long) -> Unit) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val today = remember { LocalDate.now() }
+    val time = remember { LocalTime.now() }
+    var text by rememberSaveable { mutableStateOf(Amounts.show(minOf(1.0, p.left))) }
+    var date by remember { mutableStateOf(today) }
+    var pickDay by remember { mutableStateOf(false) }
+    val amount = Amounts.read(text)
+    val ok = amount != null && amount > 0 && amount <= p.left
+    // Liquids go by five; things that are counted go by one.
+    val step = if (p.unit == "mL" || p.unit == "g") 5.0 else 1.0
+    fun by(d: Double) { text = Amounts.show(((amount ?: 0.0) + d).coerceIn(minOf(step, p.left), p.left)) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
+            Text("How many did you use?", style = MaterialTheme.typography.titleLarge)
+            Text("${p.name} · ${Amounts.show(p.left)} left", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                StepButton(R.drawable.ic_remove, "Fewer", (amount ?: 0.0) > minOf(step, p.left)) { by(-step) }
+                TextField(
+                    text, { text = it.take(7) }, Modifier.weight(1f).padding(horizontal = 12.dp), singleLine = true, isError = !ok,
+                    textStyle = MaterialTheme.typography.displayMedium.copy(textAlign = TextAlign.Center),
+                    supportingText = { Text(if (amount != null && amount > p.left) "Only ${Amounts.show(p.left)} left" else Amounts.unit(amount ?: 0.0, p.unit), Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                    colors = androidx.compose.ui.graphics.Color.Transparent.let { TextFieldDefaults.colors(focusedContainerColor = it, unfocusedContainerColor = it, errorContainerColor = it, unfocusedIndicatorColor = it) },
+                )
+                StepButton(R.drawable.ic_add, "More", (amount ?: 0.0) < p.left) { by(step) }
+            }
+            PressField("When", if (date == today) "Today, ${time.format(DateTimeFormatter.ofPattern("HH:mm"))}" else date.format(DAY_NAME), Modifier.fillMaxWidth(), R.drawable.ic_schedule, R.drawable.ic_expand_more) { pickDay = true }
+            if (ok) Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(20.dp), modifier = Modifier.padding(top = 14.dp).fillMaxWidth()) {
+                val after = p.left - amount!!
+                val low = after <= p.lowAt
+                Row(Modifier.padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MaterialIcon(R.drawable.ic_inventory_2, null, tint = if (low) Mark.LOW.color else null)
+                    Column(Modifier.padding(start = 14.dp)) {
+                        Text("${Amounts.show(after)} left after this", style = MaterialTheme.typography.bodyLarge)
+                        Text(if (low) "At or under your level of ${Amounts.show(p.lowAt)}, so it's marked Low" else "Low at ${Amounts.show(p.lowAt)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = tapped(onClick = onDismiss), modifier = Modifier.weight(1f)) { Text("Cancel") }
+                Button(enabled = ok, modifier = Modifier.weight(1f), onClick = tapped {
+                    onSave(amount!!, LocalDateTime.of(date, time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+                }) { Text("Save") }
+            }
+        }
+    }
+    if (pickDay) {
+        val end = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            selectableDates = object : SelectableDates { override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= end },
+        )
+        DatePickerDialog(
+            onDismissRequest = { pickDay = false }, dismissButton = { TextButton(onClick = tapped { pickDay = false }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = tapped {
+                state.selectedDateMillis?.let { date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }; pickDay = false
+            }) { Text("OK") } },
+        ) { DatePicker(state) }
+    }
+}
+
+@Composable
+private fun StepButton(icon: Int, label: String, enabled: Boolean, onClick: () -> Unit) =
+    FilledTonalIconButton(onClick = tapped(Haptic.SELECT, onClick), enabled = enabled, modifier = Modifier.size(64.dp), shape = RoundedCornerShape(24.dp)) { MaterialIcon(icon, label, Modifier.size(28.dp)) }
+
+@Composable
+private fun CorrectDialog(p: MedPackage, onDismiss: () -> Unit, onSave: (Double) -> Unit) {
+    var text by rememberSaveable { mutableStateOf(Amounts.show(p.left)) }
+    val left = Amounts.read(text)
+    val ok = left != null && left <= p.size
+    WideAlertDialog(
+        onDismiss = onDismiss, title = "How many are left?",
+        text = { Field("Left now", text, { text = it }, Modifier.fillMaxWidth(), number = true, note = "Doesn't count as used", problem = if (ok) null else "0 to ${Amounts.show(p.size)}") },
+        confirm = { TextButton(enabled = ok, onClick = tapped { onSave(left!!) }) { Text("Save") } },
+        dismiss = { TextButton(onClick = tapped(onClick = onDismiss)) { Text("Cancel") } },
+    )
+}

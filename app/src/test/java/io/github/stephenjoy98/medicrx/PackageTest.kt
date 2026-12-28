@@ -1,0 +1,73 @@
+package io.github.stephenjoy98.medicrx
+
+import io.github.stephenjoy98.medicrx.remind.About
+import io.github.stephenjoy98.medicrx.remind.ReminderRules
+import io.github.stephenjoy98.medicrx.remind.Reminders
+import io.github.stephenjoy98.medicrx.store.Amounts
+import io.github.stephenjoy98.medicrx.store.MedPackage
+import io.github.stephenjoy98.medicrx.ui.Draft
+import io.github.stephenjoy98.medicrx.ui.Mark
+import io.github.stephenjoy98.medicrx.ui.matches
+import io.github.stephenjoy98.medicrx.ui.whenExpires
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.LocalDate
+
+/** When a package is expired, soon or low, and when that's told. */
+class PackageTest {
+    private val today = LocalDate.of(2026, 12, 28)
+    private val rules = ReminderRules(soon = true, soonDays = 60, expired = true, low = true)
+    private fun pack(expiry: LocalDate, left: Double = 40.0) = MedPackage(
+        id = "a", name = "Pepcid AC", ingredient = "Famotidine", strength = "20 mg", din = "02273357", upc = "062600388926",
+        size = 80.0, left = left, unit = "tablets", expiry = expiry.toString(), lowAt = 10.0, createdAt = 0, updatedAt = 0,
+    )
+    private fun due(p: MedPackage) = Reminders.due(p, today, 1_000, rules)
+
+    @Test fun goodThroughItsLastDay() {
+        assertEquals(setOf(Mark.SOON), Mark.of(pack(today), today, 60))
+        assertEquals(setOf(Mark.EXPIRED), Mark.of(pack(today.minusDays(1)), today, 60))
+        assertEquals(setOf(Mark.SOON), Mark.of(pack(today.plusDays(60)), today, 60))
+        assertEquals(emptySet<Mark>(), Mark.of(pack(today.plusDays(61)), today, 60))
+        assertEquals(setOf(Mark.LOW), Mark.of(pack(today.plusDays(400), left = 10.0), today, 60))
+    }
+
+    @Test fun toldOnce() {
+        val soon = pack(today.plusDays(34))
+        assertEquals(setOf(About.SOON), due(soon))
+        assertEquals(emptySet<About>(), due(soon.copy(toldSoon = true)))
+        assertEquals(emptySet<About>(), due(soon.copy(quietUntil = 2_000)))
+        // Expiry is news again even when "soon" was told.
+        assertEquals(setOf(About.EXPIRED), due(pack(today.minusDays(3)).copy(toldSoon = true)))
+        assertEquals(setOf(About.LOW), due(pack(today.minusDays(3), left = 0.0)))
+        assertEquals(emptySet<About>(), Reminders.due(soon, today, 1_000, rules.copy(soon = false)))
+    }
+
+    @Test fun nothingIsSavedWithoutADate() {
+        val d = Draft(name = "Pepcid", size = "80", left = "80", lowAt = "10")
+        assertFalse(d.canSave)
+        assertTrue(d.copy(expiry = today).canSave)
+        assertFalse(d.copy(expiry = today, left = "81").canSave)
+        assertFalse(d.copy(expiry = today, din = "123").canSave)
+        assertFalse(d.copy(expiry = today, name = " ").canSave)
+    }
+
+    @Test fun amounts() {
+        assertEquals("12", Amounts.show(12.0))
+        assertEquals("2.5", Amounts.show(2.5))
+        assertEquals("100", Amounts.show(100.0))
+        assertEquals("1 tablet", Amounts.show(1.0, "tablets"))
+        assertEquals("1 patch", Amounts.show(1.0, "patches"))
+        assertEquals("0 mL", Amounts.show(0.0, "mL"))
+        assertEquals(2.5, Amounts.read("2,5")!!, 0.0)
+        for (bad in listOf("", "-1", "abc", "NaN", "Infinity")) assertNull(bad, Amounts.read(bad))
+    }
+
+    @Test fun words() {
+        assertEquals("In 34 days", whenExpires(today.plusDays(34), today))
+        assertEquals("1 day ago", whenExpires(today.minusDays(1), today))
+        assertEquals("Today is its last day", whenExpires(today, today))
+        assertEquals("In 15 months", whenExpires(today.plusMonths(15), today))
+        assertTrue(matches(pack(today), "famo 0227"))
+        assertFalse(matches(pack(today), "advil"))
+    }
+}

@@ -1,0 +1,207 @@
+package io.github.stephenjoy98.medicrx.ui
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.stephenjoy98.common.haptics.*
+import io.github.stephenjoy98.common.settings.rememberResumeTick
+import io.github.stephenjoy98.common.settings.tileShape
+import io.github.stephenjoy98.common.theme.LocalExpressive
+import io.github.stephenjoy98.common.ui.LocalDockInset
+import io.github.stephenjoy98.common.winter.snowCap
+import io.github.stephenjoy98.medicrx.R
+import io.github.stephenjoy98.medicrx.data.Prefs
+import io.github.stephenjoy98.medicrx.store.Amounts
+import io.github.stephenjoy98.medicrx.store.MedPackage
+import io.github.stephenjoy98.medicrx.store.Meds
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+/** What a package needs attention for: its icon, and its colours in the dark and the light theme. Always shown with words. */
+enum class Mark(@DrawableRes val icon: Int, val label: String, private val dark: Long, private val darkBack: Long, private val light: Long, private val lightBack: Long) {
+    EXPIRED(R.drawable.ic_error, "Expired", 0xFFFF8A80, 0xFF4A2320, 0xFFB3261E, 0xFFFBE3E1),
+    SOON(R.drawable.ic_event_busy, "Soon", 0xFFFFC46B, 0xFF43331A, 0xFF8A5300, 0xFFFCEBCF),
+    LOW(R.drawable.ic_inventory_2, "Low", 0xFF8AB8FF, 0xFF20344F, 0xFF1F5FBF, 0xFFE0EBFB);
+
+    val color @Composable get() = Color(if (isDark()) dark else light)
+    val back @Composable get() = Color(if (isDark()) darkBack else lightBack)
+
+    companion object {
+        @Composable
+        private fun isDark() = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+        /** Every mark [p] has today; expired and soon never go together. */
+        fun of(p: MedPackage, today: LocalDate, soonDays: Int): Set<Mark> = buildSet {
+            if (p.isExpired(today)) add(EXPIRED) else if (p.isSoon(today, soonDays)) add(SOON)
+            if (p.isLow) add(LOW)
+        }
+    }
+}
+
+/** Whether every word of [query] is somewhere in [p]'s name, ingredient, numbers or notes. */
+fun matches(p: MedPackage, query: String): Boolean {
+    val hay = listOf(p.name, p.ingredient, p.strength, p.din, p.upc, p.lot, p.notes).joinToString("\n").lowercase()
+    return query.lowercase().split(Regex("\\s+")).all { it in hay }
+}
+
+/** Today, read again whenever the app comes back: it may have been open overnight. */
+@Composable
+fun rememberToday(): LocalDate {
+    val tick = rememberResumeTick()
+    return remember(tick) { LocalDate.now() }
+}
+
+/** The first page: every package, soonest expiry first. */
+@Composable
+fun MedicinesScreen(open: (Page) -> Unit) {
+    val packages by Meds.packages.collectAsStateWithLifecycle()
+    val soonDays by Prefs.soonDays.collectAsStateWithLifecycle()
+    val today = rememberToday()
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf<Mark?>(null) }
+    val all = packages ?: return
+    val marks = remember(all, today, soonDays) { all.associate { it.id to Mark.of(it, today, soonDays) } }
+    // The last one of its kind is gone: back to All rather than an empty list.
+    LaunchedEffect(marks) { if (filter != null && marks.values.none { filter in it }) filter = null }
+    val shown = remember(all, query, filter, marks) { all.filter { matches(it, query.trim()) && (filter == null || filter in marks.getValue(it.id)) } }
+    val outer = if (LocalExpressive.current) 24.dp else 16.dp
+
+    LazyColumn(
+        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp + LocalDockInset.current),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        item(key = "header") {
+            Column(Modifier.statusBarsPadding().padding(bottom = 6.dp)) {
+                Text("Medicines", style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(start = 12.dp, top = 40.dp, bottom = 18.dp))
+                if (all.isNotEmpty()) {
+                    SearchField(query) { query = it }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Chip("All · ${all.size}", null, filter == null) { filter = null }
+                        for (m in Mark.entries) {
+                            val n = marks.values.count { m in it }
+                            if (n > 0) Chip("${m.label} · $n", m, filter == m) { filter = if (filter == m) null else m }
+                        }
+                    }
+                    Text("Soonest expiry first", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 14.dp, top = 8.dp))
+                }
+            }
+        }
+        if (all.isEmpty()) item(key = "empty") {
+            EmptyState(R.drawable.ic_medication, "No medicines yet",
+                "Scan the barcode on a box to add it. MedicRx counts what's left and tells you before it expires or runs low.",
+                Modifier.padding(top = 48.dp)) {
+                Button(onClick = tapped { open(Page.Scan) }) {
+                    MaterialIcon(R.drawable.ic_qr_code_scanner, null, Modifier.size(20.dp))
+                    Text("Scan a package", Modifier.padding(start = 8.dp))
+                }
+                TextButton(onClick = tapped { Drafts.current.value = Draft(); open(Page.Form) }) { Text("Type it in") }
+            }
+        } else if (shown.isEmpty()) item(key = "none") {
+            Text("No medicines match \"${query.trim()}\"", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 32.dp))
+        }
+        itemsIndexed(shown, key = { _, p -> p.id }) { i, p ->
+            Surface(
+                shape = tileShape(i, shown.size, outer), color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth().animateItem().let { if (i == 0) it.snowCap(outer) else it },
+            ) { PackageRow(p, marks.getValue(p.id), today) { open(Page.Package(p.id)) } }
+        }
+    }
+}
+
+@Composable
+private fun Chip(label: String, mark: Mark?, selected: Boolean, onClick: () -> Unit) = FilterChip(
+    selected, onClick = tapped(Haptic.SELECT, onClick), label = { Text(label) }, border = null,
+    leadingIcon = mark?.let { { MaterialIcon(it.icon, null, Modifier.size(18.dp), it.color) } },
+    colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+)
+
+@Composable
+private fun SearchField(query: String, onChange: (String) -> Unit) = TextField(
+    query, onChange, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(28.dp),
+    placeholder = { Text("Search name, ingredient or DIN", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    leadingIcon = { MaterialIcon(R.drawable.ic_search, null) },
+    trailingIcon = { if (query.isNotEmpty()) TipIconButton(R.drawable.ic_close, "Clear", { onChange("") }) },
+    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+    colors = TextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+    ),
+)
+
+/** "Famotidine 20 mg", or whichever of the two there is. */
+fun substance(p: MedPackage) = listOf(p.ingredient, p.strength).filter { it.isNotBlank() }.joinToString(" ")
+
+private val MONTH = DateTimeFormatter.ofPattern("MMM yyyy")
+private val DAY = DateTimeFormatter.ofPattern("d MMM")
+
+@Composable
+private fun PackageRow(p: MedPackage, marks: Set<Mark>, today: LocalDate, onClick: () -> Unit) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.clickable(onClick = tapped(onClick = onClick)).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        MedImage(Meds.picture(p), Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)), targetPx = 160)
+        Column(Modifier.padding(start = 14.dp)) {
+            Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            substance(p).ifEmpty { null }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Meter(p.left / p.size, if (Mark.LOW in marks) Mark.LOW.color else quiet, Modifier.padding(top = 8.dp, bottom = 4.dp))
+            Row(Modifier.fillMaxWidth().heightIn(min = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)) { append(Amounts.show(p.left)) }
+                        append(" of ${Amounts.show(p.size, p.unit)}")
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = quiet, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                val days = p.daysLeft(today)
+                when {
+                    Mark.EXPIRED in marks -> Tag(Mark.EXPIRED, "Expired " + p.expiryDate.format(if (days > -300) DAY else MONTH))
+                    Mark.SOON in marks -> Tag(Mark.SOON, if (days == 0L) "Today" else "${p.expiryDate.format(DAY)} · $days day${if (days == 1L) "" else "s"}")
+                    else -> Text(p.expiryDate.format(MONTH), style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1)
+                }
+                // Beside an expiry mark there's only room for the icon; its meaning is read out.
+                if (Mark.LOW in marks) Tag(Mark.LOW, if (marks.size > 1) null else if (p.left == 0.0) "Empty" else "Low")
+            }
+        }
+    }
+}
+
+/** How much of the package is left. */
+@Composable
+private fun Meter(share: Double, color: Color, modifier: Modifier) =
+    Box(modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+        if (share > 0) Box(Modifier.fillMaxHeight().fillMaxWidth(share.toFloat().coerceIn(0.03f, 1f)).clip(RoundedCornerShape(3.dp)).background(color))
+    }
+
+/** A coloured mark with its icon and [text]. */
+@Composable
+fun Tag(mark: Mark, text: String?) = Row(
+    Modifier.clip(RoundedCornerShape(9.dp)).background(mark.back).padding(start = 7.dp, end = if (text == null) 7.dp else 9.dp, top = 4.dp, bottom = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    MaterialIcon(mark.icon, if (text == null) mark.label else null, Modifier.size(16.dp), mark.color)
+    if (text != null) Text(text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = mark.color, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
+}
