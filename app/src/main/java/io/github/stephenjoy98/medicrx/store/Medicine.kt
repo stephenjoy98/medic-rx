@@ -34,12 +34,11 @@ data class MedPackage(
     val notes: String = "",
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
-    // What the person was already told, so each reminder comes once (see remind/Reminders).
-    @ColumnInfo(name = "told_soon") val toldSoon: Boolean = false,
-    @ColumnInfo(name = "told_expired") val toldExpired: Boolean = false,
-    @ColumnInfo(name = "told_low") val toldLow: Boolean = false,
-    /** "Remind me in a week": quiet until then (epoch ms). */
-    @ColumnInfo(name = "quiet_until") val quietUntil: Long = 0,
+    // When each reminder may come (again), epoch ms: 0 = not told yet, TOLD = told, else "Remind me in a week". Apart from
+    // each other, so putting off a refill doesn't also silence the expiry.
+    @ColumnInfo(name = "quiet_soon") val quietSoon: Long = 0,
+    @ColumnInfo(name = "quiet_expired") val quietExpired: Long = 0,
+    @ColumnInfo(name = "quiet_low") val quietLow: Long = 0,
 ) {
     val expiryDate: LocalDate get() = LocalDate.parse(expiry)
 
@@ -57,6 +56,9 @@ data class MedPackage(
     fun sameProduct(other: MedPackage) = id != other.id &&
         ((upc.isNotEmpty() && upc == other.upc) || (din.isNotEmpty() && din == other.din && size == other.size))
 }
+
+/** A reminder that came and isn't to come again. */
+const val TOLD = Long.MAX_VALUE
 
 /** Something that changed a package's count: [amount] used, or the count put right ([kind] CORRECTED, [amount] = the change). */
 @Entity(

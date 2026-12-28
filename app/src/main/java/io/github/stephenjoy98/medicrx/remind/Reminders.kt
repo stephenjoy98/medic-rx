@@ -20,6 +20,7 @@ import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.Meds
+import io.github.stephenjoy98.medicrx.store.TOLD
 import io.github.stephenjoy98.medicrx.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,14 +60,11 @@ object Reminders {
     )
 
     /** What there is to tell about [p] today that wasn't told yet. Pure, so it can be tested. */
-    fun due(p: MedPackage, today: LocalDate, now: Long, rules: ReminderRules): Set<About> {
-        if (now < p.quietUntil) return emptySet()
-        return buildSet {
-            // An empty package has nothing left to expire.
-            if (rules.expired && p.left > 0 && p.isExpired(today) && !p.toldExpired) add(About.EXPIRED)
-            if (rules.soon && p.left > 0 && p.isSoon(today, rules.soonDays) && !p.toldSoon) add(About.SOON)
-            if (rules.low && p.isLow && !p.toldLow) add(About.LOW)
-        }
+    fun due(p: MedPackage, today: LocalDate, now: Long, rules: ReminderRules): Set<About> = buildSet {
+        // An empty package has nothing left to expire.
+        if (rules.expired && p.left > 0 && p.isExpired(today) && now >= p.quietExpired) add(About.EXPIRED)
+        if (rules.soon && p.left > 0 && p.isSoon(today, rules.soonDays) && now >= p.quietSoon) add(About.SOON)
+        if (rules.low && p.isLow && now >= p.quietLow) add(About.LOW)
     }
 
     private fun rules() = ReminderRules(Prefs.remindSoon.value, Prefs.soonDays.value, Prefs.remindExpired.value, Prefs.remindLow.value)
@@ -105,8 +103,9 @@ object Reminders {
             if (due.isEmpty()) continue
             for (about in due) manager.notify(tag(p.id, about), 0, build(context, p, about))
             if (About.EXPIRED in due) manager.cancel(tag(p.id, About.SOON), 0)
-            Meds.dao.update(
-                p.copy(toldSoon = p.toldSoon || About.SOON in due, toldExpired = p.toldExpired || About.EXPIRED in due, toldLow = p.toldLow || About.LOW in due),
+            Meds.dao.setQuiet(
+                p.id, if (About.SOON in due) TOLD else p.quietSoon, if (About.EXPIRED in due) TOLD else p.quietExpired,
+                if (About.LOW in due) TOLD else p.quietLow,
             )
             any = true
         }
@@ -168,15 +167,14 @@ object Reminders {
         )
     }
 
-    /** Quiet about [id] for a week, then told again if it's still so. */
+    /** Quiet about this one thing for a week, then told again if it's still so. */
     suspend fun later(context: Context, id: String, about: About) = lock.withLock {
         NotificationManagerCompat.from(context).cancel(tag(id, about), 0)
         val p = Meds.dao.get(id) ?: return@withLock
-        Meds.dao.update(
-            p.copy(
-                quietUntil = System.currentTimeMillis() + WEEK_MS, toldSoon = p.toldSoon && about != About.SOON,
-                toldExpired = p.toldExpired && about != About.EXPIRED, toldLow = p.toldLow && about != About.LOW,
-            ),
+        val then = System.currentTimeMillis() + WEEK_MS
+        Meds.dao.setQuiet(
+            id, if (about == About.SOON) then else p.quietSoon, if (about == About.EXPIRED) then else p.quietExpired,
+            if (about == About.LOW) then else p.quietLow,
         )
     }
 

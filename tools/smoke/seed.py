@@ -19,7 +19,7 @@ db = sqlite3.connect(sys.argv[1])
 for i, (name, ingredient, strength, din, upc, size, left, unit, days, low) in enumerate(ROWS):
     db.execute(
         "INSERT INTO packages (id, name, ingredient, strength, din, upc, image, size, quantity_left, unit, expiry, lot, low_at, notes, created_at, updated_at,"
-        " told_soon, told_expired, told_low, quiet_until) VALUES (?,?,?,?,?,?,NULL,?,?,?,?,?,?,?,?,?,0,0,0,0)",
+        " quiet_soon, quiet_expired, quiet_low) VALUES (?,?,?,?,?,?,NULL,?,?,?,?,?,?,?,?,?,0,0,0)",
         (f"seed{i}", name, ingredient, strength, din, upc, size, left, unit, str(today + datetime.timedelta(days)), "K23A17" if din else "", low, "", now - 40 * DAY, now),
     )
 for ago, amount in ((1, 2), (4, 2), (9, 24)):

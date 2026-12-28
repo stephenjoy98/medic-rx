@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "7a5ed5bca05b0e34a68dcf1b5920f9a9",
+    "identityHash": "dddf164103fed258b3e3061302e0f0ee",
     "entities": [
       {
         "tableName": "packages",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `ingredient` TEXT NOT NULL, `strength` TEXT NOT NULL, `din` TEXT NOT NULL, `upc` TEXT NOT NULL, `image` TEXT, `size` REAL NOT NULL, `quantity_left` REAL NOT NULL, `unit` TEXT NOT NULL, `expiry` TEXT NOT NULL, `lot` TEXT NOT NULL, `low_at` REAL NOT NULL, `notes` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `told_soon` INTEGER NOT NULL, `told_expired` INTEGER NOT NULL, `told_low` INTEGER NOT NULL, `quiet_until` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `ingredient` TEXT NOT NULL, `strength` TEXT NOT NULL, `din` TEXT NOT NULL, `upc` TEXT NOT NULL, `image` TEXT, `size` REAL NOT NULL, `quantity_left` REAL NOT NULL, `unit` TEXT NOT NULL, `expiry` TEXT NOT NULL, `lot` TEXT NOT NULL, `low_at` REAL NOT NULL, `notes` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `quiet_soon` INTEGER NOT NULL, `quiet_expired` INTEGER NOT NULL, `quiet_low` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -104,26 +104,20 @@
             "notNull": true
           },
           {
-            "fieldPath": "toldSoon",
-            "columnName": "told_soon",
+            "fieldPath": "quietSoon",
+            "columnName": "quiet_soon",
             "affinity": "INTEGER",
             "notNull": true
           },
           {
-            "fieldPath": "toldExpired",
-            "columnName": "told_expired",
+            "fieldPath": "quietExpired",
+            "columnName": "quiet_expired",
             "affinity": "INTEGER",
             "notNull": true
           },
           {
-            "fieldPath": "toldLow",
-            "columnName": "told_low",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "quietUntil",
-            "columnName": "quiet_until",
+            "fieldPath": "quietLow",
+            "columnName": "quiet_low",
             "affinity": "INTEGER",
             "notNull": true
           }
@@ -224,7 +218,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7a5ed5bca05b0e34a68dcf1b5920f9a9')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'dddf164103fed258b3e3061302e0f0ee')"
     ]
   }
 }

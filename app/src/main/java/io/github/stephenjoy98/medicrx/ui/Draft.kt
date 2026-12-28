@@ -53,8 +53,8 @@ data class Draft(
         )
         // A new date is told about anew; the same one isn't told twice. The same goes for the low level.
         return if (old == null) p else p.copy(
-            toldSoon = old.toldSoon && old.expiry == date, toldExpired = old.toldExpired && old.expiry == date,
-            toldLow = old.toldLow && p.isLow, quietUntil = if (old.expiry == date) old.quietUntil else 0,
+            quietSoon = if (old.expiry == date) old.quietSoon else 0, quietExpired = if (old.expiry == date) old.quietExpired else 0,
+            quietLow = if (p.isLow) old.quietLow else 0,
         )
     }
 

@@ -35,6 +35,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
 - **Icon**: the user's picture `docs/design/logo-source.png`, a *temporary* icon "until a better one is finalized", with their
   changes: a score line on both round pills, and the round pills slightly bigger. `tools/make_launcher_icon.py` redraws it as
   vectors and makes `icon-options.png` with two suggestions (barcode capsule, framed capsule). No pick yet.
+- `docs/design/shared-list-mockup.png` (`mock_shared.py`): sign-in, backup and the shared list, sent 2026-12-28, **not approved yet**.
 
 ## Plan
 

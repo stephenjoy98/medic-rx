@@ -57,7 +57,7 @@ A service with a key needs a small server of ours in between that holds it.
 ## Reminders
 
 `ReminderWorker` runs daily at the chosen time; opening the app catches up if the phone put it off. Low stock is also checked
-right after a count changes. `Reminders.due` decides, and `told_*` on the package makes each reminder come once: a new date or a
+right after a count changes. `Reminders.due` decides, and `quiet_*` on the package makes each reminder come once: a new date or a
 refill resets them. With names hidden, the notifications are `VISIBILITY_SECRET` and only the summary, which has no names, shows
 on the lock screen.
 

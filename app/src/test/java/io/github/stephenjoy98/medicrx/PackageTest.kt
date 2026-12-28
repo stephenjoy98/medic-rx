@@ -5,6 +5,7 @@ import io.github.stephenjoy98.medicrx.remind.ReminderRules
 import io.github.stephenjoy98.medicrx.remind.Reminders
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.store.MedPackage
+import io.github.stephenjoy98.medicrx.store.TOLD
 import io.github.stephenjoy98.medicrx.ui.Draft
 import io.github.stephenjoy98.medicrx.ui.Mark
 import io.github.stephenjoy98.medicrx.ui.matches
@@ -34,10 +35,12 @@ class PackageTest {
     @Test fun toldOnce() {
         val soon = pack(today.plusDays(34))
         assertEquals(setOf(About.SOON), due(soon))
-        assertEquals(emptySet<About>(), due(soon.copy(toldSoon = true)))
-        assertEquals(emptySet<About>(), due(soon.copy(quietUntil = 2_000)))
+        assertEquals(emptySet<About>(), due(soon.copy(quietSoon = TOLD)))
+        assertEquals(emptySet<About>(), due(soon.copy(quietSoon = 2_000)))
         // Expiry is news again even when "soon" was told.
-        assertEquals(setOf(About.EXPIRED), due(pack(today.minusDays(3)).copy(toldSoon = true)))
+        assertEquals(setOf(About.EXPIRED), due(pack(today.minusDays(3)).copy(quietSoon = TOLD)))
+        // Putting off the refill leaves the expiry alone.
+        assertEquals(setOf(About.SOON), due(pack(today.plusDays(5), left = 3.0).copy(quietLow = 2_000)))
         assertEquals(setOf(About.LOW), due(pack(today.minusDays(3), left = 0.0)))
         assertEquals(emptySet<About>(), Reminders.due(soon, today, 1_000, rules.copy(soon = false)))
     }

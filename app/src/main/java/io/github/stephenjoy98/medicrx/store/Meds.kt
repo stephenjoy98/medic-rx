@@ -40,6 +40,10 @@ interface MedDao {
     @Update
     suspend fun update(p: MedPackage)
 
+    /** Only the reminders' own columns: writing the whole row could undo a count that's changed at the same moment. */
+    @Query("UPDATE packages SET quiet_soon = :soon, quiet_expired = :expired, quiet_low = :low WHERE id = :id")
+    suspend fun setQuiet(id: String, soon: Long, expired: Long, low: Long)
+
     @Query("DELETE FROM packages WHERE id = :id")
     suspend fun delete(id: String)
 
@@ -65,7 +69,7 @@ interface MedDao {
         val left = newLeft(p).coerceAtLeast(0.0)
         if (left == p.left) return null
         // More than before: a later low may be told again.
-        update(p.copy(left = left, updatedAt = System.currentTimeMillis(), toldLow = p.toldLow && left <= p.lowAt))
+        update(p.copy(left = left, updatedAt = System.currentTimeMillis(), quietLow = if (left <= p.lowAt) p.quietLow else 0))
         return addUse(Use(packageId = id, amount = p.left - left, at = at, kind = kind))
     }
 
@@ -75,7 +79,7 @@ interface MedDao {
         val u = getUse(useId) ?: return
         val p = get(u.packageId) ?: return
         val left = (p.left + u.amount).coerceAtLeast(0.0)
-        update(p.copy(left = left, updatedAt = System.currentTimeMillis(), toldLow = p.toldLow && left <= p.lowAt))
+        update(p.copy(left = left, updatedAt = System.currentTimeMillis(), quietLow = if (left <= p.lowAt) p.quietLow else 0))
         deleteUse(useId)
     }
 }

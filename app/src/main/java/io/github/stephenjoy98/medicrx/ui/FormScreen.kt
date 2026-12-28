@@ -10,7 +10,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -229,9 +229,9 @@ fun PressField(
     problem: String? = null, attention: Boolean = false, onPress: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     val press by rememberUpdatedState(tapped(onClick = onPress))
-    LaunchedEffect(pressed) { if (pressed) press() }
+    // On letting go, not on touching: a scroll that starts on the field mustn't open it.
+    LaunchedEffect(interaction) { interaction.interactions.collect { if (it is PressInteraction.Release) press() } }
     val amber = Mark.SOON.color
     OutlinedTextField(
         value, {}, modifier, readOnly = true, singleLine = true, label = { Text(label) }, isError = problem != null, interactionSource = interaction,
