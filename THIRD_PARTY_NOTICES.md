@@ -9,6 +9,9 @@ MedicRx is licensed under GPL-3.0-or-later (see LICENSE and NOTICE). It includes
 | AndroidX: Core, Activity, Lifecycle, CameraX, Room, WorkManager, ExifInterface, Compose (UI, Foundation, Material 3) | Apache-2.0 | App framework, camera, database, interface |
 | Kotlin standard library, kotlinx.coroutines | Apache-2.0 | Language runtime |
 | ML Kit [barcode scanning](https://developers.google.com/ml-kit/vision/barcode-scanning) and [text recognition](https://developers.google.com/ml-kit/vision/text-recognition/v2) (bundled models) | [ML Kit Terms of Service](https://developers.google.com/ml-kit/terms) | Reading barcodes and print, on the phone |
+| [Firebase](https://firebase.google.com) Authentication and Cloud Firestore SDKs | Apache-2.0 (SDK); [Firebase Terms of Service](https://firebase.google.com/terms) | Sign-in and backup, only when signed in |
+| AndroidX Credentials, [Google Identity](https://developers.google.com/identity) (googleid), Google Play services auth | Apache-2.0 (Credentials); [Android SDK Licence](https://developer.android.com/studio/terms) | Google's sign-in sheet |
+| [Guava](https://github.com/google/guava) 32.1.3 | Apache-2.0 | Needed by Firestore and CameraX |
 | [JoyPixels](https://www.joypixels.com) emoji artwork (Canadian flag, from the `emoji-assets` package) | [JoyPixels Free License](https://www.joypixels.com/licenses/free) | Flag on the About page |
 | [Material Symbols / Material Icons](https://github.com/google/material-design-icons) via `@material-design-icons/svg` | Apache-2.0 | Icons (converted to vector drawables) |
 
@@ -19,7 +22,7 @@ Asked over the internet, not included:
 | [Health Canada Drug Product Database](https://health-products.canada.ca/api/documentation/dpd-documentation-en.html) | [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada) | Name, ingredient and strength by DIN |
 | [UPCitemdb](https://www.upcitemdb.com) | Its free plan | Name, size and picture by barcode number |
 
-Test-only: JUnit 4 (EPL-1.0), org.json (public domain).
+Test-only: JUnit 4 (EPL-1.0), org.json (public domain), Firebase's local emulators (`firebase-tools`, MIT).
 
 The app icon is drawn for this app by `tools/make_launcher_icon.py`.
 

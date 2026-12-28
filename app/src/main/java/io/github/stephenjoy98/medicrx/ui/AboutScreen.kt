@@ -77,6 +77,7 @@ private val FEATURES = listOf(
     R.drawable.ic_rule to "Shows everything it found, and where from, for you to check before anything is saved; what needs a look is yellow",
     R.drawable.ic_health_and_safety to "Lists every ingredient with its strength, looked up by DIN in Health Canada's Drug Product Database",
     R.drawable.ic_medication to "Keeps several packages of the same medicine apart, each with its own expiry date and count",
+    R.drawable.ic_backup to "Backs up to your Google account if you sign in, automatically or by hand, and restores on a new phone; only you can see it",
     R.drawable.ic_lock to "Keeps pharmacy labels private: their barcodes are never looked up, saved or sent",
     R.drawable.ic_search to "Search names, ingredients, DINs and notes; filter by expired, soon and low",
     R.drawable.ic_edit_note to "Type a medicine in by hand, with notes, without the camera",
@@ -163,7 +164,7 @@ fun AboutScreen(onBack: () -> Unit, open: (Page) -> Unit) {
             AppsSection(Modifier.fillMaxWidth())
             // Privacy line, then the credit: the same order and look in every app.
             Text(
-                "Your medicines stay on your phone. Only a product's barcode number or DIN is looked up.",
+                "Your medicines stay on your phone, and in your own backup if you sign in. Only a product's barcode number or DIN is looked up.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -187,6 +188,8 @@ private val LIBRARIES = listOf(
     Credit("Jetpack Compose, Material 3 and AndroidX (incl. CameraX, Room, WorkManager)", "Apache License 2.0", "https://developer.android.com/jetpack/androidx"),
     Credit("Kotlin and kotlinx.coroutines", "Apache License 2.0", "https://github.com/Kotlin/kotlinx.coroutines"),
     Credit("ML Kit barcode scanning and text recognition", "ML Kit Terms of Service", "https://developers.google.com/ml-kit/terms"),
+    Credit("Firebase Authentication and Cloud Firestore", "Apache License 2.0 (SDK); Firebase Terms of Service", "https://firebase.google.com/terms"),
+    Credit("Google Identity (sign-in), Google Play services", "Android Software Development Kit Licence", "https://developers.google.com/identity"),
     Credit("Material icons", "Apache License 2.0", "https://github.com/google/material-design-icons"),
     Credit("JoyPixels emoji artwork (flag)", "JoyPixels Free License, with attribution", "https://www.joypixels.com/licenses"),
 )

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Plain http, for tools/fake_health_canada.py in the emulator test. -->
-    <application android:usesCleartextTraffic="true" />
+    <!-- Plain http, for tools/fake_health_canada.py and the local Firebase in the emulator test. -->
+    <application android:usesCleartextTraffic="true">
+        <provider android:name=".cloud.TestFirebase" android:authorities="${applicationId}.testfirebase" android:exported="false" />
+    </application>
 </manifest>

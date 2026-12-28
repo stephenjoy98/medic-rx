@@ -54,6 +54,15 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      # Without the secret (a fork, say) the app still builds, just without sign-in and backup.
+      - name: Add Firebase config
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then echo "::warning::No GOOGLE_SERVICES_JSON secret: building without backup"; exit 0; fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          python3 -I tools/check_firebase.py app/google-services.json
+
       # Work branches build only the debug APK (the emulator tests it); main also builds the release APK it publishes.
       - name: Build APKs
         env:
@@ -156,7 +165,7 @@ jobs:
 
   # Installs the debug APK on an Android emulator, taps through the main screens and saves screenshots, a
   # screen recording and the logs (tools/emulator-smoke.sh). The smoke test is cut into suites that run at the same
-  # time, each on its own emulator: scan, medicines, app.
+  # time, each on its own emulator: scan, medicines, app, backup.
   # Runs on work branches (every pull request's head) only: a merge to main brings the same code the pull request
   # already ran, so main just builds and publishes.
   emulator:
@@ -167,7 +176,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [scan, medicines, app]
+        suite: [scan, medicines, app, backup]
     name: emulator (${{ matrix.suite }})
     steps:
       - uses: actions/checkout@v5
@@ -214,6 +223,15 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: echo "Saved the emulator snapshot."
+
+      # A Firebase of its own for the backup test, with the real firestore.rules and nothing of the real project.
+      - name: Start the Firebase emulators
+        if: matrix.suite == 'backup'
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          nohup npx --yes firebase-tools@14 emulators:start --only auth,firestore --project demo-medicrx > firebase.log 2>&1 &
+          for _ in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:8080/ && curl -s -o /dev/null http://127.0.0.1:9099/ && exit 0; sleep 2; done
+          cat firebase.log; exit 1
 
       # Downloading the emulator sometimes fails on GitHub's side ("unknown archive"), so a failed run is tried
       # once more; a second failure (a crash both times, say) fails the job.

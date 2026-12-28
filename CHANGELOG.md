@@ -4,6 +4,19 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-28
+
+### Added
+
+- **Back up to your Google account**: sign in under Settings and your packages are backed up with their history and pictures, by
+  hand or automatically. Only you can see your backup.
+- **Restore** on a new phone, or after deleting something by mistake: it shows what would come back first.
+- Pictures can be left out, or wait for Wi-Fi. The backup can be deleted on its page, without changing anything on the phone.
+
+### Changed
+
+- "Delete everything" empties the phone only; your backup keeps what it has until you delete that too.
+
 ## [0.2.1] - 2026-12-28
 
 ### Changed

@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stephenjoy98.medicrx.BuildConfig
 import io.github.stephenjoy98.common.changelog.Changelog
+import io.github.stephenjoy98.medicrx.cloud.SyncWorker
 import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.common.changelog.Release
 import io.github.stephenjoy98.common.ui.DockButton
@@ -79,6 +80,8 @@ sealed interface Page {
     /** One package; [gone] also asks whether to delete it (from "It's gone" on a notification). */
     data class Package(val id: String, val gone: Boolean = false) : Page
     data object Settings : Page
+    data object Account : Page
+    data object Backup : Page
     data object Look : Page
     data object Reminders : Page
     data object Lookup : Page
@@ -98,7 +101,7 @@ sealed interface Page {
     companion object {
         private val PLAIN by lazy {
             mapOf(
-                "scan" to Scan, "form" to Form, "icon" to Icon, "find-picture" to FindPicture, "settings" to Settings, "look" to Look, "reminders" to Reminders, "lookup" to Lookup,
+                "scan" to Scan, "form" to Form, "icon" to Icon, "find-picture" to FindPicture, "settings" to Settings, "account" to Account, "backup" to Backup, "look" to Look, "reminders" to Reminders, "lookup" to Lookup,
                 "permissions" to Permissions, "data" to Data, "about" to About, "changelog" to Changelog, "features" to Features, "updates" to Updates,
             )
         }
@@ -162,6 +165,7 @@ class MainActivity : ComponentActivity() {
         if (stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > NEW_SESSION_AFTER_MS) UpdatePrompt.offeredThisSession = false
         UpdateWorker.runNow(this)
         Reminders.catchUp(this)
+        SyncWorker.runNow(this)
     }
 
     override fun onStop() {
@@ -271,11 +275,13 @@ private fun App(requested: String?, onHandled: () -> Unit) {
                             Page.FindPicture -> FindPictureScreen { if (stack.lastOrNull() == Page.FindPicture) pop() }
                             is Page.Package -> PackageScreen(page.id, page.gone, { if (stack.lastOrNull() == page) pop() }, ::open)
                             Page.Settings -> SettingsScreen(::pop, ::open)
+                            Page.Account -> AccountScreen(::pop, ::open)
+                            Page.Backup -> BackupScreen(::pop)
                             Page.Look -> LookScreen(::pop)
                             Page.Reminders -> RemindersScreen(::pop)
                             Page.Lookup -> LookupScreen(::pop)
                             Page.Permissions -> PermissionsScreen(::pop)
-                            Page.Data -> DataScreen(::pop)
+                            Page.Data -> DataScreen(::pop, ::open)
                             Page.About -> AboutScreen(::pop, ::open)
                             Page.Changelog -> ChangelogScreen(::pop)
                             Page.Features -> FeaturesScreen(::pop)

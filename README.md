@@ -21,13 +21,14 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
   lock screen unless you allow them.
 - **Discard** what has expired with one red button, after it asks.
 - **A picture for each package**: a photo, one found on Google Images, or one of 12 drawn icons in any colour.
+- **Backup** (optional): sign in with Google and your packages, history and pictures are backed up, by hand or by
+  themselves, and can be restored on a new phone.
 - **Type it in** without the camera, with notes.
 - Light and dark themes, colours from your wallpaper, Material expressive, a winter theme, and a different vibration for each
   kind of action: the same look as the owner's other apps.
 - Updates itself from GitHub releases (stable, new features only, or beta).
 
-Planned: an optional backup to your Google account, and a shared list of products so a barcode someone has checked is filled
-in for everyone.
+Planned: a shared list of products, so a barcode someone has checked is filled in for everyone.
 
 ## Privacy
 
@@ -39,6 +40,9 @@ Your medicines stay on your phone. These are the only things that leave it:
   ingredient and strength.
 - **A product's name and package size**, sent to Google, only when you open "Find on Google Images" to choose a picture. It opens Google's
   own page, which can see and keep what any visit to it can.
+- **Your backup, only if you sign in**: your packages with their history, notes and pictures, kept in this app's Google Firebase
+  project under your account. Its [rules](firestore.rules) let nobody else's account read it. It isn't end-to-end encrypted, so whoever runs the
+  project could technically see it. Signed out, nothing is backed up.
 - Checks for updates, and the list of my other apps, from GitHub.
 
 Settings → Scanning and lookup turns the first two off. **A pharmacy's label is never looked up, saved or sent**: a barcode that
@@ -59,6 +63,11 @@ cd medic-rx
 ```
 
 JDK 17 and the Android SDK (platform 36). No API keys are needed.
+
+Sign-in and backup need a Firebase project of your own; without one the app builds and says so on the Backup page. Add an
+Android app `io.github.stephenjoy98.medicrx` with your signing key's SHA-1, turn on Authentication → Google, create a Firestore
+database, publish [`firestore.rules`](firestore.rules), and save the downloaded `google-services.json` in `app/` (git ignores
+it) or, for CI, as the repository secret `GOOGLE_SERVICES_JSON`.
 
 - [How it fits together](docs/ARCHITECTURE.md)
 - [Contributing](CONTRIBUTING.md)
