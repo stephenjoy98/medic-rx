@@ -16,7 +16,7 @@ sealed interface Code {
 }
 
 /** The kinds of barcode the camera looks for. */
-enum class Symbology { UPC_A, UPC_E, EAN_13, EAN_8, CODE_128, DATA_MATRIX }
+enum class Symbology { UPC_A, UPC_E, EAN_13, EAN_8, CODE_128, DATA_MATRIX, QR }
 
 /** Tells product barcodes from private ones, and reads what they hold. Pure Kotlin, no Android. */
 object Codes {
@@ -29,6 +29,10 @@ object Codes {
         Symbology.CODE_128, Symbology.DATA_MATRIX -> Gs1.parse(raw)?.let { g ->
             val gtin = g.gtin ?: return@let null
             if (checkDigitOk(gtin) && !isShopLabel(gtin)) Code.Product(shorten(gtin), g.expiry, g.lot) else null
+        } ?: Code.Private
+        // A QR code is mostly a web address, which may be a person's own page: only a GS1 one says which product it is.
+        Symbology.QR -> (Gs1.parseLink(raw) ?: Gs1.parse(raw))?.let { g ->
+            g.gtin?.takeIf { checkDigitOk(it) && !isShopLabel(it) }?.let { Code.Product(shorten(it), g.expiry, g.lot) }
         } ?: Code.Private
     }
 
@@ -123,6 +127,24 @@ data class Gs1(val gtin: String?, val expiry: LocalDate?, val lot: String?) {
                 }
             }
             return Gs1(gtin, expiry, lot)
+        }
+
+        /**
+         * Reads a GS1 Digital Link, the web address newer packages have in their QR code:
+         * `https://id.example.com/01/00062600388926/10/AB12?17=280930`. It's only taken apart, never opened. Null for other links.
+         */
+        fun parseLink(raw: String): Gs1? {
+            val link = raw.trim()
+            if (!link.startsWith("https://", ignoreCase = true) && !link.startsWith("http://", ignoreCase = true)) return null
+            val rest = link.substringAfter("://").substringBefore('#')
+            val path = rest.substringBefore('?').split('/').drop(1)
+            // "01" and the number after it; a shop's address may have folders of its own before them.
+            val at = path.indexOf("01").takeIf { it >= 0 } ?: return null
+            val gtin = path.getOrNull(at + 1)?.takeIf { it.length in setOf(8, 12, 13, 14) && it.all { c -> c in '0'..'9' } } ?: return null
+            val fields = path.drop(at + 2).chunked(2).filter { it.size == 2 }.associate { it[0] to it[1] } +
+                rest.substringAfter('?', "").split('&').filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+            fun text(v: String) = runCatching { java.net.URLDecoder.decode(v, "UTF-8") }.getOrNull()?.ifBlank { null }
+            return Gs1(gtin.padStart(14, '0'), fields["17"]?.takeIf { it.length == 6 }?.let(::date), fields["10"]?.let(::text))
         }
 
         /** YYMMDD; day 00 is the last day of the month. Null when there's no such day. */

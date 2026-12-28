@@ -27,8 +27,8 @@ fixing = check.replace(field("Name", "Maximum Strength Pepcid AC", SHARED), fiel
 
 lookup = bar() + '<h1 class="sub1" style="margin-bottom:18px">Scanning and lookup</h1>' + tiles([
     row(ic("travel_explore"), "Look up what's scanned", "Off: nothing about your medicines uses the internet", switch())]) + head("Shared product list") + tiles([
-    row(ic("group"), "Help others who scan the same", "When you save, product details you checked go to the MedicRx list. Needs you to be signed in.", switch()),
-    row(ic("lock"), "What the list never has", "Expiry dates, lots, counts, notes, pictures, pharmacy labels, or who added a product")]) + head("Asked in this order") + tiles([
+    row(ic("group"), "Help others who scan the same", "When you save, product details you checked go to the MedicRx list. Pictures only when you suggest one. Needs you to be signed in.", switch()),
+    row(ic("lock"), "What the list never has", "Expiry dates, lots, counts, notes, pharmacy labels, or who added a product")]) + head("Asked in this order") + tiles([
     row(ic("medication"), "1. Your own packages", "Without the internet"),
     row(ic("storage"), "2. The MedicRx list", "What others checked against their box"),
     row(ic("qr_code_scanner"), "3. UPCitemdb", "Only when the list doesn't have it"),

@@ -61,6 +61,18 @@ class CodesTest {
         assertEquals(Code.Private, Codes.read(CODE_128, "01" + withCheck("00212345678900")))
     }
 
+    @Test fun qrCodesOfProducts() {
+        val all = Code.Product("062600388926", LocalDate.of(2028, 9, 30), "AB12")
+        assertEquals(all, Codes.read(QR, "https://id.gs1.org/01/00062600388926/10/AB12?17=280930"))
+        assertEquals(all, Codes.read(QR, "https://example.com/shop/01/062600388926/10/AB12?utm=x&17=280900#top"))
+        assertEquals(Code.Product("062600388926", null, "A/1"), Codes.read(QR, "https://id.gs1.org/01/00062600388926/10/A%2F1"))
+    }
+
+    @Test fun otherQrCodesArePrivate() {
+        for (raw in listOf("https://pharmacy.example/refill/1234567", "https://example.com/01/", "https://example.com/01/00062600388927", "RX1234567", "WIFI:S:home;;",
+            "https://example.com/?01=00062600388926")) assertEquals(raw, Code.Private, Codes.read(QR, raw))
+    }
+
     /** [s] with its last digit put right. */
     private fun withCheck(s: String) = ('0'..'9').map { s.dropLast(1) + it }.first(Codes::checkDigitOk)
 }
