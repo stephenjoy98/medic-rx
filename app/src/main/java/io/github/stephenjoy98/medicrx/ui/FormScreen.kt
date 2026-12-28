@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -28,6 +30,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.stephenjoy98.common.ui.AppTextField
+import io.github.stephenjoy98.common.ui.fieldColor
 import io.github.stephenjoy98.common.haptics.*
 import io.github.stephenjoy98.common.settings.SettingRow
 import io.github.stephenjoy98.common.settings.tileShape
@@ -151,7 +155,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
                 val shape = RoundedCornerShape(18.dp)
                 Box(
                     Modifier.padding(top = 8.dp).size(74.dp).clip(shape)
-                        .then(if (d.picture == null) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape) else Modifier)
+                        .then(if (d.picture == null) Modifier.background(fieldColor()).border(1.dp, MaterialTheme.colorScheme.outline, shape) else Modifier)
                         .clickable(onClickLabel = "Pick a picture", onClick = tapped { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -265,11 +269,9 @@ private fun Pair(first: @Composable (Modifier) -> Unit, second: @Composable (Mod
 fun Field(
     label: String, value: String, onChange: (String) -> Unit, modifier: Modifier, note: String? = null, problem: String? = null, hint: String? = null,
     @DrawableRes icon: Int? = null, number: Boolean = false, words: Boolean = false, lines: Int = 1, end: (@Composable () -> Unit)? = null,
-) = OutlinedTextField(
-    value, onChange, modifier, label = { Text(label) }, singleLine = lines == 1, maxLines = lines, isError = problem != null, shape = RoundedCornerShape(14.dp),
-    placeholder = hint?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-    leadingIcon = icon?.let { { MaterialIcon(it, null) } }, trailingIcon = end,
-    supportingText = (problem ?: note)?.let { { Text(it) } },
+    container: Color = fieldColor(),
+) = AppTextField(
+    value, onChange, modifier, label, hint, note, problem, icon, end, lines, container = container,
     keyboardOptions = KeyboardOptions(
         keyboardType = if (number) KeyboardType.Decimal else KeyboardType.Text,
         capitalization = if (words) KeyboardCapitalization.Words else if (lines > 1) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
@@ -286,15 +288,9 @@ fun PressField(
     val press by rememberUpdatedState(tapped(onClick = onPress))
     // On letting go, not on touching: a scroll that starts on the field mustn't open it.
     LaunchedEffect(interaction) { interaction.interactions.collect { if (it is PressInteraction.Release) press() } }
-    val amber = Mark.SOON.color
-    OutlinedTextField(
-        value, {}, modifier, readOnly = true, singleLine = true, label = { Text(label) }, isError = problem != null, interactionSource = interaction,
-        shape = RoundedCornerShape(14.dp), placeholder = hint?.let { { Text(it) } }, leadingIcon = icon?.let { { MaterialIcon(it, null) } },
-        trailingIcon = { MaterialIcon(end, null, Modifier.size(20.dp)) }, supportingText = (problem ?: note)?.let { { Text(it) } },
-        colors = if (!attention) OutlinedTextFieldDefaults.colors() else OutlinedTextFieldDefaults.colors(
-            unfocusedBorderColor = amber, focusedBorderColor = amber, unfocusedLabelColor = amber, focusedLabelColor = amber,
-            unfocusedSupportingTextColor = amber, focusedSupportingTextColor = amber,
-        ),
+    AppTextField(
+        value, {}, modifier, label, hint, note, problem, icon, end = { MaterialIcon(end, null, Modifier.size(20.dp)) },
+        readOnly = true, accent = if (attention) Mark.SOON.color else null, interactionSource = interaction,
     )
 }
 

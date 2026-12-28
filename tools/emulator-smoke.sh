@@ -350,12 +350,18 @@ suite_medicines() {
 
     tap desc "Settings"
     tap text "Look and feel"
-    tap text "Light"
+    tap text "Dark"
     back
     back
-    shot 31-list-light 3
+    shot 31-list-dark 3
     tap text "Pepcid AC Maximum Strength"
-    shot 32-package-light 3
+    shot 32-package-dark 3
+    tap text "Correct count"
+    shot 32a-correct-dark 2
+    tap text "Cancel"
+    tap desc "Edit"
+    shot 32b-edit-dark 3
+    tap desc "Close"
     tap desc "More"
     tap text "Delete"
     shot 33-delete 2

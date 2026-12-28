@@ -153,7 +153,7 @@ fun RemindersScreen(onBack: () -> Unit) = SettingsPage("Reminders", onBack) {
 fun LookupScreen(onBack: () -> Unit) = SettingsPage("Scanning and lookup", onBack) {
     val on by Prefs.lookUp.collectAsStateWithLifecycle()
     SettingsGroup(null) {
-        tile { SettingRow(R.drawable.ic_travel_explore, "Look up what's scanned", "Off: nothing about your medicines uses the internet", checked = on, onChecked = Prefs::setLookUp) }
+        tile { SettingRow(R.drawable.ic_travel_explore, "Look up what's scanned", "When it's off, nothing about your medicines uses the internet", checked = on, onChecked = Prefs::setLookUp) }
     }
     SettingsGroup("What's sent") {
         tile { SettingRow(R.drawable.ic_qr_code_scanner, "A product's barcode number", "To UPCitemdb, for its name, size and picture. The picture comes from a shop's site.") }
