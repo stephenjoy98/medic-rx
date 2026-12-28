@@ -531,6 +531,8 @@ suite_app() {
     tap text "Time of day: 09:00"
     shot 42b-time-of-day 2
     tap text "Cancel"
+    # Back pressed while the dialog is still closing goes to the dialog, and the page stays.
+    expect "Sound and pop-ups"
     back
     tap text "Scanning and lookup"
     shot 43-lookup 2
