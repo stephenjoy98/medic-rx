@@ -383,6 +383,9 @@ suite_app() {
     shot 41-reminders 2
     adb shell input swipe 540 1700 540 700 300
     shot 42-reminders-lower 2
+    tap text "Time of day: 09:00"
+    shot 42b-time-of-day 2
+    tap text "Cancel"
     back
     tap text "Scanning and lookup"
     shot 43-lookup 2

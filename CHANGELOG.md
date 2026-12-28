@@ -14,6 +14,7 @@ Everything that changes in MedicRx, newest first. The format follows
 
 - **Ingredients no longer go missing on a slow connection**: if Health Canada hasn't answered when you tap Check it, the next page
   asks again, shows that it's asking, and fills them in. If it can't be reached, it says so.
+- The clock for the reminders' time of day is in the middle of its pop-up instead of on the left.
 
 ## [0.1.1] - 2026-12-28
 

@@ -44,6 +44,9 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   in the shared list yet, offer to scan every other code on the box. `Codes` reads GS1 Digital Link QR codes already; the camera
   doesn't look for QR until that page is built (a website's QR would now show as a pharmacy label). Links are never opened.
 
+- `docs/design/expiry-picker-mockup.png` (`mock_expiry.py`): the user asked for "the year first, then the month and at last the date" and a button for
+  no day (2026-12-28). Sent, not approved yet. Pictures: Health Canada has none (no field in its API, none in its PDFs; checked 2026-12-28).
+
 - `docs/design/filled-fields-mockup.png` (`mock_fields.py`): text boxes with a background. **The user picked A, outline and background**
   (2026-12-28), as app-common's default (`AppTextField`), and Waypoint's pill for searches (`SearchField`). Built in 0.1.1. The later
   `filled-fields-label-mockup.png` (labels halfway, no outline) wasn't picked.
