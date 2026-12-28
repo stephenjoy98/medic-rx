@@ -8,17 +8,20 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
 ## Features
 
 - **Scan a package**: the barcode says what it is (UPC-A, UPC-E, EAN-13, EAN-8, Code 128 and Data Matrix), then the camera
-  reads the expiry date, lot and DIN from the box. A GS1 Data Matrix gives the expiry date and lot by itself.
+  reads the expiry date, how many there are, the DIN and the lot from the box, in any order, and says where each is printed. It
+  asks before it takes a number for the lot. A GS1 Data Matrix gives the expiry date and lot by itself.
 - **Check before saving**: each value says where it came from. Nothing is saved until you tap Save, and an expiry date that
-  could be read two ways ("03/04/2028") is left for you to pick.
+  could be read two ways ("03/04/2028") is left for you to pick. Boxes that need a look are yellow.
 - **Look up by DIN** in Health Canada's Drug Product Database for every ingredient with its strength. A product can
   have one, several or none, like needles.
 - **Soonest expiry first**, with marks for expired, expiring soon (30, 60 or 90 days) and running low. Search and filter.
-- **Count what's left**: note what you used and on what day, or put the count right. Every change can be undone.
+- **Count what's left**: swipe a card to note how much you used and when, or put the count right. Every change can be undone.
 - **Several packages of the same medicine**, each with its own expiry date and count.
 - **Reminders** before a package expires, once it has expired and when it runs low, at the time you choose. Names stay off the
   lock screen unless you allow them.
-- **Type it in** without the camera, with a picture and notes.
+- **Discard** what has expired with one red button, after it asks.
+- **A picture for each package**: a photo, one found on Google Images, or one of 12 drawn icons in any colour.
+- **Type it in** without the camera, with notes.
 - Light and dark themes, colours from your wallpaper, Material expressive, a winter theme, and a different vibration for each
   kind of action: the same look as the owner's other apps.
 - Updates itself from GitHub releases (stable, new features only, or beta).
@@ -34,11 +37,13 @@ Your medicines stay on your phone. These are the only things that leave it:
   downloaded from the shop's site that has it.
 - **A DIN**, sent to [Health Canada](https://health-products.canada.ca/api/documentation/dpd-documentation-en.html) for the
   ingredient and strength.
+- **A product's name and package size**, sent to Google, only when you open "Find on Google Images" to choose a picture. It opens Google's
+  own page, which can see and keep what any visit to it can.
 - Checks for updates, and the list of my other apps, from GitHub.
 
 Settings → Scanning and lookup turns the first two off. **A pharmacy's label is never looked up, saved or sent**: a barcode that
-isn't surely a product's is dropped as soon as it's read, and the app asks for the DIN instead. The camera's pictures are read
-on the phone and not kept.
+isn't surely a product's is dropped as soon as it's read, and the app asks for the DIN instead. While scanning, the
+camera's pictures are read on the phone and not kept.
 
 ## Install
 

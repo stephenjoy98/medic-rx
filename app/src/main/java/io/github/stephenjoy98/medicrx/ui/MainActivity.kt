@@ -73,6 +73,9 @@ sealed interface Page {
     data object Scan : Page
     /** The package in [Drafts.current]: a new one to check, or one being edited. */
     data object Form : Page
+    /** Two ways to a picture for the package in [Drafts.current]. */
+    data object Icon : Page
+    data object FindPicture : Page
     /** One package; [gone] also asks whether to delete it (from "It's gone" on a notification). */
     data class Package(val id: String, val gone: Boolean = false) : Page
     data object Settings : Page
@@ -95,7 +98,7 @@ sealed interface Page {
     companion object {
         private val PLAIN by lazy {
             mapOf(
-                "scan" to Scan, "form" to Form, "settings" to Settings, "look" to Look, "reminders" to Reminders, "lookup" to Lookup,
+                "scan" to Scan, "form" to Form, "icon" to Icon, "find-picture" to FindPicture, "settings" to Settings, "look" to Look, "reminders" to Reminders, "lookup" to Lookup,
                 "permissions" to Permissions, "data" to Data, "about" to About, "changelog" to Changelog, "features" to Features, "updates" to Updates,
             )
         }
@@ -104,7 +107,7 @@ sealed interface Page {
             key.startsWith("package:") -> Package(key.removePrefix("package:"))
             key.startsWith("gone:") -> Package(key.removePrefix("gone:"), gone = true)
             // Android may have ended the app since: the draft went with it.
-            key == "form" && Drafts.current.value == null -> null
+            key in listOf("form", "icon", "find-picture") && Drafts.current.value == null -> null
             else -> PLAIN[key]
         }
     }
@@ -262,7 +265,10 @@ private fun App(requested: String?, onHandled: () -> Unit) {
                                     if (stack.getOrNull(stack.lastIndex - 1) is Page.Package) pop()
                                     else { home(); open(Page.Package(id)) }
                                 },
+                                open = ::open,
                             )
+                            Page.Icon -> IconScreen { if (stack.lastOrNull() == Page.Icon) pop() }
+                            Page.FindPicture -> FindPictureScreen { if (stack.lastOrNull() == Page.FindPicture) pop() }
                             is Page.Package -> PackageScreen(page.id, page.gone, { if (stack.lastOrNull() == page) pop() }, ::open)
                             Page.Settings -> SettingsScreen(::pop, ::open)
                             Page.Look -> LookScreen(::pop)

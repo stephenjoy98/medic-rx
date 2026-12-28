@@ -70,16 +70,18 @@ import io.github.stephenjoy98.common.about.*
 
 /** Everything MedicRx currently does. Keep this in step with every release (see CLAUDE.md). */
 private val FEATURES = listOf(
-    R.drawable.ic_qr_code_scanner to "Scans a package: the barcode says what it is, then the camera reads the expiry date, lot and DIN from the box",
+    R.drawable.ic_qr_code_scanner to "Scans a package: the barcode says what it is, then the camera reads the expiry date, count, lot and DIN from the box, telling you where each is printed",
     R.drawable.ic_event_busy to "Sorts by expiry date and marks what has expired or expires soon; a date it can't be sure of is left for you to pick",
-    R.drawable.ic_inventory_2 to "Counts what's left: note what you used, put the count right, and see when a package runs low",
+    R.drawable.ic_inventory_2 to "Counts what's left: swipe a card to note what you used and when, put the count right, and see when a package runs low",
     R.drawable.ic_notifications to "Reminds you 30, 60 or 90 days before a package expires, once it has expired, and when it's time for a refill, at the time you choose",
-    R.drawable.ic_rule to "Shows everything it found, and where from, for you to check before anything is saved",
+    R.drawable.ic_rule to "Shows everything it found, and where from, for you to check before anything is saved; what needs a look is yellow",
     R.drawable.ic_health_and_safety to "Lists every ingredient with its strength, looked up by DIN in Health Canada's Drug Product Database",
     R.drawable.ic_medication to "Keeps several packages of the same medicine apart, each with its own expiry date and count",
     R.drawable.ic_lock to "Keeps pharmacy labels private: their barcodes are never looked up, saved or sent",
     R.drawable.ic_search to "Search names, ingredients, DINs and notes; filter by expired, soon and low",
-    R.drawable.ic_edit_note to "Type a medicine in by hand, with a picture and notes, without the camera",
+    R.drawable.ic_edit_note to "Type a medicine in by hand, with notes, without the camera",
+    R.drawable.ic_image_search to "A picture for each package: a photo, one from Google Images, or one of 12 drawn icons in any colour",
+    R.drawable.ic_delete to "Discards expired medicine with one button, after asking",
     R.drawable.ic_touch_app to "A different vibration for each kind of action: tap, choose, switch, saved, warning, failed",
     R.drawable.ic_palette to "Light and dark themes, colours from your wallpaper, and Material expressive",
     R.drawable.ic_open_in_new to "Lists my other apps: open the ones you have, read about and install the others",

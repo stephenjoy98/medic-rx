@@ -135,11 +135,13 @@ fun WideAlertDialog(
     confirm: @Composable () -> Unit,
     dismiss: (@Composable () -> Unit)? = null,
     text: @Composable (() -> Unit)? = null,
+    icon: @Composable (() -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        icon = icon,
         title = { Text(title) },
         text = text,
         confirmButton = confirm,

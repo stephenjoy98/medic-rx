@@ -156,14 +156,15 @@ fun RemindersScreen(onBack: () -> Unit) = SettingsPage("Reminders", onBack) {
 fun LookupScreen(onBack: () -> Unit) = SettingsPage("Scanning and lookup", onBack) {
     val on by Prefs.lookUp.collectAsStateWithLifecycle()
     SettingsGroup(null) {
-        tile { SettingRow(R.drawable.ic_travel_explore, "Look up what's scanned", "When it's off, nothing about your medicines uses the internet", checked = on, onChecked = Prefs::setLookUp) }
+        tile { SettingRow(R.drawable.ic_travel_explore, "Look up what's scanned", "When it's off, nothing is looked up unless you open Google Images yourself", checked = on, onChecked = Prefs::setLookUp) }
     }
     SettingsGroup("What's sent") {
         tile { SettingRow(R.drawable.ic_qr_code_scanner, "A product's barcode number", "To UPCitemdb, for its name, size and picture. The picture comes from a shop's site.") }
         tile { SettingRow(R.drawable.ic_health_and_safety, "A DIN", "To Health Canada, for the ingredients and strengths") }
-        tile { SettingRow(R.drawable.ic_lock, "Never sent", "Pharmacy labels, pictures from the camera, expiry dates, counts and notes") }
+        tile { SettingRow(R.drawable.ic_image_search, "A product's name and size", "To Google, only when you open Find on Google Images to choose a picture") }
+        tile { SettingRow(R.drawable.ic_lock, "Never sent", "Pharmacy labels, your own pictures, lots, expiry dates, counts and notes") }
     }
-    Footnote("The camera's pictures are read on your phone and not kept. A barcode you already have is filled in from your own packages, without asking anyone.")
+    Footnote("While scanning, the camera's pictures are read on your phone and not kept. A barcode you already have is filled in from your own packages, without asking anyone.")
 }
 
 /** What's kept, and a way to delete all of it. */

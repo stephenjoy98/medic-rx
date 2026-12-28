@@ -27,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -35,9 +36,13 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -57,6 +62,7 @@ import io.github.stephenjoy98.common.settings.openAppSettings
 import io.github.stephenjoy98.common.settings.rememberResumeTick
 import io.github.stephenjoy98.common.settings.tileShape
 import io.github.stephenjoy98.medicrx.R
+import io.github.stephenjoy98.medicrx.scan.Look
 import io.github.stephenjoy98.medicrx.scan.ScanSession
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.scan.ScanState
@@ -119,12 +125,12 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit) {
                     Button(onClick = tapped { if (refused) openAppSettings(context) else ask.launch(Manifest.permission.CAMERA) }) { Text("Allow the camera") }
                 }
             }
-            if (allowed) Finder(state.step)
+            if (allowed) Finder(state)
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalContentColor provides if (allowed) Color.White else MaterialTheme.colorScheme.onSurface) {
                     TipIconButton(R.drawable.ic_close, "Close", onClose)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        if (allowed) Text(if (state.step == ScanStep.BARCODE) "1 of 2 · Barcode" else "2 of 2 · Expiry date", style = MaterialTheme.typography.labelLarge,
+                        if (allowed) Text(if (state.step == ScanStep.BARCODE) "1 of 2 · Barcode" else "2 of 2 · The rest of the box", style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 14.dp, vertical = 7.dp))
                     }
                     if (allowed && camera?.cameraInfo?.hasFlashUnit() == true) TipIconButton(
@@ -138,7 +144,8 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 16.dp)) {
                 when {
                     state.privateLabel -> PrivateCard(onDin = { ScanSession.onDin(it); ScanSession.toDate() }, onRead = ScanSession::toDate, onType = { typeAll() })
-                    state.step == ScanStep.DATE -> DateCard(state, onPick = { pickDate = true }, onCheck = { check() })
+                    state.step == ScanStep.DATE && state.lotAsk != null -> LotCard(state)
+                    state.step == ScanStep.DATE -> BoxCard(state, onPick = { pickDate = true }, onCheck = { check() })
                     else -> BarcodeCard(state, onNext = { if (state.expiry != null) check() else ScanSession.toDate() }, onType = { typeAll() }, onDin = { typeDin = true })
                 }
             }
@@ -206,7 +213,8 @@ private fun read(context: Context, readers: Readers, frame: ImageProxy) {
 
 /** Dims all but the middle, and says what to point at. */
 @Composable
-private fun Finder(step: ScanStep) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun Finder(s: ScanState) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val step = s.step
     val w = minOf(maxWidth - 88.dp, 420.dp)
     val h = minOf(if (step == ScanStep.BARCODE) w * 0.55f else w * 0.7f, maxHeight * 0.5f)
     val top = maxHeight * 0.58f - h / 2
@@ -222,7 +230,12 @@ private fun Finder(step: ScanStep) = BoxWithConstraints(Modifier.fillMaxSize()) 
         clipPath(gap, ClipOp.Difference) { drawPath(path, Color.White, style = Stroke(4.dp.toPx())) }
     }
     Text(
-        if (step == ScanStep.BARCODE) "Point at the barcode on the box" else "Now the side with the expiry date", color = Color.White, textAlign = TextAlign.Center,
+        when {
+            step == ScanStep.BARCODE -> "Point at the barcode on the box"
+            s.lotAsk != null -> "Hold on, one question"
+            s.missing.size == Look.entries.size -> "Point at any of these, in any order"
+            else -> s.missing.firstOrNull()?.hint ?: "That's everything"
+        }, color = Color.White, textAlign = TextAlign.Center,
         style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).offset(y = top - 44.dp),
     )
 }
@@ -251,7 +264,7 @@ private fun Label(text: String, icon: Int?) {
 private fun BarcodeCard(s: ScanState, onNext: () -> Unit, onType: () -> Unit, onDin: () -> Unit) {
     if (s.gtin == null) {
         Title("Looking for a barcode")
-        Quiet("It says which product this is. The expiry date comes next.")
+        Quiet("It says which product this is. The expiry date and the rest come next.")
         Two("Type it in", R.drawable.ic_edit_note, onType, "Type a DIN", R.drawable.ic_tag, false, onDin)
         return
     }
@@ -271,34 +284,73 @@ private fun BarcodeCard(s: ScanState, onNext: () -> Unit, onType: () -> Unit, on
         Quiet(note, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
     }
     // No need to wait for the name: it lands on the next pages when it comes.
-    Button(onClick = tapped(onClick = onNext), modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) { Text(if (s.expiry != null) "Check it" else "Next: the expiry date") }
+    Button(onClick = tapped(onClick = onNext), modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) { Text(if (s.expiry != null) "Check it" else "Next: the rest of the box") }
     Two("Type it in", R.drawable.ic_edit_note, onType, "Scan again", R.drawable.ic_refresh, false, ScanSession::rescan)
 }
 
 @Composable
 private fun Tick() = MaterialIcon(R.drawable.ic_check_circle, "Read", Modifier.size(26.dp), if (Mark.SOON.color.red > 0.8f) Color(0xFF7FD18B) else Color(0xFF2E7D32))
 
+/** What the camera looks for: where each is printed until it's read, then what was read. */
 @Composable
-private fun DateCard(s: ScanState, onPick: () -> Unit, onCheck: () -> Unit) {
-    Title(if (s.expiry == null && s.lot == null && s.din == null && s.size == null) "Looking for the date" else "Read from the box")
-    val rows = buildList<@Composable () -> Unit> {
-        if (s.expiry != null) add { Found(R.drawable.ic_event, showDate(s.expiry), s.expiryText?.let { "Printed as “$it”" } ?: "From the barcode", onAgain = ScanSession::forgetDate) }
-        if (s.size != null) add { Found(R.drawable.ic_inventory_2, Amounts.show(s.size.first, s.size.second), "In the package") }
-        if (s.lot != null) add { Found(R.drawable.ic_tag, "Lot ${s.lot}", null) }
-        if (s.din != null) add {
-            Found(R.drawable.ic_health_and_safety, "DIN ${s.din}", when {
+private fun BoxCard(s: ScanState, onPick: () -> Unit, onCheck: () -> Unit) {
+    val n = s.missing.size
+    Title(when (n) { 0 -> "Read from the box"; Look.entries.size -> "Looking for $n things"; 1 -> "1 thing left"; else -> "$n things left" })
+    val rows = listOf<@Composable () -> Unit>(
+        {
+            if (s.expiry == null) Wanted(R.drawable.ic_event, "Expiry date", "Next to EXP, often on the end flap")
+            else Found(R.drawable.ic_event, showDate(s.expiry), s.expiryText?.let { "Printed as “$it”" } ?: "From the barcode", onAgain = ScanSession::forgetDate)
+        },
+        {
+            val twin = s.twin
+            if (s.size == null && twin != null) Found(R.drawable.ic_inventory_2, Amounts.show(twin.size, twin.unit), "From your other package")
+            else if (s.size == null) Wanted(R.drawable.ic_inventory_2, "How many are in it", "On the front, like “80 tablets”")
+            else Found(R.drawable.ic_inventory_2, Amounts.show(s.size.first, s.size.second), "In the package")
+        },
+        {
+            if (s.din == null) Wanted(R.drawable.ic_health_and_safety, "DIN", "8 digits, on the front")
+            else Found(R.drawable.ic_health_and_safety, "DIN ${s.din}", when {
                 s.lookingUpDin -> "Asking Health Canada…"
                 s.drug != null -> (listOf(s.drug.brand) + s.drug.ingredients).joinToString(" · ")
+                s.dinNote == null && s.known?.din == s.din -> "From your other package"
                 else -> s.dinNote
-            }, busy = s.lookingUpDin, ok = s.drug != null)
-        }
-    }
-    if (rows.isEmpty()) Quiet("Often on an end flap or beside the lot number, after “EXP”. Only a date that can be read one way is taken.")
+            }, busy = s.lookingUpDin, ok = s.dinNote == null)
+        },
+        { if (s.lot == null) Wanted(R.drawable.ic_tag, "Lot", "Next to LOT, L or BATCH") else Found(R.drawable.ic_tag, "Lot ${s.lot}", if (s.lotFromBarcode) "From the barcode" else "You said it's right") },
+    )
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         rows.forEachIndexed { i, r -> Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = tileShape(i, rows.size, 24.dp), modifier = Modifier.fillMaxWidth()) { r() } }
     }
     Spacer(Modifier.height(6.dp))
-    Two("Pick the date", null, onPick, if (s.expiry == null) "Skip" else "Check it", null, s.expiry != null, onCheck)
+    // What the camera can't read is picked here, or typed on the next page.
+    if (n == 0) Button(onClick = tapped(onClick = onCheck), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Check it") }
+    else if (s.expiry == null) Two("Pick the date", null, onPick, "Check it", null, true, onCheck)
+    else Two("Type it in", null, onCheck, "Check it", null, true, onCheck)
+}
+
+/** "Is this the lot number?" Never taken by itself, as a box has other numbers and an L can mean other things. */
+@Composable
+private fun ColumnScope.LotCard(s: ScanState) {
+    val (value, printed) = s.lotAsk ?: return
+    Title("Is this the lot number?")
+    Quiet("The box says “$printed”. LOT, L and BATCH can all mean the lot.")
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+        Text(value, Modifier.padding(18.dp), style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
+    }
+    Two("No, it isn't", null, { ScanSession.onLot(false) }, "Yes, that's it", R.drawable.ic_check, true) { ScanSession.onLot(true) }
+    val done = listOfNotNull("expiry date".takeIf { s.expiry != null }, "how many".takeIf { s.size != null }, "DIN".takeIf { s.din != null })
+    if (done.isNotEmpty()) Quiet("Ticked off so far: ${done.joinToString(", ")}", Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp))
+}
+
+/** Something that isn't read yet, and where to find it. */
+@Composable
+private fun Wanted(icon: Int, title: String, where: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.weight(1f).alpha(0.75f)) { SettingRow(icon, title, where) }
+    val ring = MaterialTheme.colorScheme.outline
+    Canvas(Modifier.size(20.dp).semantics { contentDescription = "Not read yet" }) {
+        drawCircle(ring, size.minDimension / 2 - 1.dp.toPx(), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
+    }
+    Spacer(Modifier.width(17.dp))
 }
 
 @Composable

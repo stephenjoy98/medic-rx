@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
@@ -55,6 +56,11 @@ private fun day(ms: Long, today: LocalDate): String = Instant.ofEpochMilli(ms).a
     }
 }
 
+/** The same with the time of day. */
+private fun moment(ms: Long, today: LocalDate) = day(ms, today) + ", " + Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(CLOCK)
+
+private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
+
 /** "In 15 months", "In 34 days", "28 days ago". */
 fun whenExpires(date: LocalDate, today: LocalDate): String {
     val days = ChronoUnit.DAYS.between(today, date)
@@ -88,6 +94,7 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
     var menu by remember { mutableStateOf(false) }
     var allUses by rememberSaveable { mutableStateOf(false) }
     val marks = Mark.of(p, today, soonDays)
+    val expired = Mark.EXPIRED in marks
 
     fun told(message: String, change: Long?) {
         if (change == null) return
@@ -103,7 +110,8 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
                 title = {}, navigationIcon = { BackButton(onBack) },
                 actions = {
                     TipIconButton(R.drawable.ic_edit, "Edit", { Drafts.current.value = Draft.of(p); open(Page.Form) })
-                    Box {
+                    // An expired one has its own button for this, at the bottom.
+                    if (!expired) Box {
                         TipIconButton(R.drawable.ic_more_vert, "More", { menu = true })
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem({ Text("Delete") }, leadingIcon = { MaterialIcon(R.drawable.ic_delete, null) }, onClick = tapped(Haptic.WARNING) { menu = false; deleting = true })
@@ -113,13 +121,29 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
             )
         },
         snackbarHost = { SwipeSnackbarHost(snackbar) },
+        bottomBar = {
+            if (expired) Button(
+                onClick = tapped(Haptic.WARNING) { deleting = true }, colors = discardColours(),
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp).height(54.dp),
+            ) { MaterialIcon(R.drawable.ic_delete, null, Modifier.size(20.dp)); Text("Discard medication", Modifier.padding(start = 8.dp)) }
+        },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
+        // The bar at the bottom has room for the phone's own; without it the page leaves that room.
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
             Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 MedImage(Meds.picture(p), Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)), targetPx = 240)
                 Column(Modifier.padding(start = 16.dp)) {
                     Text(p.name, style = MaterialTheme.typography.titleLarge)
                     substance(p).ifEmpty { null }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
+            if (expired) Surface(color = Mark.EXPIRED.back, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+                Row(Modifier.padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MaterialIcon(R.drawable.ic_error, null, tint = Mark.EXPIRED.color)
+                    Column(Modifier.padding(start = 14.dp)) {
+                        Text("Expired ${showDate(p.expiryDate)}", style = MaterialTheme.typography.bodyLarge)
+                        Text(whenExpires(p.expiryDate, today), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
             TiledCard(Modifier.padding(horizontal = 12.dp)) {
@@ -130,7 +154,7 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
                         Text(if (used > 0) "${Amounts.show(used, p.unit)} used" else "None used yet", style = MaterialTheme.typography.bodyLarge)
                         Text("Since ${day(p.createdAt, today).substringAfter(", ").replace("Today", "today")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 10.dp))
-                        Button(onClick = tapped { using = true }, enabled = p.left > 0, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        if (!expired) Button(onClick = tapped { using = true }, enabled = p.left > 0, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
                             MaterialIcon(R.drawable.ic_remove, null, Modifier.size(20.dp)); Text("I used some", Modifier.padding(start = 8.dp), maxLines = 1)
                         }
                         FilledTonalButton(onClick = tapped { correcting = true }, modifier = Modifier.fillMaxWidth()) { Text("Correct count", maxLines = 1) }
@@ -138,11 +162,8 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
                 }
             }
             SettingsGroup(null, Modifier.padding(top = 12.dp)) {
-                tile {
-                    val mark = marks.firstOrNull { it != Mark.LOW }
-                    SettingRow(mark?.icon ?: R.drawable.ic_event, (if (mark == Mark.EXPIRED) "Expired " else "Expires ") + showDate(p.expiryDate), whenExpires(p.expiryDate, today))
-                }
-                tile { SettingRow(R.drawable.ic_inventory_2, "Low at ${Amounts.show(p.lowAt, p.unit)}", if (p.isLow) "It's there now" else "Tells you once, when it gets there") }
+                if (!expired) tile { SettingRow(if (Mark.SOON in marks) Mark.SOON.icon else R.drawable.ic_event, "Expires " + showDate(p.expiryDate), whenExpires(p.expiryDate, today)) }
+                if (!expired) tile { SettingRow(R.drawable.ic_inventory_2, "Low at ${Amounts.show(p.lowAt, p.unit)}", if (p.isLow) "It's there now" else "Tells you once, when it gets there") }
                 val numbers = listOf("DIN" to p.din, "Lot" to p.lot).filter { it.second.isNotEmpty() }.joinToString(" · ") { "${it.first} ${it.second}" }
                 val upc = p.upc.takeIf { it.isNotEmpty() }?.let { "UPC $it" }
                 if (numbers.isNotEmpty() || upc != null) tile { SettingRow(R.drawable.ic_tag, numbers.ifEmpty { upc!! }, upc.takeIf { numbers.isNotEmpty() }) }
@@ -156,8 +177,8 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
             }
             if (uses.isNotEmpty()) SettingsGroup("History") {
                 for (u in if (allUses) uses else uses.take(5)) tile {
-                    if (u.kind == Use.USED) SettingRow(R.drawable.ic_remove_circle, "Used ${Amounts.show(u.amount)}", day(u.at, today))
-                    else SettingRow(R.drawable.ic_edit, "Count corrected by ${if (u.amount > 0) "−" else "+"}${Amounts.show(kotlin.math.abs(u.amount))}", day(u.at, today))
+                    if (u.kind == Use.USED) SettingRow(R.drawable.ic_remove_circle, "Used ${Amounts.show(u.amount)}", moment(u.at, today))
+                    else SettingRow(R.drawable.ic_edit, "Count corrected by ${if (u.amount > 0) "−" else "+"}${Amounts.show(kotlin.math.abs(u.amount))}", moment(u.at, today))
                 }
                 if (!allUses && uses.size > 5) tile { SettingRow(R.drawable.ic_history, "Show all ${uses.size}", onClick = { allUses = true }) }
             }
@@ -174,7 +195,8 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
         scope.launch { told("Now ${Amounts.show(left)} left", Meds.correct(p.id, left)) }
         Haptics.play(Haptic.CONFIRM)
     }
-    if (deleting) WideAlertDialog(
+    if (deleting && expired) DiscardDialog(p) { deleting = false }
+    else if (deleting) WideAlertDialog(
         onDismiss = { deleting = false }, title = "Delete this package?",
         text = { Text("${p.name}, ${Amounts.show(p.left, p.unit)} left, and its history. This can't be undone.", style = MaterialTheme.typography.bodyLarge) },
         confirm = { TextButton(onClick = tapped(Haptic.REJECT) { deleting = false; scope.launch { Meds.delete(p.id) } }) { Text("Delete") } },
@@ -202,25 +224,51 @@ private fun Ring(p: MedPackage, low: Boolean) {
     }
 }
 
-/** "How many did you use?" It only counts: nothing here says how many to take. */
+private val DISCARD = Color(0xFFC62828)
+
+@Composable
+fun discardColours() = ButtonDefaults.buttonColors(containerColor = DISCARD, contentColor = Color.White)
+
+/** Asked before an expired package goes; the page or card it was opened from goes with it. */
+@Composable
+fun DiscardDialog(p: MedPackage, onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    WideAlertDialog(
+        onDismiss = onDone, title = "Discard this medication?", icon = { MaterialIcon(R.drawable.ic_delete, null, tint = Mark.EXPIRED.color) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("${p.name}, ${Amounts.show(p.left, p.unit)} left, expired ${showDate(p.expiryDate)}. It leaves your list with its history, and you get no more reminders about it.", style = MaterialTheme.typography.bodyLarge)
+                Text("Pharmacies take back old medicine.", style = MaterialTheme.typography.bodyLarge)
+            }
+        },
+        // Closed only once it's gone: closing first would end the deleting along with the dialog.
+        confirm = { Button(enabled = !busy, colors = discardColours(), onClick = tapped(Haptic.REJECT) { busy = true; scope.launch { Meds.delete(p.id); onDone() } }) { Text("Discard") } },
+        dismiss = { FilledTonalButton(onClick = tapped(onClick = onDone)) { Text("Keep it") } },
+    )
+}
+
+/** "How much did you use?" It only counts: nothing here says how many to take. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UseSheet(p: MedPackage, onDismiss: () -> Unit, onSave: (Double, Long) -> Unit) {
+fun UseSheet(p: MedPackage, onDismiss: () -> Unit, onSave: (Double, Long) -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val today = remember { LocalDate.now() }
-    val time = remember { LocalTime.now() }
-    var text by rememberSaveable { mutableStateOf(Amounts.show(minOf(1.0, p.left))) }
+    var time by remember { mutableStateOf(LocalTime.now()) }
     var date by remember { mutableStateOf(today) }
     var pickDay by remember { mutableStateOf(false) }
-    val amount = Amounts.read(text)
-    val ok = amount != null && amount > 0 && amount <= p.left
+    var pickTime by remember { mutableStateOf(false) }
+    val ahead = LocalDateTime.of(date, time).isAfter(LocalDateTime.now())
     // Liquids go by five; things that are counted go by one.
     val step = if (p.unit == "mL" || p.unit == "g") 5.0 else 1.0
+    var text by rememberSaveable { mutableStateOf(Amounts.show(minOf(step, p.left))) }
+    val amount = Amounts.read(text)
+    val ok = amount != null && amount > 0 && amount <= p.left
     fun by(d: Double) { text = Amounts.show(((amount ?: 0.0) + d).coerceIn(minOf(step, p.left), p.left)) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-            Text("How many did you use?", style = MaterialTheme.typography.titleLarge)
+            Text(if (p.unit == "mL" || p.unit == "g") "How much did you use?" else "How many did you use?", style = MaterialTheme.typography.titleLarge)
             Text("${p.name} · ${Amounts.show(p.left)} left", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 StepButton(R.drawable.ic_remove, "Fewer", (amount ?: 0.0) > minOf(step, p.left)) { by(-step) }
@@ -237,7 +285,7 @@ private fun UseSheet(p: MedPackage, onDismiss: () -> Unit, onSave: (Double, Long
                 Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 16.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
                 color = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
             )
-            PressField("When", if (date == today) "Today, ${time.format(DateTimeFormatter.ofPattern("HH:mm"))}" else date.format(DAY_NAME), Modifier.fillMaxWidth(), R.drawable.ic_schedule, R.drawable.ic_expand_more) { pickDay = true }
+            PressField("When", (if (date == today) "Today" else date.format(DAY_NAME)) + ", " + time.format(CLOCK), Modifier.fillMaxWidth(), R.drawable.ic_schedule, R.drawable.ic_expand_more, problem = "That's still to come".takeIf { ahead }) { pickDay = true }
             if (ok) Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(20.dp), modifier = Modifier.padding(top = 14.dp).fillMaxWidth()) {
                 val after = p.left - amount!!
                 val low = after <= p.lowAt
@@ -251,7 +299,7 @@ private fun UseSheet(p: MedPackage, onDismiss: () -> Unit, onSave: (Double, Long
             }
             Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = tapped(onClick = onDismiss), modifier = Modifier.weight(1f)) { Text("Cancel") }
-                Button(enabled = ok, modifier = Modifier.weight(1f), onClick = tapped {
+                Button(enabled = ok && !ahead, modifier = Modifier.weight(1f), onClick = tapped {
                     onSave(amount!!, LocalDateTime.of(date, time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
                 }) { Text("Save") }
             }
@@ -266,9 +314,17 @@ private fun UseSheet(p: MedPackage, onDismiss: () -> Unit, onSave: (Double, Long
         DatePickerDialog(
             onDismissRequest = { pickDay = false }, dismissButton = { TextButton(onClick = tapped { pickDay = false }) { Text("Cancel") } },
             confirmButton = { TextButton(onClick = tapped {
-                state.selectedDateMillis?.let { date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }; pickDay = false
-            }) { Text("OK") } },
+                state.selectedDateMillis?.let { date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }; pickDay = false; pickTime = true
+            }) { Text("Next: the time") } },
         ) { DatePicker(state) }
+    }
+    if (pickTime) {
+        val state = rememberTimePickerState(time.hour, time.minute)
+        WideAlertDialog(
+            { pickTime = false }, "At what time?", text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimePicker(state) } },
+            confirm = { TextButton(onClick = tapped { time = LocalTime.of(state.hour, state.minute); pickTime = false }) { Text("OK") } },
+            dismiss = { TextButton(onClick = tapped { pickTime = false }) { Text("Cancel") } },
+        )
     }
 }
 

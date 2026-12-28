@@ -4,9 +4,9 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +14,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,11 +45,7 @@ import io.github.stephenjoy98.medicrx.lookup.HealthCanada
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.store.Ingredient
 import io.github.stephenjoy98.medicrx.store.Meds
-import io.github.stephenjoy98.medicrx.store.Pictures
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -61,7 +59,7 @@ const val NO_DAY = "No day on the box, so it's the last day of the month"
 
 /** Checking a scanned package, typing one in, or editing one: nothing is saved before Save. */
 @Composable
-fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
+fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> Unit) {
     val draft by Drafts.current.collectAsStateWithLifecycle()
     val d = draft
     if (d == null) { LaunchedEffect(Unit) { onClose() }; return }
@@ -69,7 +67,8 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var pickDate by rememberSaveable { mutableStateOf(false) }
     var confirmClose by rememberSaveable { mutableStateOf(false) }
-    var tried by rememberSaveable { mutableStateOf(false) }
+    var picture by rememberSaveable { mutableStateOf(false) }
+    val needs = d.needs
     // The place of the ingredient in the dialog; one past the last is a new one.
     var editIngredient by rememberSaveable { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -81,8 +80,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
     var savedId by rememberSaveable { mutableStateOf<String?>(null) }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { savedId?.let(::finish) }
     fun save() {
-        if (saving) return
-        if (!d.canSave) { tried = true; Haptics.play(context, Haptic.REJECT); return }
+        if (saving || !d.canSave) return
         saving = true
         scope.launch {
             val p = d.toPackage()
@@ -95,13 +93,6 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
         }
     }
 
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
-            val f = File(File(context.cacheDir, "drafts").apply { mkdirs() }, "picked-${System.nanoTime()}.jpg")
-            val ok = withContext(Dispatchers.IO) { runCatching { Pictures.saveJpeg({ context.contentResolver.openInputStream(uri) }, f, maxSide = 800) }.getOrDefault(false) }
-            if (ok) Drafts.edit { copy(picture = f) }
-        }
-    }
     /** Asks Health Canada about the DIN. [byItself], after a scan, it leaves ingredients that were typed meanwhile alone. */
     fun lookUpDin(byItself: Boolean = false) {
         asking = true
@@ -143,7 +134,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
                 // Lambdas, not ::close and ::save: Compose takes two references to one function as equal, so the buttons would keep
                 // the first one, which only knows the draft as it was when the page opened.
                 navigationIcon = { TipIconButton(R.drawable.ic_close, "Close", { close() }) },
-                actions = { Button(onClick = tapped { save() }, enabled = !saving, modifier = Modifier.padding(end = 12.dp)) { Text("Save") } },
+                actions = { Button(onClick = tapped { save() }, enabled = !saving && d.canSave, modifier = Modifier.padding(end = 12.dp)) { Text("Save") } },
             )
         },
     ) { padding ->
@@ -151,52 +142,65 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
             Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 12.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (d.scanned) Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MaterialIcon(R.drawable.ic_rule, null)
-                    Column(Modifier.padding(start = 14.dp)) {
-                        Text("Check it against the box", style = MaterialTheme.typography.bodyLarge)
-                        Text("Nothing is saved until you tap Save", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (d.scanned || needs.isNotEmpty()) {
+                val yellow = needs.isNotEmpty()
+                Surface(
+                    shape = RoundedCornerShape(24.dp), color = if (yellow) Mark.SOON.back else MaterialTheme.colorScheme.surfaceContainer,
+                    border = if (yellow) BorderStroke(2.dp, Mark.SOON.color) else null,
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        MaterialIcon(R.drawable.ic_rule, null, tint = if (yellow) Mark.SOON.color else null)
+                        Column(Modifier.padding(start = 14.dp)) {
+                            Text(if (needs.size == 1) "1 box needs a look" else if (yellow) "${needs.size} boxes need a look" else "Check it against the box", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                if (!yellow) "Nothing is saved until you tap Save" else if (d.scanned) "In yellow. Check the rest against the box too." else "In yellow, below",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 val shape = RoundedCornerShape(18.dp)
-                Box(
-                    Modifier.padding(top = 8.dp).size(74.dp).clip(shape)
-                        .then(if (d.picture == null) Modifier.background(fieldColor()).border(1.dp, MaterialTheme.colorScheme.outline, shape) else Modifier)
-                        .clickable(onClickLabel = "Pick a picture", onClick = tapped { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (d.picture != null) MedImage(d.picture, Modifier.matchParentSize(), targetPx = 240)
-                    else MaterialIcon(R.drawable.ic_add_photo_alternate, "Add a picture", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                // One button with its badge: the badge sticks out, so it's outside the clip.
+                Box(Modifier.padding(top = 8.dp).size(79.dp).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Change the picture", role = Role.Button, onClick = tapped { picture = true })) {
+                    Box(
+                        Modifier.size(74.dp).clip(shape).then(if (d.picture == null) Modifier.background(fieldColor()).border(1.dp, MaterialTheme.colorScheme.outline, shape) else Modifier),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (d.picture != null) MedImage(d.picture, Modifier.matchParentSize(), targetPx = 240)
+                        else MaterialIcon(R.drawable.ic_add_photo_alternate, "Add a picture", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (d.picture != null) Box(
+                        Modifier.align(Alignment.BottomEnd).size(28.dp).background(MaterialTheme.colorScheme.background, CircleShape).padding(3.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { MaterialIcon(R.drawable.ic_edit, "Change the picture", Modifier.size(13.dp), MaterialTheme.colorScheme.onPrimary) }
                 }
-                Field("Name", d.name, { v -> Drafts.edit(From.NAME) { copy(name = v) } }, Modifier.weight(1f), note = d.from[From.NAME],
-                    problem = "Needed".takeIf { tried && d.name.isBlank() }, words = true)
+                Field("Name", d.name, { v -> Drafts.edit(From.NAME) { copy(name = v) } }, Modifier.weight(1f), note = if (Need.NAME in needs) NEEDED else d.from[From.NAME],
+                    attention = Need.NAME in needs, words = true)
             }
             Ingredients(d.ingredients, d.from[From.INGREDIENTS], onEdit = { editIngredient = it }) { i ->
                 Drafts.edit(From.INGREDIENTS) { copy(ingredients = ingredients.filterIndexed { n, _ -> n != i }) }
             }
             PressField(
                 "Expiry date", d.expiry?.let(::showDate).orEmpty(), Modifier.fillMaxWidth(), R.drawable.ic_event, R.drawable.ic_edit, hint = "Pick the date on the box",
-                note = d.from[From.EXPIRY] ?: if (d.expiry == null) "Needed to save. It's never filled in with a guess." else null,
-                problem = "Pick the date on the box to save".takeIf { tried && d.expiry == null }, attention = d.expiry == null,
+                note = if (d.expiry == null) "Needed to save. It's never filled in with a guess." else d.from[From.EXPIRY], attention = d.expiry == null,
             ) { pickDate = true }
             Pair({ m ->
-                Field("In the package", d.size, { v -> Drafts.edit(From.SIZE) { copy(size = v, left = if (leftTouched) left else v) } }, m, note = d.from[From.SIZE],
-                    problem = "How many?".takeIf { tried && d.sizeValue == null }, number = true)
+                Field("In the package", d.size, { v -> Drafts.edit(From.SIZE) { copy(size = v, left = if (leftTouched) left else v) } }, m, note = if (Need.SIZE in needs) NEEDED else d.from[From.SIZE],
+                    hint = "How many", attention = Need.SIZE in needs, number = true)
             }, { m -> UnitField(d.unit, m) { v -> Drafts.edit { copy(unit = v) } } })
             Pair({ m ->
-                Field("Left now", d.left, { v -> Drafts.edit { copy(left = v, leftTouched = true) } }, m, number = true,
-                    problem = if (d.tooMany) "More than the package" else "How many?".takeIf { tried && d.leftValue == null })
+                Field("Left now", d.left, { v -> Drafts.edit { copy(left = v, leftTouched = true) } }, m, number = true, hint = "Same as above",
+                    note = NEEDED.takeIf { Need.LEFT in needs }, attention = Need.LEFT in needs, problem = "More than the package".takeIf { d.tooMany })
             }, { m ->
                 Field("Low at", d.lowAt, { v -> Drafts.edit { copy(lowAt = v) } }, m, number = true, note = d.lowValue?.let { "Tells you at ${Amounts.show(it)} left" },
                     problem = "A number".takeIf { d.lowValue == null })
             })
             Field(
                 "DIN", d.din, { v -> dinNote = null; Drafts.edit { copy(din = v.filter { it in '0'..'9' }.take(8)) } }, Modifier.fillMaxWidth(), icon = R.drawable.ic_tag,
-                hint = "8 digits, on the box", number = true, note = if (asking) "Asking Health Canada…" else dinNote ?: "Health Canada's number: fills in all the ingredients",
-                problem = "A DIN has 8 digits".takeIf { tried && !d.dinOk },
+                hint = "8 digits, on the box", number = true, attention = Need.DIN in needs,
+                note = if (Need.DIN in needs) "A DIN has 8 digits" else if (asking) "Asking Health Canada…" else dinNote ?: "Health Canada's number: fills in all the ingredients",
                 end = {
                     val on by Prefs.lookUp.collectAsStateWithLifecycle()
                     if (asking) { IndeterminateHaptics(); CircularProgressIndicator(Modifier.padding(end = 14.dp).size(22.dp), strokeWidth = 2.dp) }
@@ -205,11 +209,16 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
             )
             Pair({ m ->
                 Field("UPC", d.upc, { v -> Drafts.edit { copy(upc = v.filter { it in '0'..'9' }.take(14)) } }, m, hint = "Optional", number = true)
-            }, { m -> Field("Lot", d.lot, { v -> Drafts.edit { copy(lot = v) } }, m, hint = "Optional") })
+            }, { m ->
+                val ask = Need.LOT in needs
+                Field("Lot", d.lot, { v -> Drafts.edit { copy(lot = v, lotAsk = null) } }, m, hint = "Optional", attention = ask, note = if (ask) "Printed as “${d.lotAsk}”: is it right?" else null,
+                    end = if (ask) ({ TipIconButton(R.drawable.ic_check, "The lot is right", { Drafts.edit { copy(lotAsk = null) } }, kind = Haptic.CONFIRM) }) else null)
+            })
             Field("Notes", d.notes, { v -> Drafts.edit { copy(notes = v) } }, Modifier.fillMaxWidth(), hint = "Where it's kept, who it's for…", lines = 4)
         }
     }
 
+    if (picture) PictureSheet(d, { picture = false }, open)
     if (pickDate) ExpiryDialog(d.expiry, { pickDate = false }) { v, noDay ->
         pickDate = false
         Drafts.edit(From.EXPIRY) { copy(expiry = v) }
@@ -228,6 +237,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
     )
 }
 
+private const val NEEDED = "Needed to save"
 private const val CANADA = "Health Canada"
 
 /** What's in it: one, several or none, each with its strength. A tap changes one, the cross takes it off. */
@@ -277,14 +287,14 @@ private fun IngredientDialog(old: Ingredient?, onDismiss: () -> Unit, onSave: (I
 private fun Pair(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) =
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { first(Modifier.weight(1f)); second(Modifier.weight(1f)) }
 
-/** One text field in the form's style; [problem] takes the place of [note] and turns it red. */
+/** One text field in the form's style; [problem] takes the place of [note] and turns it red, [attention] makes it yellow all over. */
 @Composable
 fun Field(
     label: String, value: String, onChange: (String) -> Unit, modifier: Modifier, note: String? = null, problem: String? = null, hint: String? = null,
     @DrawableRes icon: Int? = null, number: Boolean = false, words: Boolean = false, lines: Int = 1, end: (@Composable () -> Unit)? = null,
-    container: Color = fieldColor(),
+    container: Color = fieldColor(), attention: Boolean = false,
 ) = AppTextField(
-    value, onChange, modifier, label, hint, note, problem, icon, end, lines, container = container,
+    value, onChange, modifier, label, hint, note, problem, icon, end, lines, container = if (attention) Mark.SOON.back else container, accent = if (attention) Mark.SOON.color else null,
     keyboardOptions = KeyboardOptions(
         keyboardType = if (number) KeyboardType.Decimal else KeyboardType.Text,
         capitalization = if (words) KeyboardCapitalization.Words else if (lines > 1) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
@@ -303,7 +313,7 @@ fun PressField(
     LaunchedEffect(interaction) { interaction.interactions.collect { if (it is PressInteraction.Release) press() } }
     AppTextField(
         value, {}, modifier, label, hint, note, problem, icon, end = { MaterialIcon(end, null, Modifier.size(20.dp)) },
-        readOnly = true, accent = if (attention) Mark.SOON.color else null, interactionSource = interaction,
+        readOnly = true, accent = if (attention) Mark.SOON.color else null, container = if (attention) Mark.SOON.back else fieldColor(), interactionSource = interaction,
     )
 }
 

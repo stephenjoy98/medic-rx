@@ -6,7 +6,10 @@ import java.time.YearMonth
 
 /** What was read from the words printed on a package. [expiryText] is the date exactly as printed. */
 data class Label(
-    val expiry: LocalDate? = null, val expiryText: String? = null, val lot: String? = null, val din: String? = null,
+    val expiry: LocalDate? = null, val expiryText: String? = null,
+    /** What may be the lot, and all of it as printed: "(L) 7K2041". The person is asked whether it is. */
+    val lot: String? = null, val lotText: String? = null,
+    val din: String? = null,
     /** How many are in the package, with their unit: "80 TABLETS". */
     val size: Pair<Double, String>? = null,
 )
@@ -20,8 +23,10 @@ object LabelText {
     private val EXPIRY = Regex("""\b(?:EXP(?:IRY|IRES|IRATION|IRE)?(?:\s+DATE)?|USE\s+BY|BEST\s+BEFORE)\b[\s.:/]*(?:EXP\b[\s.:]*)?""")
 
     /** Words that start something other than the expiry date: what follows them isn't it. */
-    private val OTHER = Regex("""\b(?:LOT|BATCH|MFG|MFD|MAN|FAB|PROD|DIN|NPN|UPC|SN)\b""")
-    private val LOT = Regex("""\b(?:LOT|BATCH)(?:\s*(?:NO|NUMBER|#))?[\s.:#]*([A-Z0-9][A-Z0-9-]{2,19})\b""")
+    private val OTHER = Regex("""\b(?:LOT|BATCH|MFG|MFD|MAN|FAB|PROD|DIN|NPN|UPC|SN)\b|\(L\)""")
+
+    /** After LOT or BATCH, "(L)" or "L:" anywhere, or a bare L that starts a line with something long enough to be a number. */
+    private val LOT = Regex("""(?:\b(?:LOT|BATCH)(?:\s*(?:NO|NUMBER|#))?[\s.:#]*|\(L\)[\s.:]*|(?<![A-Z0-9])L\s?:\s*|^L\s+(?=[A-Z0-9-]{5}))([A-Z0-9][A-Z0-9-]{2,19})\b""")
 
     /** DIN-HM (homeopathic) and NPN numbers are in other registers, so only a plain DIN counts. */
     private val DIN = Regex("""\bDIN(?![A-Z-])[\s.:#]*(\d{8})(?!\d)""")
@@ -48,7 +53,7 @@ object LabelText {
     private val COMPACT = Regex("""^(20\d\d)(\d\d)(\d\d)$END""")
 
     /** A line that says only how many there are, in English or both languages. Plural and 5 or more: "Take 2 tablets" is a dose. */
-    private val COUNT = Regex("""^\d{1,4}\s+(?:[A-Z-]+\s+){0,2}(?:TABLETS|CAPLETS|CAPSULES|GELCAPS|SOFTGELS|GUMMIES|LOZENGES|PATCHES|SACHETS)(?:\s*/.*)?$""")
+    private val COUNT = Regex("""^\d{1,4}\s+(?:[A-Z-]+\s+){0,2}(?:TABLETS|CAPLETS|CAPSULES|GELCAPS|SOFTGELS|GUMMIES|LOZENGES|PATCHES|SACHETS|NEEDLES)(?:\s*/.*)?$""")
 
     /** Reads everything it can be sure of in [text] (one or more lines). */
     fun read(text: String, today: LocalDate = LocalDate.now()): Label {
@@ -56,10 +61,11 @@ object LabelText {
         val found = lines.indices.flatMap { i -> expiriesIn(lines, i) }.filter { (d, _) -> d.year in today.year - 20..today.year + 15 }
         // Two different expiry dates in view: two packages, or a misread. Not for the app to choose.
         val expiry = found.firstOrNull()?.takeIf { f -> found.all { it.first == f.first } }
-        val lots = lines.mapNotNull { l -> LOT.find(l)?.groupValues?.get(1)?.takeIf { v -> v.any(Char::isDigit) } }.distinct()
+        // Every one on a line: "LOT/EXP" can come first, with the number after an "(L)" further on.
+        val lots = lines.flatMap { l -> LOT.findAll(l).filter { it.groupValues[1].any(Char::isDigit) } }.distinctBy { it.groupValues[1] }
         val dins = lines.mapNotNull { DIN.find(it)?.groupValues?.get(1) }.distinct()
         val sizes = lines.filter(COUNT::matches).mapNotNull { l -> Titles.size(l.substringBefore('/'))?.let { (n, unit) -> unit?.takeIf { n >= 5 }?.let { n to it } } }.distinct()
-        return Label(expiry?.first, expiry?.second, lots.singleOrNull(), dins.singleOrNull(), sizes.singleOrNull())
+        return Label(expiry?.first, expiry?.second, lots.singleOrNull()?.groupValues?.get(1), lots.singleOrNull()?.value?.trim(), dins.singleOrNull(), sizes.singleOrNull())
     }
 
     /** Dates after each word for expiry in line [i]; when a line has nothing after it, the start of the next line. */

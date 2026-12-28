@@ -8,7 +8,8 @@ app/src/main/java/io/github/stephenjoy98/medicrx/
 ├── MedicRxApp.kt   Application: starts the settings, the store and the background jobs
 ├── scan/           Codes (barcodes, GS1, what's private), LabelText (print → date, lot, DIN), ScanSession (one scan)
 ├── lookup/         ProductLookup (barcode services, swappable), UpcItemDb, HealthCanada, Titles
-├── store/          MedPackage and Use (Room entities), Meds (database, pictures), Pictures (resizing, loading)
+├── store/          MedPackage and Use (Room entities), Meds (database, pictures), Pictures (resizing, loading),
+│                   Kind (the drawn icons)
 ├── remind/         Reminders (what's due, notifications), ReminderWorker, LaterReceiver
 ├── data/           Prefs (settings)
 ├── update/         Self-update from GitHub releases
@@ -32,9 +33,23 @@ add it to `Page`, give it a key in `PLAIN`, and draw it in the `when`. Notificat
    and numbers GS1 leaves to shops, becomes `Code.Private`, which doesn't carry the number at all.
 3. `LabelText.read` finds the date. It must follow a word such as EXP, and be readable in one way only. Two frames in a row must
    agree before `ScanSession` takes it. A date with only a month means its last day, as does day 00 in GS1.
+   What may be a lot goes to `ScanState.lotAsk` and becomes the lot only through `onLot(true)`; left unanswered, the form shows it in
+   yellow. `ScanState.missing` decides what the camera asks for next.
 4. `ScanSession` first looks among the packages already here, then asks `Lookups.products` and `HealthCanada`.
-5. `ScanSession.draft()` makes a `Draft` that says where each value is from; `FormScreen` shows it. `Draft.canSave` is false
-   without an expiry date. Only Save calls `Meds.save`.
+5. `ScanSession.draft()` makes a `Draft` that says where each value is from; `FormScreen` shows it. `Draft.needs` are the boxes shown in yellow, and
+   `Draft.canSave` is false without an expiry date. Only Save calls `Meds.save`.
+
+## Pictures
+
+`PictureSheet` offers the four ways. A photo (through `FileProvider`, `res/xml/files.xml`), one of the phone's pictures and one from
+the web (`FindPictureScreen`, a WebView on Google Images whose long press downloads the picture) all go through `CropSheet`. An icon is
+a `Kind` drawn in a colour (`IconScreen`). All of them end as a JPEG in `cache/drafts/`, `Draft.picture`, so the database doesn't know
+the difference.
+
+## Swiping
+
+`SwipeCard` holds a card open at 104 dp on either side with one button; the swipe never acts by itself. Screen readers get the
+button as an action of the card.
 
 ## Swapping the barcode service
 
@@ -73,4 +88,4 @@ on the lock screen.
 `./gradlew testDebugUnitTest` covers barcodes, print, the services' answers, marks and reminders. CI
 (`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs three smoke test suites on emulators (scan, medicines, app) and
 puts their pictures on the `ci-screenshots` branch. The smoke test asks UPCitemdb about one ordinary
-product, and `tools/fake_health_canada.py` in place of Health Canada, whose first answer there is an error on purpose.
+product, and `tools/fake_health_canada.py` in place of Health Canada and Google Images, whose first answer there is an error on purpose.

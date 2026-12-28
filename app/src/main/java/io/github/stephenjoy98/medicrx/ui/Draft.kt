@@ -14,6 +14,9 @@ import java.util.UUID
 /** The fields that say under them where their value came from. */
 enum class From { NAME, INGREDIENTS, EXPIRY, SIZE }
 
+/** Boxes on the form that want the person's attention, and so are yellow. */
+enum class Need { NAME, EXPIRY, SIZE, LEFT, DIN, LOT }
+
 /**
  * A package as it's being checked or typed in. Numbers are kept as typed. [expiry] is null until it's read from the box or
  * picked: nothing ever fills it in with a guess.
@@ -26,6 +29,8 @@ data class Draft(
     val scanned: Boolean = false,
     val name: String = "", val ingredients: List<Ingredient> = emptyList(),
     val din: String = "", val upc: String = "", val lot: String = "", val notes: String = "",
+    /** How the lot was printed ("(L) 7K2041"), while nobody has said yet that it is the lot. */
+    val lotAsk: String? = null,
     val expiry: LocalDate? = null,
     val size: String = "", val unit: String = Amounts.UNITS.first(), val left: String = "", val lowAt: String = Prefs.usualLow.value,
     /** Until "Left now" is typed in, it follows the package's size. */
@@ -42,6 +47,16 @@ data class Draft(
     val tooMany get() = (leftValue ?: 0.0) > (sizeValue ?: Double.MAX_VALUE)
     val dinOk get() = din.isEmpty() || (din.length == 8 && din.all { it in '0'..'9' })
 
+    val needs: Set<Need> get() = buildSet {
+        if (name.isBlank()) add(Need.NAME)
+        if (expiry == null) add(Need.EXPIRY)
+        if (sizeValue == null) add(Need.SIZE)
+        // Without a size, "Left now" is empty too, but only as it follows it.
+        else if (leftValue == null) add(Need.LEFT)
+        if (!dinOk) add(Need.DIN)
+        if (lotAsk != null && lot.isNotBlank()) add(Need.LOT)
+    }
+
     /** Everything a package can't do without is there. */
     val canSave get() = name.isNotBlank() && expiry != null && sizeValue != null && leftValue != null && lowValue != null && !tooMany && dinOk
 
@@ -51,7 +66,7 @@ data class Draft(
         val old = editing
         val p = MedPackage(
             id = id, name = name.trim(), ingredients = ingredients, din = din, upc = upc.trim(),
-            image = old?.image, size = checkNotNull(sizeValue), left = checkNotNull(leftValue), unit = unit, expiry = date, lot = lot.trim(),
+            image = if (picture == null) null else old?.image, size = checkNotNull(sizeValue), left = checkNotNull(leftValue), unit = unit, expiry = date, lot = lot.trim(),
             lowAt = checkNotNull(lowValue), notes = notes.trim(), createdAt = old?.createdAt ?: now, updatedAt = now,
         )
         // A new date is told about anew; the same one isn't told twice. The same goes for the low level.

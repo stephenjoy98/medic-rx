@@ -15,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.1.2**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.2.0**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -49,9 +49,9 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   "When the user clicks no day on the box, select the last date of the month": the button selects it, OK takes it. The package size comes
   from the box ("80 TABLETS", `LabelText`), never from the DIN: Health Canada lists every size a DIN is sold in, or none. Pictures: Health Canada has none (no field in its API, none in its PDFs; checked 2026-12-28).
 
-- `docs/design/swipe-scan-discard-mockup.png` (`mock_swipe.py`), **sent, not approved yet** (2026-12-28): the scanner lists what it looks for, asks
+- `docs/design/swipe-scan-discard-mockup.png` (`mock_swipe.py`), **approved** (2026-12-28), built in 0.2.0: the scanner lists what it looks for, asks
   whether "(L)", LOT or BATCH is the lot, then for the count; boxes that need a look are yellow; swipe a card either way to use some; discard expired medicine.
-- `docs/design/product-picture-mockup.png` (`mock_pictures.py`), **sent, not approved yet** (2026-12-28): photo, Google Images (press and hold, as
+- `docs/design/product-picture-mockup.png` (`mock_pictures.py`), **approved** (2026-12-28), built in 0.2.0: photo, Google Images (press and hold, as
   Mycopi's `FindOnlineScreen`), the phone's photos, or one of 12 drawn kinds in 15 colours.
 
 - `docs/design/filled-fields-mockup.png` (`mock_fields.py`): text boxes with a background. **The user picked A, outline and background**
@@ -61,10 +61,18 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
 ## Plan
 
 - **0.1.0**: the approved mockup, on the phone only, with ingredients as a list. "Merge and release as beta once done" (user, 2026-12-28).
-- **0.2.0 Google sign-in and backup with Firebase and Firestore** (user, 2026-12-28): app-common's `AccountPage` and `BackupPage`,
+- **0.2.0**: the two mockups of 2026-12-28 (swipe, scan list, lot question, yellow boxes, discard, pictures), plus "custom color picker
+  with live update to the icons" (user, same day): it sits on the icon page itself, so the preview and all 12 icons follow the finger.
+  The icons are saved as ordinary JPEGs; no database change.
+- **Later: a "My stats" page** (user, 2026-12-28, with a video of another diabetes-supplies app): Overview (how long it's been tracked, tiles
+  with counts used and scanned), Timeline (a column per product, a block per package from first to last use, Week / Month / 3 months / Year,
+  gaps hatched), how long packages last (average, over time) and a list by lot. Layout idea only; needs a mockup. Its body map and
+  community figures need data MedicRx doesn't keep. **Discarding or deleting a package now deletes its history**, which such a page
+  would want: decide with the user.
+- **0.3.0 Google sign-in and backup with Firebase and Firestore** (user, 2026-12-28): app-common's `AccountPage` and `BackupPage`,
   as in Cookbook Recipes. Needs the user's Firebase project (Android app with the SHA-1 above, Google sign-in, Firestore) and the
   `GOOGLE_SERVICES_JSON` repo secret; the app must build without it.
-- **0.3.0 shared product list** (user, 2026-12-28: when one user scans a barcode and corrects the data, store it so others get it
+- **0.4.0 shared product list** (user, 2026-12-28: when one user scans a barcode and corrects the data, store it so others get it
   "directly from the file itself rather than searching" the internet, "like a caching server"). Asked first, then the internet.
   Product facts only (name, ingredient, strength, size, unit, DIN), never expiry, counts, lots, notes, or who added it: a list of who
   has which medicine must not exist. The check page always stays. Its new parts need a mockup first.
