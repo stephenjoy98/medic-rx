@@ -154,9 +154,9 @@ fun MedicinesScreen(open: (Page) -> Unit) {
     all.firstOrNull { it.id == using }?.let { p ->
         UseSheet(p, onDismiss = { using = null }) { amount, at ->
             using = null
-            Haptics.play(Haptic.CONFIRM)
             scope.launch {
                 val change = Meds.use(p.id, amount, at) ?: return@launch
+                Haptics.play(Haptic.CONFIRM)
                 snackbar.currentSnackbarData?.dismiss()
                 if (snackbar.showSnackbar("${Amounts.show(amount, p.unit)} of ${p.name} used", "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) Meds.undo(change)
             }

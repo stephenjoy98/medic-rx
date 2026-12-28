@@ -54,7 +54,7 @@ newer.
 
 ```sh
 git clone --recurse-submodules https://github.com/stephenjoy98/medic-rx
-cd medication
+cd medic-rx
 ./gradlew assembleDebug testDebugUnitTest
 ```
 

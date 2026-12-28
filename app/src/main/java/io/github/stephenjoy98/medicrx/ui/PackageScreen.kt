@@ -35,7 +35,9 @@ import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.Meds
 import io.github.stephenjoy98.medicrx.store.Use
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -98,6 +100,7 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
 
     fun told(message: String, change: Long?) {
         if (change == null) return
+        Haptics.play(Haptic.CONFIRM)
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             if (snackbar.showSnackbar(message, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) Meds.undo(change)
@@ -188,18 +191,16 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
     if (using) UseSheet(p, onDismiss = { using = false }) { amount, at ->
         using = false
         scope.launch { told("${Amounts.show(amount, p.unit)} used", Meds.use(p.id, amount, at)) }
-        Haptics.play(Haptic.CONFIRM)
     }
     if (correcting) CorrectDialog(p, onDismiss = { correcting = false }) { left ->
         correcting = false
         scope.launch { told("Now ${Amounts.show(left)} left", Meds.correct(p.id, left)) }
-        Haptics.play(Haptic.CONFIRM)
     }
     if (deleting && expired) DiscardDialog(p) { deleting = false }
     else if (deleting) WideAlertDialog(
         onDismiss = { deleting = false }, title = "Delete this package?",
         text = { Text("${p.name}, ${Amounts.show(p.left, p.unit)} left, and its history. This can't be undone.", style = MaterialTheme.typography.bodyLarge) },
-        confirm = { TextButton(onClick = tapped(Haptic.REJECT) { deleting = false; scope.launch { Meds.delete(p.id) } }) { Text("Delete") } },
+        confirm = { TextButton(onClick = tapped { deleting = false; scope.launch { deleteFelt(p.id) } }) { Text("Delete") } },
         dismiss = { TextButton(onClick = tapped { deleting = false }) { Text("Keep it") } },
     )
 }
@@ -229,6 +230,9 @@ private val DISCARD = Color(0xFFC62828)
 @Composable
 fun discardColours() = ButtonDefaults.buttonColors(containerColor = DISCARD, contentColor = Color.White)
 
+/** Deletes a package and buzzes once it's gone, also when the page it was asked on has closed by then. */
+private suspend fun deleteFelt(id: String) = withContext(NonCancellable) { Meds.delete(id); Haptics.play(Haptic.REJECT) }
+
 /** Asked before an expired package goes; the page or card it was opened from goes with it. */
 @Composable
 fun DiscardDialog(p: MedPackage, onDone: () -> Unit) {
@@ -243,7 +247,7 @@ fun DiscardDialog(p: MedPackage, onDone: () -> Unit) {
             }
         },
         // Closed only once it's gone: closing first would end the deleting along with the dialog.
-        confirm = { Button(enabled = !busy, colors = discardColours(), onClick = tapped(Haptic.REJECT) { busy = true; scope.launch { Meds.delete(p.id); onDone() } }) { Text("Discard") } },
+        confirm = { Button(enabled = !busy, colors = discardColours(), onClick = tapped { busy = true; scope.launch { deleteFelt(p.id); onDone() } }) { Text("Discard") } },
         dismiss = { FilledTonalButton(onClick = tapped(onClick = onDone)) { Text("Keep it") } },
     )
 }

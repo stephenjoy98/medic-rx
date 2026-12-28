@@ -185,7 +185,7 @@ fun DataScreen(onBack: () -> Unit) {
         LaunchedEffect(Unit) { Haptics.play(context, Haptic.WARNING) }
         WideAlertDialog(
             { asking = false }, "Delete everything?", text = { Text("All $count packages, with their pictures and history. This can't be undone.", style = MaterialTheme.typography.bodyLarge) },
-            confirm = { TextButton(onClick = tapped(Haptic.REJECT) { asking = false; scope.launch { Meds.deleteAll(); snackbar.showSnackbar("Everything is deleted") } }) { Text("Delete") } },
+            confirm = { TextButton(onClick = tapped { asking = false; scope.launch { Meds.deleteAll(); Haptics.play(context, Haptic.REJECT); snackbar.showSnackbar("Everything is deleted") } }) { Text("Delete") } },
             dismiss = { TextButton(onClick = tapped { asking = false }) { Text("Cancel") } },
         )
     }

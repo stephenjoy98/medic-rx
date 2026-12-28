@@ -4,6 +4,16 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-28
+
+### Changed
+
+- **A new version's notes are easier to read**: they're in a box of their own, with a scrollbar when there's more to read.
+- **Better vibrations**: soft ticks as you mix a colour and as something downloads, and saving, using and deleting are felt when
+  they're done, not when you tap.
+- **Winter theme**: snow piles up slowly on the cards, falls towards whichever side of the phone is down and slides off when you
+  tip the phone over.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added
