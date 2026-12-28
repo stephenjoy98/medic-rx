@@ -446,8 +446,8 @@ suite_medicines() {
     tap text "Discard medication"
     shot 20h-discard 2
     tap text "Keep it"
-    # The page's own button: Back pressed while the dialog is still closing would be lost (see suite_app).
-    expect 'content-desc="More"'
+    # On the page, not in the dialog: Back pressed while the dialog is still closing would be lost (see suite_app).
+    expect "Correct count"
     back
     tap text "Low · 2"
     shot 21-filter-low 2
