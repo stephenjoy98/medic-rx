@@ -58,6 +58,7 @@ import io.github.stephenjoy98.common.settings.rememberResumeTick
 import io.github.stephenjoy98.common.settings.tileShape
 import io.github.stephenjoy98.medicrx.R
 import io.github.stephenjoy98.medicrx.scan.ScanSession
+import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.scan.ScanState
 import io.github.stephenjoy98.medicrx.scan.ScanStep
 import io.github.stephenjoy98.medicrx.scan.Symbology
@@ -144,9 +145,9 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit) {
         }
     }
     if (typeDin) DinDialog(onDismiss = { typeDin = false }) { typeDin = false; ScanSession.onDin(it); ScanSession.toDate() }
-    if (pickDate) ExpiryDialog(state.expiry, { pickDate = false }) { d ->
+    if (pickDate) ExpiryDialog(state.expiry, { pickDate = false }) { d, noDay ->
         pickDate = false
-        Drafts.current.value = ScanSession.draft().let { it.copy(expiry = d, from = if (d == it.expiry) it.from else it.from - From.EXPIRY) }
+        Drafts.current.value = ScanSession.draft().let { it.copy(expiry = d, from = if (noDay) it.from + (From.EXPIRY to NO_DAY) else if (d == it.expiry) it.from else it.from - From.EXPIRY) }
         onForm()
     }
 }
@@ -279,9 +280,10 @@ private fun Tick() = MaterialIcon(R.drawable.ic_check_circle, "Read", Modifier.s
 
 @Composable
 private fun DateCard(s: ScanState, onPick: () -> Unit, onCheck: () -> Unit) {
-    Title(if (s.expiry == null && s.lot == null && s.din == null) "Looking for the date" else "Read from the box")
+    Title(if (s.expiry == null && s.lot == null && s.din == null && s.size == null) "Looking for the date" else "Read from the box")
     val rows = buildList<@Composable () -> Unit> {
         if (s.expiry != null) add { Found(R.drawable.ic_event, showDate(s.expiry), s.expiryText?.let { "Printed as “$it”" } ?: "From the barcode", onAgain = ScanSession::forgetDate) }
+        if (s.size != null) add { Found(R.drawable.ic_inventory_2, Amounts.show(s.size.first, s.size.second), "In the package") }
         if (s.lot != null) add { Found(R.drawable.ic_tag, "Lot ${s.lot}", null) }
         if (s.din != null) add {
             Found(R.drawable.ic_health_and_safety, "DIN ${s.din}", when {

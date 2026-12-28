@@ -6,8 +6,17 @@ Everything that changes in MedicRx, newest first. The format follows
 
 ## [0.1.2] - 2026-12-28
 
+### Added
+
+- **"No day on the box"** when you pick an expiry date, for boxes with only a month: it selects the last day of that
+  month, as that's how long the medicine is good.
+
+- **The number of tablets is read off the box**: show the camera the side that says "80 tablets" while it looks for the date.
+  Health Canada can't tell, as one DIN covers every size it's sold in.
+
 ### Changed
 
+- **Picking an expiry date starts with the year**, then the month, then the day. Swipe sideways on the days to change the month.
 - **MedicRx's page on GitHub has a new address**: github.com/stephenjoy98/medic-rx. Updates and the links in About use it.
 
 ### Fixed
@@ -15,6 +24,7 @@ Everything that changes in MedicRx, newest first. The format follows
 - **Ingredients no longer go missing on a slow connection**: if Health Canada hasn't answered when you tap Check it, the next page
   asks again, shows that it's asking, and fills them in. If it can't be reached, it says so.
 - The clock for the reminders' time of day is in the middle of its pop-up instead of on the left.
+- A product name with a strength, like "20 mg tablets", no longer fills in 20 tablets.
 
 ## [0.1.1] - 2026-12-28
 

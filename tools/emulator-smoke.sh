@@ -238,6 +238,7 @@ suite_scan() {
     expect "30 September 2028"
     expect "Lot K23A17"
     expect "DIN 02273357"
+    expect "80 tablets"
     tap text "Check it"
     shot 05-check 3
     expect "Check it against the box"
@@ -246,11 +247,8 @@ suite_scan() {
     expect "20 mg"
     adb shell input swipe 540 1700 540 700 300
     shot 06-check-lower 2
-    # UPCitemdb may not answer (it has a daily limit): then the size has to be typed.
-    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-    if ! adb shell cat /sdcard/ui.xml | grep -q 'text="80"'; then
-        tap text "In the package"; adb shell input text "80"; adb shell input keyevent KEYCODE_ESCAPE; sleep 1
-    fi
+    # Read off the box: neither the barcode's answer nor Health Canada's says how many.
+    expect 'text="80"'
     tap text "Save"
     shot 07-package 4
     expect "Expires 30 September 2028"
@@ -277,9 +275,29 @@ suite_scan() {
     sleep 1
 
     # A pharmacy's label: nothing of it may be shown or kept.
+    # Year, month, a swipe to the next month, and no day.
+    local next=$(($(date +%Y) + 1))
     tap text "Pick the date"
-    shot 10b-pick-date 2
-    tap text "Cancel"
+    shot 10b-pick-year 2
+    tap text "$next"
+    shot 10c-pick-month 1
+    tap text "Sep"
+    expect 'text="Sep"'
+    adb shell input swipe 900 1250 180 1250 250
+    sleep 1
+    expect 'text="Oct"'
+    shot 10d-pick-day 1
+    tap text "No day on the box"
+    # It selects the last day, for OK to take.
+    expect 'text="31"'
+    shot 10d2-last-day 1
+    tap text "OK"
+    expect "31 October $next"
+    expect "the last day of the month"
+    shot 10e-no-day 1
+    tap desc "Close"
+    tap text "Discard"
+    sleep 1
     tap desc "Close"
     tap desc "Scan a package"
     look_at pharmacy

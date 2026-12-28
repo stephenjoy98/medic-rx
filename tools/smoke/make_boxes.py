@@ -31,7 +31,7 @@ def box(name, lines, code=None):
 
 
 box("barcode", [("Pepcid AC", 64)], ("upca", "06260038892"))
-box("date", [("DIN 02273357", 48), ("LOT: K23A17", 56), ("EXP: 2028 SE", 56)])
+box("date", [("80 TABLETS", 56), ("DIN 02273357", 48), ("LOT: K23A17", 56), ("EXP: 2028 SE", 56)])
 # March or April? The app must leave this one alone.
 box("unsure", [("LOT: B4471", 56), ("EXP: 03/04/2028", 56)])
 box("pharmacy", [("Test Pharmacy", 56), ("Rx 1234567", 48)], ("code128", "RX1234567-02"))

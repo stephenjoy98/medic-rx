@@ -48,15 +48,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 private val FULL_DATE = DateTimeFormatter.ofPattern("d MMMM yyyy")
 
 /** "30 September 2028". */
 fun showDate(d: LocalDate): String = d.format(FULL_DATE)
+
+/** Under an expiry date the person picked for a box with only a month. */
+const val NO_DAY = "No day on the box, so it's the last day of the month"
 
 /** Checking a scanned package, typing one in, or editing one: nothing is saved before Save. */
 @Composable
@@ -209,7 +210,11 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
         }
     }
 
-    if (pickDate) ExpiryDialog(d.expiry, { pickDate = false }) { v -> pickDate = false; Drafts.edit(From.EXPIRY) { copy(expiry = v) } }
+    if (pickDate) ExpiryDialog(d.expiry, { pickDate = false }) { v, noDay ->
+        pickDate = false
+        Drafts.edit(From.EXPIRY) { copy(expiry = v) }
+        if (noDay) Drafts.edit { copy(from = from + (From.EXPIRY to NO_DAY)) }
+    }
     editIngredient?.let { at ->
         IngredientDialog(d.ingredients.getOrNull(at), { editIngredient = null }) { v ->
             editIngredient = null
@@ -312,24 +317,4 @@ private fun UnitField(unit: String, modifier: Modifier, onPick: (String) -> Unit
             for (u in (Amounts.UNITS + unit).distinct()) DropdownMenuItem({ Text(u) }, onClick = tapped(Haptic.SELECT) { open = false; onPick(u) })
         }
     }
-}
-
-/** Picks the date. With none yet it opens on this month with nothing chosen, so OK can't save a date nobody picked. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ExpiryDialog(date: LocalDate?, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
-    val now = LocalDate.now()
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = date?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
-        yearRange = minOf(now.year - 10, date?.year ?: now.year)..maxOf(now.year + 15, date?.year ?: now.year),
-    )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(enabled = state.selectedDateMillis != null, onClick = tapped {
-                state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
-            }) { Text("OK") }
-        },
-        dismissButton = { TextButton(onClick = tapped(onClick = onDismiss)) { Text("Cancel") } },
-    ) { DatePicker(state, title = { Text("Expiry date. Only a month on the box? Pick its last day.", Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)) }) }
 }

@@ -45,7 +45,9 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   doesn't look for QR until that page is built (a website's QR would now show as a pharmacy label). Links are never opened.
 
 - `docs/design/expiry-picker-mockup.png` (`mock_expiry.py`): the user asked for "the year first, then the month and at last the date" and a button for
-  no day (2026-12-28). Sent, not approved yet. Pictures: Health Canada has none (no field in its API, none in its PDFs; checked 2026-12-28).
+  no day (2026-12-28), then "let the user scroll sideways … to change the month when days are being displayed". Built in 0.1.2.
+  "When the user clicks no day on the box, select the last date of the month": the button selects it, OK takes it. The package size comes
+  from the box ("80 TABLETS", `LabelText`), never from the DIN: Health Canada lists every size a DIN is sold in, or none. Pictures: Health Canada has none (no field in its API, none in its PDFs; checked 2026-12-28).
 
 - `docs/design/filled-fields-mockup.png` (`mock_fields.py`): text boxes with a background. **The user picked A, outline and background**
   (2026-12-28), as app-common's default (`AppTextField`), and Waypoint's pill for searches (`SearchField`). Built in 0.1.1. The later
