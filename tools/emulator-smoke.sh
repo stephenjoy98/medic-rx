@@ -8,8 +8,8 @@
 #
 # suite = scan, medicines, app, backup or all (default). backup needs Firebase's own emulators on this computer:
 #   npx firebase-tools emulators:start --only auth,firestore --project demo-medicrx
-# CI runs the suites at the same time, each on its own
-# emulator (app-common docs/CI.md); screenshot names don't overlap, so they can share one folder.
+# CI runs the suites at the same time, each on its own emulator (app-common docs/CI.md); screenshot names don't
+# overlap, so they can share one folder.
 set -uo pipefail
 
 APK=$1
@@ -589,7 +589,7 @@ suite_app() {
 
 # How many documents the test's Firestore has in the collections called $1, asked as its owner.
 in_cloud() {
-    curl -s -H "Authorization: Bearer owner" "$FIRESTORE/documents:runQuery" \
+    curl -s -H "Authorization: Bearer owner" -H "Content-Type: application/json" "$FIRESTORE/documents:runQuery" \
         -d "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"$1\",\"allDescendants\":true}],\"select\":{\"fields\":[{\"fieldPath\":\"__name__\"}]}}}" \
         | python3 -I -c 'import json, sys; print(sum("document" in r for r in json.load(sys.stdin)))'
 }
@@ -651,7 +651,7 @@ suite_backup() {
     expect "52"
     shot 68-package 2
     adb shell input swipe 540 1700 540 700 300
-    expect "24 tablets"
+    expect "Used 24"
     shot 69-history 1
     adb shell "run-as $PKG sh -c 'cat files/pictures/seed1.jpg'" | cmp -s - tools/smoke/barcode.png && note "ok: the picture is back as it was" || { note "FAILED: the picture isn't as it was"; FAILED=1; }
 
