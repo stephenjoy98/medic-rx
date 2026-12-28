@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -19,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.stephenjoy98.common.ui.AppTextField
 import io.github.stephenjoy98.common.haptics.*
 import io.github.stephenjoy98.common.settings.SettingRow
 import io.github.stephenjoy98.common.settings.SettingsGroup
@@ -219,17 +222,21 @@ private fun UseSheet(p: MedPackage, onDismiss: () -> Unit, onSave: (Double, Long
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
             Text("How many did you use?", style = MaterialTheme.typography.titleLarge)
             Text("${p.name} · ${Amounts.show(p.left)} left", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 StepButton(R.drawable.ic_remove, "Fewer", (amount ?: 0.0) > minOf(step, p.left)) { by(-step) }
-                TextField(
-                    text, { text = it.take(7) }, Modifier.weight(1f).padding(horizontal = 12.dp), singleLine = true, isError = !ok,
+                // The unit goes under the row: in the box's own note it can't be centred.
+                AppTextField(
+                    text, { text = it.take(7) }, Modifier.weight(1f).padding(horizontal = 12.dp), isError = !ok,
                     textStyle = MaterialTheme.typography.displayMedium.copy(textAlign = TextAlign.Center),
-                    supportingText = { Text(if (amount != null && amount > p.left) "Only ${Amounts.show(p.left)} left" else Amounts.unit(amount ?: 0.0, p.unit), Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
-                    colors = androidx.compose.ui.graphics.Color.Transparent.let { TextFieldDefaults.colors(focusedContainerColor = it, unfocusedContainerColor = it, errorContainerColor = it, unfocusedIndicatorColor = it) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
                 StepButton(R.drawable.ic_add, "More", (amount ?: 0.0) < p.left) { by(step) }
             }
+            Text(
+                if (amount != null && amount > p.left) "Only ${Amounts.show(p.left)} left" else Amounts.unit(amount ?: 0.0, p.unit),
+                Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 16.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
+                color = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+            )
             PressField("When", if (date == today) "Today, ${time.format(DateTimeFormatter.ofPattern("HH:mm"))}" else date.format(DAY_NAME), Modifier.fillMaxWidth(), R.drawable.ic_schedule, R.drawable.ic_expand_more) { pickDay = true }
             if (ok) Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(20.dp), modifier = Modifier.padding(top = 14.dp).fillMaxWidth()) {
                 val after = p.left - amount!!

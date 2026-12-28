@@ -50,6 +50,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import io.github.stephenjoy98.common.ui.fieldColor
 import io.github.stephenjoy98.common.haptics.*
 import io.github.stephenjoy98.common.settings.SettingRow
 import io.github.stephenjoy98.common.settings.openAppSettings
@@ -318,9 +319,10 @@ private fun PrivateCard(onDin: (String) -> Unit, onRead: () -> Unit, onType: () 
     TextButton(onClick = tapped(onClick = ScanSession::rescan), modifier = Modifier.fillMaxWidth()) { Text("Scan another barcode") }
 }
 
+/** Always on a card or in a dialog here, so it takes the shade that shows on both. */
 @Composable
 private fun DinField(value: String, onChange: (String) -> Unit, modifier: Modifier) =
-    Field("DIN, 8 digits", value, { v -> onChange(v.filter { it in '0'..'9' }.take(8)) }, modifier, icon = R.drawable.ic_tag, number = true)
+    Field("DIN, 8 digits", value, { v -> onChange(v.filter { it in '0'..'9' }.take(8)) }, modifier, icon = R.drawable.ic_tag, number = true, container = fieldColor(onCard = true))
 
 @Composable
 private fun DinDialog(onDismiss: () -> Unit, onDin: (String) -> Unit) {

@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,11 +20,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.stephenjoy98.common.ui.SearchField
 import io.github.stephenjoy98.common.haptics.*
 import io.github.stephenjoy98.common.settings.rememberResumeTick
 import io.github.stephenjoy98.common.settings.tileShape
@@ -97,7 +96,7 @@ fun MedicinesScreen(open: (Page) -> Unit) {
             Column(Modifier.statusBarsPadding().padding(bottom = 6.dp)) {
                 Text("Medicines", style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(start = 12.dp, top = 40.dp, bottom = 18.dp))
                 if (all.isNotEmpty()) {
-                    SearchField(query) { query = it }
+                    SearchField(query, { query = it }, "Search name, ingredient or DIN")
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Chip("All · ${all.size}", null, filter == null) { filter = null }
                         for (m in Mark.entries) {
@@ -139,19 +138,6 @@ private fun Chip(label: String, mark: Mark?, selected: Boolean, onClick: () -> U
     selected, onClick = tapped(Haptic.SELECT, onClick), label = { Text(label) }, border = null,
     leadingIcon = mark?.let { { MaterialIcon(it.icon, null, Modifier.size(18.dp), it.color) } },
     colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-)
-
-@Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) = TextField(
-    query, onChange, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(28.dp),
-    placeholder = { Text("Search name, ingredient or DIN", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-    leadingIcon = { MaterialIcon(R.drawable.ic_search, null) },
-    trailingIcon = { if (query.isNotEmpty()) TipIconButton(R.drawable.ic_close, "Clear", { onChange("") }) },
-    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-    colors = TextFieldDefaults.colors(
-        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-    ),
 )
 
 /** "Famotidine 20 mg"; several are joined with " + ". Empty when there are none. */

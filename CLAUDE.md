@@ -14,7 +14,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.1.0**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.1.1**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -42,6 +42,10 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   under another name now, Embecta by what they wrote); ingredients as a list (one, several, none for supplies); when a barcode isn't
   in the shared list yet, offer to scan every other code on the box. `Codes` reads GS1 Digital Link QR codes already; the camera
   doesn't look for QR until that page is built (a website's QR would now show as a pharmacy label). Links are never opened.
+
+- `docs/design/filled-fields-mockup.png` (`mock_fields.py`): text boxes with a background. **The user picked A, outline and background**
+  (2026-12-28), as app-common's default (`AppTextField`), and Waypoint's pill for searches (`SearchField`). Built in 0.1.1. The later
+  `filled-fields-label-mockup.png` (labels halfway, no outline) wasn't picked.
 
 ## Plan
 

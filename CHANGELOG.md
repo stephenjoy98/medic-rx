@@ -4,6 +4,12 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-28
+
+### Changed
+
+- **Text boxes have a background** now, in the colour of the cards, on every page and in every pop-up.
+
 ## [0.1.0] - 2026-12-28
 
 The first version.
