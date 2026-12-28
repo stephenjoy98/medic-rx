@@ -1,1 +1,65 @@
-# medication
+# MedicRx
+
+An Android app that keeps track of the medicine you have at home: what it is, how much is left and when it expires. Scan the
+box, check what it read, and it tells you before something expires or runs low.
+
+It counts packages. It doesn't say what to take, how much or when: for that, read the label and ask your pharmacist.
+
+## Features
+
+- **Scan a package**: the barcode says what it is (UPC-A, UPC-E, EAN-13, EAN-8, Code 128 and Data Matrix), then the camera
+  reads the expiry date, lot and DIN from the box. A GS1 Data Matrix gives the expiry date and lot by itself.
+- **Check before saving**: each value says where it came from. Nothing is saved until you tap Save, and an expiry date that
+  could be read two ways ("03/04/2028") is left for you to pick.
+- **Look up by DIN** in Health Canada's Drug Product Database for every ingredient with its strength. A product can
+  have one, several or none, like needles.
+- **Soonest expiry first**, with marks for expired, expiring soon (30, 60 or 90 days) and running low. Search and filter.
+- **Count what's left**: note what you used and on what day, or put the count right. Every change can be undone.
+- **Several packages of the same medicine**, each with its own expiry date and count.
+- **Reminders** before a package expires, once it has expired and when it runs low, at the time you choose. Names stay off the
+  lock screen unless you allow them.
+- **Type it in** without the camera, with a picture and notes.
+- Light and dark themes, colours from your wallpaper, Material expressive, a winter theme, and a different vibration for each
+  kind of action: the same look as the owner's other apps.
+- Updates itself from GitHub releases (stable, new features only, or beta).
+
+Planned: an optional backup to your Google account, and a shared list of products so a barcode someone has checked is filled
+in for everyone.
+
+## Privacy
+
+Your medicines stay on your phone. These are the only things that leave it:
+
+- **A product's barcode number**, sent to [UPCitemdb](https://www.upcitemdb.com) for its name, size and picture. The picture is
+  downloaded from the shop's site that has it.
+- **A DIN**, sent to [Health Canada](https://health-products.canada.ca/api/documentation/dpd-documentation-en.html) for the
+  ingredient and strength.
+- Checks for updates, and the list of my other apps, from GitHub.
+
+Settings → Scanning and lookup turns the first two off. **A pharmacy's label is never looked up, saved or sent**: a barcode that
+isn't surely a product's is dropped as soon as it's read, and the app asks for the DIN instead. The camera's pictures are read
+on the phone and not kept.
+
+## Install
+
+Download `medicrx-X.Y.Z.apk` from [Releases](https://github.com/stephenjoy98/medication/releases) and open it. Android 8.0 or
+newer.
+
+## Build
+
+```sh
+git clone --recurse-submodules https://github.com/stephenjoy98/medication
+cd medication
+./gradlew assembleDebug testDebugUnitTest
+```
+
+JDK 17 and the Android SDK (platform 36). No API keys are needed.
+
+- [How it fits together](docs/ARCHITECTURE.md)
+- [Contributing](CONTRIBUTING.md)
+- [Changelog](CHANGELOG.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## Licence
+
+GPL-3.0-or-later, with an exception for linking Google's libraries: see [LICENSE](LICENSE) and [NOTICE](NOTICE).

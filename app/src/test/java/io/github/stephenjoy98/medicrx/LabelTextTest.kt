@@ -1,0 +1,41 @@
+package io.github.stephenjoy98.medicrx
+
+import io.github.stephenjoy98.medicrx.scan.LabelText
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.LocalDate
+
+/** Reading print: what's sure is read, the rest is left alone. */
+class LabelTextTest {
+    private val today = LocalDate.of(2026, 12, 28)
+    private fun expiry(s: String) = LabelText.read(s, today).expiry
+    private fun day(y: Int, m: Int, d: Int) = LocalDate.of(y, m, d)
+
+    @Test fun sureDates() {
+        val sept = day(2028, 9, 30)
+        for (s in listOf("EXP 2028 SE", "EXP: 2028/SE", "EXP 2028-09", "Exp. 09/2028", "EXP SEP 2028", "EXPIRY DATE: SEPT 2028", "EXP 2028SE30",
+            "EXP 30 SEP 2028", "EXP SEP 30, 2028", "EXP 2028-09-30", "EXP 30/09/2028", "EXP 09/30/2028", "EXP 20280930", "EXP\n2028 SE", "LOT AB12 EXP 2028 SE",
+            "EXP 2028 SE LOT AB12", "USE BY 2028-09-30")) assertEquals(s, sept, expiry(s))
+        assertEquals(day(2028, 3, 15), expiry("EXP 2028 MR 15"))
+        assertEquals(day(2028, 5, 31), expiry("EXP 2028 MA"))
+        assertEquals(day(2028, 4, 4), expiry("EXP 04/04/2028"))
+    }
+
+    @Test fun neverGuesses() {
+        for (s in listOf("EXP 03/04/2028", "EXP 09/28", "EXP 28 09", "EXP SEP 28", "2028 SE", "MFG 2028 SE", "EXP LOT 2028 SE", "EXP 2028", "EXP 2028-13", "EXP 31 FEB 2028",
+            "EXPERT 2028 SE", "EXP 2028 SE\nEXP 2029 SE", "EXP 2098 SE", "EXP 2O28 SE", "BEST TAKEN 2028 SE", "")) assertNull(s, expiry(s))
+    }
+
+    @Test fun saysWhatWasPrinted() = assertEquals("2028 SE", LabelText.read("LOT: K23A EXP: 2028 SE", today).expiryText)
+
+    @Test fun lotAndDin() {
+        val l = LabelText.read("DIN 02273357\nLOT: K23A\nEXP 2028 SE", today)
+        assertEquals("02273357", l.din)
+        assertEquals("K23A", l.lot)
+        assertNull(LabelText.read("DIN-HM 80012345", today).din)
+        assertNull(LabelText.read("DIN 0227335", today).din)
+        assertNull(LabelText.read("RX 1234567 DIN 022733571", today).din)
+        assertNull(LabelText.read("LOT EXP", today).lot)
+        assertNull(LabelText.read("LOT A123\nLOT B456", today).lot)
+    }
+}

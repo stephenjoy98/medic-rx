@@ -1,0 +1,160 @@
+package io.github.stephenjoy98.medicrx.store
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import androidx.room.TypeConverters
+import androidx.room.Update
+import androidx.room.Upsert
+import io.github.stephenjoy98.medicrx.remind.Reminders
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** The questions asked of the database. */
+@Dao
+interface MedDao {
+    @Query("SELECT * FROM packages ORDER BY expiry, name COLLATE NOCASE, created_at")
+    fun all(): Flow<List<MedPackage>>
+
+    @Query("SELECT * FROM packages")
+    suspend fun list(): List<MedPackage>
+
+    @Query("SELECT * FROM packages WHERE id = :id")
+    suspend fun get(id: String): MedPackage?
+
+    /** Updates in place: replacing the row would take its uses with it (they're deleted along with their package). */
+    @Upsert
+    suspend fun save(p: MedPackage)
+
+    @Update
+    suspend fun update(p: MedPackage)
+
+    /** Only the reminders' own columns: writing the whole row could undo a count that's changed at the same moment. */
+    @Query("UPDATE packages SET quiet_soon = :soon, quiet_expired = :expired, quiet_low = :low WHERE id = :id")
+    suspend fun setQuiet(id: String, soon: Long, expired: Long, low: Long)
+
+    @Query("DELETE FROM packages WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM packages")
+    suspend fun deleteAll()
+
+    @Query("SELECT * FROM uses WHERE package_id = :id ORDER BY at DESC, id DESC")
+    fun uses(id: String): Flow<List<Use>>
+
+    @Insert
+    suspend fun addUse(u: Use): Long
+
+    @Query("DELETE FROM uses WHERE id = :id")
+    suspend fun deleteUse(id: Long)
+
+    @Query("SELECT * FROM uses WHERE id = :id")
+    suspend fun getUse(id: Long): Use?
+
+    /** Changes the count and notes why, together or not at all. Returns the note's id, or null when the package is gone. */
+    @Transaction
+    suspend fun change(id: String, newLeft: (MedPackage) -> Double, at: Long, kind: String): Long? {
+        val p = get(id) ?: return null
+        val left = newLeft(p).coerceAtLeast(0.0)
+        if (left == p.left) return null
+        // More than before: a later low may be told again.
+        update(p.copy(left = left, updatedAt = System.currentTimeMillis(), quietLow = if (left <= p.lowAt) p.quietLow else 0))
+        return addUse(Use(packageId = id, amount = p.left - left, at = at, kind = kind))
+    }
+
+    /** Takes back one [change]. */
+    @Transaction
+    suspend fun undo(useId: Long) {
+        val u = getUse(useId) ?: return
+        val p = get(u.packageId) ?: return
+        val left = (p.left + u.amount).coerceAtLeast(0.0)
+        update(p.copy(left = left, updatedAt = System.currentTimeMillis(), quietLow = if (left <= p.lowAt) p.quietLow else 0))
+        deleteUse(useId)
+    }
+}
+
+/** The database file. Raise the version with a migration, never with a fallback that empties it: this is people's own data. */
+@Database(entities = [MedPackage::class, Use::class], version = 1, exportSchema = true)
+@TypeConverters(IngredientConverter::class)
+abstract class MedDatabase : RoomDatabase() {
+    abstract fun dao(): MedDao
+}
+
+/** Every package on this phone. Call [init] once from the Application. */
+object Meds {
+    private lateinit var app: Context
+    private lateinit var db: MedDatabase
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val dao: MedDao get() = db.dao()
+
+    /** All packages, soonest expiry first; null until they're read. */
+    lateinit var packages: StateFlow<List<MedPackage>?>
+        private set
+
+    fun init(context: Context) {
+        app = context.applicationContext
+        db = Room.databaseBuilder(app, MedDatabase::class.java, "medicrx.db").build()
+        packages = dao.all().stateIn(scope, SharingStarted.Eagerly, null)
+    }
+
+    /** Where the packages' pictures are. */
+    val pictures: File get() = File(app.filesDir, "pictures").apply { mkdirs() }
+
+    fun picture(p: MedPackage): File? = p.image?.let { File(pictures, it) }
+
+    /** Saves [p]; [newPicture], if any, becomes its picture. Tells about low stock right away. */
+    suspend fun save(p: MedPackage, newPicture: File?) = withContext(Dispatchers.IO) {
+        val old = dao.get(p.id)
+        val saved = if (newPicture == null) p else {
+            // A name of its own each time, so a picture still on screen isn't swapped under it.
+            val name = "${p.id}-${System.currentTimeMillis()}.jpg"
+            newPicture.copyTo(File(pictures, name), overwrite = true)
+            p.copy(image = name)
+        }
+        dao.save(saved)
+        old?.image?.takeIf { it != saved.image }?.let { File(pictures, it).delete() }
+        Reminders.check(app, saved.id)
+    }
+
+    /** [amount] used at [at]. Returns what [undo] needs. */
+    suspend fun use(id: String, amount: Double, at: Long): Long? = withContext(Dispatchers.IO) {
+        dao.change(id, { it.left - amount }, at, Use.USED).also { Reminders.check(app, id) }
+    }
+
+    /** The count was off: there are [left]. */
+    suspend fun correct(id: String, left: Double): Long? = withContext(Dispatchers.IO) {
+        dao.change(id, { left }, System.currentTimeMillis(), Use.CORRECTED).also { Reminders.check(app, id) }
+    }
+
+    suspend fun undo(useId: Long) = withContext(Dispatchers.IO) { dao.undo(useId) }
+
+    suspend fun delete(id: String) = withContext(Dispatchers.IO) {
+        val p = dao.get(id) ?: return@withContext
+        dao.delete(id)
+        picture(p)?.delete()
+        Reminders.cancel(app, id)
+    }
+
+    suspend fun deleteAll() = withContext(Dispatchers.IO) {
+        dao.list().forEach { Reminders.cancel(app, it.id) }
+        dao.deleteAll()
+        pictures.listFiles()?.forEach { it.delete() }
+    }
+
+    /** The newest package with this barcode number: what was checked once needn't be looked up again. */
+    fun known(upc: String): List<MedPackage> = packages.value.orEmpty().filter { it.upc == upc }.sortedByDescending { it.updatedAt }
+
+    fun knownDin(din: String): MedPackage? = packages.value.orEmpty().filter { it.din == din }.maxByOrNull { it.updatedAt }
+}

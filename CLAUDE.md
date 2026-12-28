@@ -1,0 +1,67 @@
+# CLAUDE.md — MedicRx
+
+Working notes for Claude. Read this first; it keeps decisions from earlier sessions. README.md describes features for users,
+docs/ARCHITECTURE.md the code, CHANGELOG.md every release.
+
+## The project
+
+**MedicRx** (name by the user, 2026-12-28; repo `stephenjoy98/medication`): an Android app that tracks medicine packages at
+home: scan, count, expiry and refill reminders. Same owner and **same rules as heat-map, mycopi, recipes, toolkit, waypoint and
+pulse** (read heat-map's CLAUDE.md and app-common's): mockup first, before/after pictures, SemVer, beta/stable CI, wide dialogs,
+Material Round icons from app-common, M3 Expressive springs, haptics, the settings tree, dock and About page.
+
+- Owner **@stephenjoy98** (Canada). Public repo, default branch `main`. GPL-3.0-or-later. Commit trailers from the session's system
+  reminder; no model names in commits or code.
+- Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
+  2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
+- Version only in `gradle.properties` → `appVersion` (currently **0.1.0**), with a CHANGELOG entry.
+- Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
+  `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
+  `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
+- Not in app-common's apps list: work in progress, as with Cookbook Recipes. Ask before adding it.
+
+## The user's rules for this app (brief, 2026-12)
+
+- **Never look up pharmacy Rx barcodes or send them anywhere. Ask for the DIN instead.** `Code.Private` holds no number on purpose.
+- **Always show a confirm screen before saving. Never guess an expiry.** An expiry date is required to save (as in the mockup).
+- **No dosing advice.** **Keep API keys out of the app and the repo**; barcode services sit behind `ProductLookup`.
+- Expired, within 60 days (default) and low stock are flagged; the list goes by expiry; the same UPC can have several packages.
+- Test case: UPC 062600388926 = Maximum Strength Pepcid AC, 80 tablets, famotidine 20 mg, DIN 02273357 (Health Canada, checked).
+  UPCitemdb doesn't know that UPC (asked by CI, 2026-12-28), so its name comes from the DIN and its size is typed in.
+
+## Design
+
+- `docs/design/medication-1.0-mockup.png` (`mock.py`, `mock.js`): **approved** by the user (2026-12-28).
+- **Icon**: the user's picture `docs/design/logo-source.png`, a *temporary* icon "until a better one is finalized", with their
+  changes: a score line on both round pills, and the round pills slightly bigger. `tools/make_launcher_icon.py` redraws it as
+  vectors and makes `icon-options.png` with two suggestions. **The user picked B, the framed capsule** (2026-12-28); it's the launcher icon.
+- `docs/design/shared-list-mockup.png` (`mock_shared.py`): sign-in, backup and the shared list, **approved** (2026-12-28).
+
+- `docs/design/suggest-and-codes-mockup.png` (`mock_suggest.py`), **approved** (2026-12-28). The user's asks that day:
+  suggest that a product's name or picture changed or that there's a new version (their BD Nano Pro 4 mm pen needles are sold
+  under another name now, Embecta by what they wrote); ingredients as a list (one, several, none for supplies); when a barcode isn't
+  in the shared list yet, offer to scan every other code on the box. `Codes` reads GS1 Digital Link QR codes already; the camera
+  doesn't look for QR until that page is built (a website's QR would now show as a pharmacy label). Links are never opened.
+
+## Plan
+
+- **0.1.0**: the approved mockup, on the phone only, with ingredients as a list. "Merge and release as beta once done" (user, 2026-12-28).
+- **0.2.0 Google sign-in and backup with Firebase and Firestore** (user, 2026-12-28): app-common's `AccountPage` and `BackupPage`,
+  as in Cookbook Recipes. Needs the user's Firebase project (Android app with the SHA-1 above, Google sign-in, Firestore) and the
+  `GOOGLE_SERVICES_JSON` repo secret; the app must build without it.
+- **0.3.0 shared product list** (user, 2026-12-28: when one user scans a barcode and corrects the data, store it so others get it
+  "directly from the file itself rather than searching" the internet, "like a caching server"). Asked first, then the internet.
+  Product facts only (name, ingredient, strength, size, unit, DIN), never expiry, counts, lots, notes, or who added it: a list of who
+  has which medicine must not exist. The check page always stays. Its new parts need a mockup first.
+
+## Gotchas
+
+- Never hand a button a reference to a local function (`tapped(onClick = ::save)`): Compose takes the references as equal and keeps
+  the first, with the values it captured then. Save did nothing because of it (0.1.0, found by CI). Write `tapped { save() }`.
+
+## Working here
+
+- Android SDK in `/opt/android-sdk` (cmdline-tools, platform 36, build-tools 35 and 36); `local.properties` has `sdk.dir`.
+- No emulator locally: CI's suites (scan, medicines, app) put pictures on `ci-screenshots`; look at them before saying it works.
+  Boxes to "scan" are in `tools/smoke` (made by `make_boxes.py`); `seed.py` fills the database: keep it in step with the schema.
+- Chat updates start with a progress bar (app-common's CLAUDE.md, `tools/ci_progress.py`).

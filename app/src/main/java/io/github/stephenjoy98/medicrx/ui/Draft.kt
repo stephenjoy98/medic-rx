@@ -1,0 +1,79 @@
+package io.github.stephenjoy98.medicrx.ui
+
+import io.github.stephenjoy98.medicrx.data.Prefs
+import io.github.stephenjoy98.medicrx.store.Amounts
+import io.github.stephenjoy98.medicrx.store.Ingredient
+import io.github.stephenjoy98.medicrx.store.MedPackage
+import io.github.stephenjoy98.medicrx.store.Meds
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import java.io.File
+import java.time.LocalDate
+import java.util.UUID
+
+/** The fields that say under them where their value came from. */
+enum class From { NAME, INGREDIENTS, EXPIRY, SIZE }
+
+/**
+ * A package as it's being checked or typed in. Numbers are kept as typed. [expiry] is null until it's read from the box or
+ * picked: nothing ever fills it in with a guess.
+ */
+data class Draft(
+    val id: String = UUID.randomUUID().toString(),
+    /** The package being edited, null for a new one. */
+    val editing: MedPackage? = null,
+    /** Came from the camera, so there's something to check it against. */
+    val scanned: Boolean = false,
+    val name: String = "", val ingredients: List<Ingredient> = emptyList(),
+    val din: String = "", val upc: String = "", val lot: String = "", val notes: String = "",
+    val expiry: LocalDate? = null,
+    val size: String = "", val unit: String = Amounts.UNITS.first(), val left: String = "", val lowAt: String = Prefs.usualLow.value,
+    /** Until "Left now" is typed in, it follows the package's size. */
+    val leftTouched: Boolean = false,
+    val picture: File? = null,
+    val from: Map<From, String> = emptyMap(),
+    val changed: Boolean = false,
+) {
+    val sizeValue get() = Amounts.read(size)?.takeIf { it > 0 }
+    val leftValue get() = Amounts.read(left)
+    val lowValue get() = if (lowAt.isBlank()) 0.0 else Amounts.read(lowAt)
+    val tooMany get() = (leftValue ?: 0.0) > (sizeValue ?: Double.MAX_VALUE)
+    val dinOk get() = din.isEmpty() || (din.length == 8 && din.all { it in '0'..'9' })
+
+    /** Everything a package can't do without is there. */
+    val canSave get() = name.isNotBlank() && expiry != null && sizeValue != null && leftValue != null && lowValue != null && !tooMany && dinOk
+
+    fun toPackage(): MedPackage {
+        val now = System.currentTimeMillis()
+        val date = checkNotNull(expiry).toString()
+        val old = editing
+        val p = MedPackage(
+            id = id, name = name.trim(), ingredients = ingredients, din = din, upc = upc.trim(),
+            image = old?.image, size = checkNotNull(sizeValue), left = checkNotNull(leftValue), unit = unit, expiry = date, lot = lot.trim(),
+            lowAt = checkNotNull(lowValue), notes = notes.trim(), createdAt = old?.createdAt ?: now, updatedAt = now,
+        )
+        // A new date is told about anew; the same one isn't told twice. The same goes for the low level.
+        return if (old == null) p else p.copy(
+            quietSoon = if (old.expiry == date) old.quietSoon else 0, quietExpired = if (old.expiry == date) old.quietExpired else 0,
+            quietLow = if (p.isLow) old.quietLow else 0,
+        )
+    }
+
+    companion object {
+        fun of(p: MedPackage) = Draft(
+            id = p.id, editing = p, name = p.name, ingredients = p.ingredients, din = p.din, upc = p.upc, lot = p.lot,
+            notes = p.notes, expiry = p.expiryDate, size = Amounts.show(p.size), unit = p.unit, left = Amounts.show(p.left),
+            lowAt = Amounts.show(p.lowAt), leftTouched = true, picture = Meds.picture(p),
+        )
+    }
+}
+
+/** The draft on the "New package" page. Held here, so turning the phone doesn't lose it. */
+object Drafts {
+    val current = MutableStateFlow<Draft?>(null)
+
+    /** Applies an edit by the person: the values are theirs now, so "From the barcode" goes from the [touched] field. */
+    fun edit(touched: From? = null, change: Draft.() -> Draft) = current.update { d ->
+        d?.change()?.let { it.copy(changed = true, from = if (touched == null) it.from else it.from - touched) }
+    }
+}

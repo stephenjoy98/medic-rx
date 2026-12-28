@@ -1,0 +1,434 @@
+#!/usr/bin/env bash
+# Emulator smoke test, run by CI on a booted emulator: installs the debug APK and taps through the app, saving a
+# screenshot of each page, a screen recording, the UI tree where a tap missed, and the logs. An emulator has no camera, so
+# the boxes in tools/smoke are read as pictures, with the same readers the camera's frames go through (ui/DebugScan).
+# Exits non-zero if the app crashed or a check failed.
+#
+#   tools/emulator-smoke.sh <debug.apk> <version> [output dir] [suite]
+#
+# suite = scan, medicines, app or all (default). CI runs the suites at the same time, each on its own
+# emulator (app-common docs/CI.md); screenshot names don't overlap, so they can share one folder.
+set -uo pipefail
+
+APK=$1
+VERSION=$2
+OUT=${3:-emulator-output}
+SUITE=${4:-all}
+PKG=io.github.stephenjoy98.medicrx
+mkdir -p "$OUT"
+NOTES="$OUT/steps.txt"
+: > "$NOTES"
+
+note() { echo "$*" | tee -a "$NOTES"; }
+
+# Waits (default 2 s, or $2) for the screen to settle, then saves a screenshot. Taps already wait for what
+# they tap, so this pause only covers the animation into the new screen.
+shot() {
+    sleep "${2:-2}"
+    adb exec-out screencap -p > "$OUT/$1.png" && note "screenshot $1"
+}
+
+# The emulator itself sometimes shows "… isn't responding" (often the launcher); tap Wait so it doesn't block.
+dismiss_system_dialogs() {
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    if adb shell cat /sdcard/ui.xml | grep -q "isn't responding\|keeps stopping"; then
+        local xy
+        xy=$(adb shell cat /sdcard/ui.xml | python3 -I -c "
+import re, sys
+for m in re.finditer(r'text=\"(Wait|Close app|OK)\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]', sys.stdin.read()):
+    x1, y1, x2, y2 = map(int, m.groups()[1:])
+    print((x1 + x2) // 2, (y1 + y2) // 2)
+    break
+")
+        if [ -n "$xy" ]; then
+            # shellcheck disable=SC2086
+            adb shell input tap $xy
+            note "dismissed a system 'not responding' dialog"
+            sleep 2
+        fi
+    fi
+}
+
+# Taps the centre of the first on-screen element whose text (mode text) or content description (mode desc)
+# is exactly $2. Saves the UI tree and notes it if there's no such element.
+# A slow emulator can still be drawing (or showing the launcher) at the first look, so it looks again for ~15 s.
+tap() {
+    local mode=$1 label=$2 xy="" try
+    # One UI dump per look (each takes about a second): the same tree is checked for a "not responding" dialog.
+    for try in 1 2 3 4 5 6 7 8 9 10; do
+    # A failed dump would leave the previous tree behind; start from none.
+    adb shell rm -f /sdcard/ui.xml
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb pull /sdcard/ui.xml "$OUT/.ui.xml" > /dev/null 2>&1
+    if grep -q "isn't responding\\|keeps stopping" "$OUT/.ui.xml" 2> /dev/null; then
+        dismiss_system_dialogs
+        continue
+    fi
+    xy=$(python3 -I - "$OUT/.ui.xml" "$mode" "$label" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+path, mode, label = sys.argv[1:4]
+attr = "text" if mode == "text" else "content-desc"
+try:
+    root = ET.parse(path).getroot()
+except Exception:
+    sys.exit(0)
+for node in root.iter("node"):
+    if node.get(attr) == label:
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PY
+)
+    [ -n "$xy" ] && break
+    sleep 1
+    done
+    if [ -n "$xy" ]; then
+        # shellcheck disable=SC2086
+        adb shell input tap $xy
+        note "tapped $mode \"$label\" at $xy"
+    else
+        local name
+        name="missing-$(echo "$label" | tr -c 'A-Za-z0-9' '-')"
+        cp "$OUT/.ui.xml" "$OUT/$name.xml" 2>/dev/null
+        note "MISSING $mode \"$label\" (UI tree saved as $name.xml)"; FAILED=1
+    fi
+}
+
+back() { adb shell input keyevent KEYCODE_BACK; sleep "${1:-1}"; }
+
+# Prints "x y" for the centre of the first element whose text is exactly $1 (nothing if there's none).
+centre_of() {
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb pull /sdcard/ui.xml "$OUT/.ui.xml" > /dev/null 2>&1
+    python3 -I - "$OUT/.ui.xml" "$1" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    sys.exit(0)
+for node in root.iter("node"):
+    if node.get("text") == sys.argv[2]:
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PY
+}
+
+# Centre of the first element whose text starts with $1 (mode "prefix") or whose content-desc is $1 (mode "desc").
+centre_match() {
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb pull /sdcard/ui.xml "$OUT/.ui.xml" > /dev/null 2>&1
+    python3 -I - "$OUT/.ui.xml" "$1" "$2" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    sys.exit(0)
+mode, want = sys.argv[2], sys.argv[3]
+for node in root.iter("node"):
+    ok = (node.get("text") or "").startswith(want) if mode == "prefix" else node.get("content-desc") == want
+    if ok:
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PY
+}
+
+# Like tap, but scrolls down (up to 5 times) until the element is on screen.
+tap_scrolling() {
+    local mode=$1 label=$2 attr
+    [ "$mode" = text ] && attr=text || attr=content-desc
+    for _ in 1 2 3 4 5; do
+        adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+        if adb shell cat /sdcard/ui.xml | grep -q "$attr=\"$label\""; then
+            tap "$mode" "$label"
+            return
+        fi
+        adb shell input swipe 540 1700 540 700 300
+        sleep 1
+    done
+    tap "$mode" "$label"
+}
+
+# Brings the app back to the front (on the list if it was closed), so one missed tap can't end the run.
+front() {
+    adb shell am start -W -n "$PKG/.ui.MainActivity" > /dev/null
+    sleep 2
+}
+
+adb wait-for-device
+note "MedicRx $VERSION on $(adb shell getprop ro.build.version.release | tr -d '\r') (API $(adb shell getprop ro.build.version.sdk | tr -d '\r'))"
+
+# -g grants the runtime permissions it asks for (notifications, camera).
+adb install -r -g "$APK" | tee -a "$NOTES"
+
+adb logcat -c
+adb shell screenrecord --time-limit 170 --bit-rate 3000000 /sdcard/run.mp4 &
+REC=$!
+
+adb shell am start -W -n "$PKG/.ui.MainActivity" | tee -a "$NOTES"
+for _ in $(seq 1 20); do
+    dismiss_system_dialogs
+    adb shell cat /sdcard/ui.xml | grep -q 'text="Medicines"' && break
+    sleep 3
+done
+
+FAILED=0
+
+# Notes whether the screen has a text or description that contains $1 (or, with "not" as $2, that it hasn't).
+expect() {
+    local want=$1 not=${2:-} found=no try
+    # The emulator can be slow: something that should be there gets a few looks, something that shouldn't only one.
+    for try in 1 2 3 4 5; do
+        adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+        adb shell cat /sdcard/ui.xml | grep -qF -- "$want" && found=yes
+        if [ -n "$not" ] || [ $found = yes ]; then break; fi
+        sleep 1
+    done
+    if { [ -z "$not" ] && [ $found = yes ]; } || { [ -n "$not" ] && [ $found = no ]; }; then note "ok: ${not:+$not }\"$want\""
+    else note "FAILED: expected ${not:+$not }\"$want\""; FAILED=1; fi
+}
+
+# Shows the scanner the box $1 (tools/smoke/$1.png).
+look_at() {
+    adb push "tools/smoke/$1.png" "/data/local/tmp/$1.png" > /dev/null
+    adb shell "cat /data/local/tmp/$1.png | run-as $PKG sh -c 'cat > files/$1.png'"
+    local before now try
+    before=$(adb logcat -d -s DebugScan | grep -c "ScanState" || true)
+    adb shell am start -n "$PKG/.ui.MainActivity" --es scan_image "$1.png" > /dev/null
+    # It logs a line once it has read the picture: a second or two, but the first time on a busy emulator takes far longer.
+    for try in $(seq 30); do
+        now=$(adb logcat -d -s DebugScan | grep -c "ScanState" || true)
+        [ "$now" -gt "$before" ] && break
+        sleep 1
+    done
+    [ "$now" -gt "$before" ] || { note "FAILED: $1.png wasn't read in time"; FAILED=1; }
+    sleep 2
+    adb logcat -d -s DebugScan | tail -n1 | tee -a "$NOTES"
+}
+
+# Fills the app's database with the packages in tools/smoke/seed.py, whose dates are counted from today.
+seed() {
+    adb shell am force-stop "$PKG"
+    adb shell "run-as $PKG sh -c 'cat databases/medicrx.db'" > "$OUT/.db"
+    adb shell "run-as $PKG sh -c 'cat databases/medicrx.db-wal'" > "$OUT/.db-wal" 2> /dev/null
+    python3 -I tools/smoke/seed.py "$OUT/.db" | tee -a "$NOTES"
+    adb push "$OUT/.db" /data/local/tmp/seed.db > /dev/null
+    adb shell "run-as $PKG sh -c 'rm -f databases/medicrx.db-wal databases/medicrx.db-shm; cat /data/local/tmp/seed.db > databases/medicrx.db'"
+    adb shell am start -W -n "$PKG/.ui.MainActivity" > /dev/null
+    sleep 3
+}
+
+# Suite scan: a barcode, the date, checking and saving; a date that can't be sure; a pharmacy label; typing in.
+suite_scan() {
+    shot 01-empty 4
+    tap desc "Scan a package"
+    shot 02-scan 4
+    look_at barcode
+    expect "UPC 062600388926"
+    shot 03-barcode-read 4
+    tap text "Next: the expiry date"
+    look_at date
+    shot 04-date-read 3
+    expect "30 September 2028"
+    expect "Lot K23A17"
+    expect "DIN 02273357"
+    tap text "Check it"
+    shot 05-check 3
+    expect "Check it against the box"
+    expect "Read from the box: 2028 SE"
+    expect "Famotidine"
+    expect "20 mg"
+    adb shell input swipe 540 1700 540 700 300
+    shot 06-check-lower 2
+    # UPCitemdb may not answer (it has a daily limit): then the size has to be typed.
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    if ! adb shell cat /sdcard/ui.xml | grep -q 'text="80"'; then
+        tap text "In the package"; adb shell input text "80"; adb shell input keyevent KEYCODE_ESCAPE; sleep 1
+    fi
+    tap text "Save"
+    shot 07-package 4
+    expect "Expires 30 September 2028"
+
+    # A second box of the same: known already, so its details come from the first.
+    back
+    tap desc "Scan a package"
+    look_at barcode
+    expect "You have one of these already"
+    shot 08-known 2
+    tap text "Next: the expiry date"
+    look_at unsure
+    # The lot is sure, the date isn't.
+    expect "Lot B4471"
+    expect "2028" not
+    shot 09-unsure 2
+    tap text "Skip"
+    expect "never filled in with a guess"
+    tap text "Save"
+    expect "Pick the date on the box to save"
+    shot 10-needs-date 2
+    tap desc "Close"
+    tap text "Discard"
+    sleep 1
+
+    # A pharmacy's label: nothing of it may be shown or kept.
+    tap text "Pick the date"
+    shot 10b-pick-date 2
+    tap text "Cancel"
+    tap desc "Close"
+    tap desc "Scan a package"
+    look_at pharmacy
+    expect "This is a pharmacy label"
+    expect "1234567" not
+    if adb logcat -d | grep -q "RX1234567"; then note "FAILED: the pharmacy's number is in the log"; FAILED=1; else note "ok: the pharmacy's number isn't in the log"; fi
+    shot 11-pharmacy 2
+    tap text "Type it all in"
+    shot 12-type-in 3
+    tap text "Add an ingredient"
+    tap text "Ingredient"
+    adb shell input text "Ibuprofen"
+    tap text "Strength"
+    adb shell input text "200%smg"
+    shot 13-ingredient 2
+    tap text "Add"
+    expect "Ingredients · 1"
+    expect "200 mg"
+    shot 14-ingredient-added 2
+    tap desc "Close"
+    tap text "Discard"
+}
+
+# Suite medicines: a full list, filters, search, using some with undo, correcting, reminders, deleting; light theme.
+suite_medicines() {
+    seed
+    shot 20-list 3
+    expect "Expired"
+    tap text "Low · 2"
+    shot 21-filter-low 2
+    tap text "All · 6"
+    tap text "Search name, ingredient or DIN"
+    adb shell input text "famo"
+    shot 22-search 2
+    expect "Ibuprofen Extra Strength" not
+    back 1
+    tap desc "Clear"
+    tap text "Pepcid AC Maximum Strength"
+    shot 23-package 3
+    tap text "I used some"
+    tap desc "More"
+    shot 24-use 3
+    tap text "Save"
+    # Undo goes away by itself after 10 s, so first that, then the pictures.
+    tap text "Undo"
+    shot 26-undone 2
+    expect 'text="52"'
+    tap text "I used some"
+    tap text "Save"
+    shot 25-used 1
+    # One this time: the first time "More" made it two.
+    expect 'text="51"'
+    expect "1 tablet used"
+    tap text "Correct count"
+    shot 27-correct 2
+    tap text "Cancel"
+    adb shell input swipe 540 1700 540 700 300
+    shot 28-package-lower 2
+    tap desc "Edit"
+    shot 29-edit 3
+    tap desc "Close"
+    back
+
+    # Reminders, each told once.
+    adb shell am start -n "$PKG/.ui.MainActivity" --ez remind true > /dev/null
+    sleep 3
+    adb shell dumpsys notification --noredact | grep -E "android.title=" | sort | uniq | tee -a "$NOTES"
+    adb shell cmd statusbar expand-notifications
+    shot 30-notifications 3
+    expect "running low"
+    adb shell cmd statusbar collapse
+    front
+
+    tap desc "Settings"
+    tap text "Look and feel"
+    tap text "Light"
+    back
+    back
+    shot 31-list-light 3
+    tap text "Pepcid AC Maximum Strength"
+    shot 32-package-light 3
+    tap desc "More"
+    tap text "Delete"
+    shot 33-delete 2
+    tap text "Delete"
+    sleep 2
+    expect "All · 5"
+}
+
+# Suite app: Settings and its pages, Updates, About, Changelog, the winter switch.
+suite_app() {
+    tap desc "Settings"
+    shot 40-settings 3
+    tap text "Reminders"
+    shot 41-reminders 2
+    adb shell input swipe 540 1700 540 700 300
+    shot 42-reminders-lower 2
+    back
+    tap text "Scanning and lookup"
+    shot 43-lookup 2
+    back
+    tap text "Permissions"
+    shot 44-permissions 2
+    back
+    tap text "Your data"
+    shot 45-data 2
+    back
+    tap text "Look and feel"
+    tap_scrolling text "Winter"
+    shot 46-look 2
+    back
+    tap_scrolling text "Updates"
+    shot 47-updates 4
+    back
+    tap_scrolling text "About MedicRx"
+    shot 48-about 3
+    xy=$(centre_match prefix "See all")
+    if [ -n "$xy" ]; then adb shell input tap $xy; note "tapped See all at $xy"; else note "MISSING \"See all\" features row"; fi
+    shot 49-features 2
+    back
+    tap_scrolling text "Changelog"
+    shot 50-changelog 3
+    back
+    for _ in 1 2 3 4 5; do adb shell input swipe 540 1800 540 400 300; done
+    shot 51-about-bottom 2
+    back
+    back
+    shot 52-home 2
+    expect "No medicines yet"
+}
+
+case "$SUITE" in
+    scan) suite_scan ;;
+    medicines) suite_medicines ;;
+    app) suite_app ;;
+    all) suite_app; suite_scan; suite_medicines ;;
+    *) note "Unknown suite: $SUITE"; exit 2 ;;
+esac
+
+kill "$REC" 2> /dev/null
+sleep 3
+adb pull /sdcard/run.mp4 "$OUT/run.mp4" > /dev/null 2>&1 || note "no screen recording"
+
+adb logcat -d > "$OUT/logcat.txt"
+adb logcat -d -b crash > "$OUT/crash.txt"
+rm -f "$OUT"/.ui.xml "$OUT"/.db*
+
+if grep -q "Process: $PKG" "$OUT/crash.txt"; then
+    note "CRASH: see crash.txt"
+    exit 1
+fi
+if ! adb shell pidof "$PKG" > /dev/null; then
+    note "The app isn't running at the end of the test"
+    exit 1
+fi
+note "No crashes"
+[ "$FAILED" = 0 ] || { note "A check failed"; exit 1; }

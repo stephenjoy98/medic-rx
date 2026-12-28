@@ -1,0 +1,34 @@
+package io.github.stephenjoy98.medicrx.ui
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.util.Log
+import com.google.mlkit.vision.common.InputImage
+import io.github.stephenjoy98.medicrx.remind.Reminders
+import io.github.stephenjoy98.medicrx.scan.ScanSession
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.io.File
+
+/**
+ * Debug builds only, for tools/emulator-smoke.sh, as an emulator has nothing to point a camera at: `--es scan_image <name>`
+ * reads a picture in the app's files with the same readers as the camera's frames, a few times, as two frames must agree.
+ * `--ez remind true` runs the daily check now.
+ */
+object DebugScan {
+    fun handle(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        if (intent.getBooleanExtra("remind", false)) CoroutineScope(Dispatchers.IO).launch { Reminders.checkAll(app) }
+        val name = intent.getStringExtra("scan_image") ?: return
+        val bitmap = BitmapFactory.decodeFile(File(app.filesDir, name).path)
+        if (bitmap == null) { Log.w("DebugScan", "No picture $name"); return }
+        val readers = Readers()
+        fun again(n: Int) {
+            if (n == 0) { Log.i("DebugScan", "$name: ${ScanSession.state.value}"); readers.close() }
+            else readers.read(app, InputImage.fromBitmap(bitmap, 0)) { again(n - 1) }
+        }
+        again(3)
+    }
+}

@@ -1,0 +1,334 @@
+package io.github.stephenjoy98.medicrx.ui
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.util.Size
+import android.view.ViewGroup
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import io.github.stephenjoy98.common.haptics.*
+import io.github.stephenjoy98.common.settings.SettingRow
+import io.github.stephenjoy98.common.settings.openAppSettings
+import io.github.stephenjoy98.common.settings.rememberResumeTick
+import io.github.stephenjoy98.common.settings.tileShape
+import io.github.stephenjoy98.medicrx.R
+import io.github.stephenjoy98.medicrx.scan.ScanSession
+import io.github.stephenjoy98.medicrx.scan.ScanState
+import io.github.stephenjoy98.medicrx.scan.ScanStep
+import io.github.stephenjoy98.medicrx.scan.Symbology
+import java.util.concurrent.Executors
+
+/** ML Kit's two readers, on the phone. Made for one visit to the scanner and closed after it. */
+class Readers {
+    private val barcodes = BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(KINDS.keys.first(), *KINDS.keys.drop(1).toIntArray()).build())
+    private val words = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+
+    /** Reads [image] for the step the scan is at; [done] always comes, after which the image may go. */
+    fun read(context: Context, image: InputImage, done: () -> Unit) {
+        if (ScanSession.state.value.step == ScanStep.BARCODE) barcodes.process(image)
+            .addOnSuccessListener { found -> for (b in found) KINDS[b.format]?.let { kind -> b.rawValue?.let { ScanSession.onBarcode(context, kind, it) } } }
+            .addOnCompleteListener { done() }
+        else words.process(image)
+            // Lines, not blocks: a line keeps "EXP" and its date together.
+            .addOnSuccessListener { t -> ScanSession.onText(context, t.textBlocks.flatMap { it.lines }.joinToString("\n") { it.text }) }
+            .addOnCompleteListener { done() }
+    }
+
+    fun close() { barcodes.close(); words.close() }
+
+    private companion object {
+        val KINDS = mapOf(
+            Barcode.FORMAT_UPC_A to Symbology.UPC_A, Barcode.FORMAT_UPC_E to Symbology.UPC_E, Barcode.FORMAT_EAN_13 to Symbology.EAN_13,
+            Barcode.FORMAT_EAN_8 to Symbology.EAN_8, Barcode.FORMAT_CODE_128 to Symbology.CODE_128, Barcode.FORMAT_DATA_MATRIX to Symbology.DATA_MATRIX,
+        )
+    }
+}
+
+/** The camera, with what it found in a card below it. [onForm] goes on to the page where it's checked. */
+@Composable
+fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit) {
+    val context = LocalContext.current
+    val state by ScanSession.state.collectAsStateWithLifecycle()
+    val resumes = rememberResumeTick()
+    var answered by remember { mutableIntStateOf(0) }
+    val allowed = remember(resumes, answered) { ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED }
+    var refused by rememberSaveable { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> answered++; refused = !ok }
+    LaunchedEffect(Unit) { if (!allowed) ask.launch(Manifest.permission.CAMERA) }
+    var typeDin by rememberSaveable { mutableStateOf(false) }
+    var pickDate by rememberSaveable { mutableStateOf(false) }
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    var light by remember { mutableStateOf(false) }
+
+    /** Everything that's known goes on to the form. */
+    fun check() { Drafts.current.value = ScanSession.draft(); onForm() }
+    fun typeAll() { Drafts.current.value = if (state.gtin != null || state.din != null) ScanSession.draft() else Draft(); onForm() }
+
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (allowed) CameraView { camera = it }
+            else Surface(Modifier.fillMaxSize()) {
+                EmptyState(R.drawable.ic_photo_camera, "The camera is off for MedicRx", "It reads barcodes and dates on your phone. Pictures aren't kept or sent.", Modifier.statusBarsPadding()) {
+                    // After two refusals Android doesn't show its question any more; its settings always work.
+                    Button(onClick = tapped { if (refused) openAppSettings(context) else ask.launch(Manifest.permission.CAMERA) }) { Text("Allow the camera") }
+                }
+            }
+            if (allowed) Finder(state.step)
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CompositionLocalProvider(LocalContentColor provides if (allowed) Color.White else MaterialTheme.colorScheme.onSurface) {
+                    TipIconButton(R.drawable.ic_close, "Close", onClose)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        if (allowed) Text(if (state.step == ScanStep.BARCODE) "1 of 2 · Barcode" else "2 of 2 · Expiry date", style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 14.dp, vertical = 7.dp))
+                    }
+                    if (allowed && camera?.cameraInfo?.hasFlashUnit() == true) TipIconButton(
+                        R.drawable.ic_flashlight_on, if (light) "Light off" else "Light on", { light = !light; camera?.cameraControl?.enableTorch(light) },
+                        kind = if (light) Haptic.OFF else Haptic.ON,
+                    ) else Spacer(Modifier.size(48.dp))
+                }
+            }
+        }
+        Surface(shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 16.dp)) {
+                when {
+                    state.privateLabel -> PrivateCard(onDin = { ScanSession.onDin(it); ScanSession.toDate() }, onRead = ScanSession::toDate, onType = { typeAll() })
+                    state.step == ScanStep.DATE -> DateCard(state, onPick = { pickDate = true }, onCheck = { check() })
+                    else -> BarcodeCard(state, onNext = { if (state.expiry != null) check() else ScanSession.toDate() }, onType = { typeAll() }, onDin = { typeDin = true })
+                }
+            }
+        }
+    }
+    if (typeDin) DinDialog(onDismiss = { typeDin = false }) { typeDin = false; ScanSession.onDin(it); ScanSession.toDate() }
+    if (pickDate) ExpiryDialog(state.expiry, { pickDate = false }) { d ->
+        pickDate = false
+        Drafts.current.value = ScanSession.draft().let { it.copy(expiry = d, from = if (d == it.expiry) it.from else it.from - From.EXPIRY) }
+        onForm()
+    }
+}
+
+/** The camera's picture, each frame read as soon as the one before is done. */
+@Composable
+private fun CameraView(onCamera: (Camera?) -> Unit) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val view = remember {
+        PreviewView(context).apply {
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            // A TextureView: a SurfaceView would show through the card while the page moves.
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+    }
+    DisposableEffect(owner) {
+        val readers = Readers()
+        val executor = Executors.newSingleThreadExecutor()
+        val main = ContextCompat.getMainExecutor(context)
+        var gone = false
+        var provider: ProcessCameraProvider? = null
+        val preview = Preview.Builder().build().apply { surfaceProvider = view.surfaceProvider }
+        // Small print needs more than the usual 640 x 480.
+        val size = ResolutionSelector.Builder().setResolutionStrategy(ResolutionStrategy(Size(1920, 1080), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build()
+        val analysis = ImageAnalysis.Builder().setResolutionSelector(size).build()
+        analysis.setAnalyzer(executor) { frame -> read(context, readers, frame) }
+        ProcessCameraProvider.getInstance(context).also { future ->
+            future.addListener({
+                if (gone) return@addListener
+                runCatching {
+                    provider = future.get()
+                    onCamera(provider!!.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis))
+                }.onFailure { android.util.Log.w("Scan", "No camera", it); onCamera(null) }
+            }, main)
+        }
+        onDispose {
+            gone = true
+            onCamera(null)
+            provider?.unbind(preview, analysis)
+            analysis.clearAnalyzer()
+            executor.shutdown()
+            readers.close()
+        }
+    }
+    AndroidView({ view }, Modifier.fillMaxSize())
+}
+
+@androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
+private fun read(context: Context, readers: Readers, frame: ImageProxy) {
+    val image = frame.image
+    if (image == null) { frame.close(); return }
+    // The scanner may just have been closed with a frame on its way.
+    runCatching { readers.read(context, InputImage.fromMediaImage(image, frame.imageInfo.rotationDegrees)) { frame.close() } }.onFailure { frame.close() }
+}
+
+/** Dims all but the middle, and says what to point at. */
+@Composable
+private fun Finder(step: ScanStep) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val w = minOf(maxWidth - 88.dp, 420.dp)
+    val h = minOf(if (step == ScanStep.BARCODE) w * 0.55f else w * 0.7f, maxHeight * 0.5f)
+    val top = maxHeight * 0.58f - h / 2
+    Canvas(Modifier.fillMaxSize()) {
+        val box = Rect(Offset((size.width - w.toPx()) / 2, top.toPx()), androidx.compose.ui.geometry.Size(w.toPx(), h.toPx()))
+        val path = Path().apply { addRoundRect(RoundRect(box, CornerRadius(26.dp.toPx()))) }
+        clipPath(path, ClipOp.Difference) { drawRect(Color.Black.copy(alpha = 0.6f)) }
+        // Only the corners of the frame: the middles of its sides are cut out.
+        val gap = Path().apply {
+            addRect(Rect(box.left + 44.dp.toPx(), 0f, box.right - 44.dp.toPx(), size.height))
+            addRect(Rect(0f, box.top + 44.dp.toPx(), size.width, box.bottom - 44.dp.toPx()))
+        }
+        clipPath(gap, ClipOp.Difference) { drawPath(path, Color.White, style = Stroke(4.dp.toPx())) }
+    }
+    Text(
+        if (step == ScanStep.BARCODE) "Point at the barcode on the box" else "Now the side with the expiry date", color = Color.White, textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).offset(y = top - 44.dp),
+    )
+}
+
+@Composable
+private fun Title(text: String) = Text(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 6.dp))
+
+@Composable
+private fun Quiet(text: String, modifier: Modifier = Modifier) = Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+
+@Composable
+private fun Two(first: String, firstIcon: Int?, onFirst: () -> Unit, second: String, secondIcon: Int?, strong: Boolean, onSecond: () -> Unit) =
+    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = tapped(onClick = onFirst), modifier = Modifier.weight(1f)) { Label(first, firstIcon) }
+        if (strong) Button(onClick = tapped(onClick = onSecond), modifier = Modifier.weight(1f)) { Label(second, secondIcon) }
+        else FilledTonalButton(onClick = tapped(onClick = onSecond), modifier = Modifier.weight(1f)) { Label(second, secondIcon) }
+    }
+
+@Composable
+private fun Label(text: String, icon: Int?) {
+    if (icon != null) MaterialIcon(icon, null, Modifier.padding(end = 8.dp).size(20.dp))
+    Text(text, maxLines = 1)
+}
+
+@Composable
+private fun BarcodeCard(s: ScanState, onNext: () -> Unit, onType: () -> Unit, onDin: () -> Unit) {
+    if (s.gtin == null) {
+        Title("Looking for a barcode")
+        Quiet("It says which product this is. The expiry date comes next.")
+        Two("Type it in", R.drawable.ic_edit_note, onType, "Type a DIN", R.drawable.ic_tag, false, onDin)
+        return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        MedImage(s.picture ?: s.known?.let(io.github.stephenjoy98.medicrx.store.Meds::picture), Modifier.size(60.dp).clip(RoundedCornerShape(16.dp)), targetPx = 200)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(s.name ?: if (s.lookingUp) "Looking it up…" else "Barcode read", style = MaterialTheme.typography.titleMedium, maxLines = 3)
+            Text("UPC ${s.gtin}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (s.lookingUp) { IndeterminateHaptics(); CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp) } else Tick()
+    }
+    val note = when {
+        s.known != null -> "You have one of these already. This is saved as another package, with its own expiry date."
+        else -> s.productNote
+    }
+    if (note != null) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        Quiet(note, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+    }
+    // No need to wait for the name: it lands on the next pages when it comes.
+    Button(onClick = tapped(onClick = onNext), modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) { Text(if (s.expiry != null) "Check it" else "Next: the expiry date") }
+    Two("Type it in", R.drawable.ic_edit_note, onType, "Scan again", R.drawable.ic_refresh, false, ScanSession::rescan)
+}
+
+@Composable
+private fun Tick() = MaterialIcon(R.drawable.ic_check_circle, "Read", Modifier.size(26.dp), if (Mark.SOON.color.red > 0.8f) Color(0xFF7FD18B) else Color(0xFF2E7D32))
+
+@Composable
+private fun DateCard(s: ScanState, onPick: () -> Unit, onCheck: () -> Unit) {
+    Title(if (s.expiry == null && s.lot == null && s.din == null) "Looking for the date" else "Read from the box")
+    val rows = buildList<@Composable () -> Unit> {
+        if (s.expiry != null) add { Found(R.drawable.ic_event, showDate(s.expiry), s.expiryText?.let { "Printed as “$it”" } ?: "From the barcode", onAgain = ScanSession::forgetDate) }
+        if (s.lot != null) add { Found(R.drawable.ic_tag, "Lot ${s.lot}", null) }
+        if (s.din != null) add {
+            Found(R.drawable.ic_health_and_safety, "DIN ${s.din}", when {
+                s.lookingUpDin -> "Asking Health Canada…"
+                s.drug != null -> (listOf(s.drug.brand) + s.drug.ingredients).joinToString(" · ")
+                else -> s.dinNote
+            }, busy = s.lookingUpDin, ok = s.drug != null)
+        }
+    }
+    if (rows.isEmpty()) Quiet("Often on an end flap or beside the lot number, after “EXP”. Only a date that can be read one way is taken.")
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        rows.forEachIndexed { i, r -> Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = tileShape(i, rows.size, 24.dp), modifier = Modifier.fillMaxWidth()) { r() } }
+    }
+    Spacer(Modifier.height(6.dp))
+    Two("Pick the date", null, onPick, if (s.expiry == null) "Skip" else "Check it", null, s.expiry != null, onCheck)
+}
+
+@Composable
+private fun Found(icon: Int, title: String, sub: String?, busy: Boolean = false, ok: Boolean = true, onAgain: (() -> Unit)? = null) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.weight(1f)) { SettingRow(icon, title, sub) }
+    if (onAgain != null) TipIconButton(R.drawable.ic_refresh, "Read the date again", onAgain)
+    if (busy) { IndeterminateHaptics(); CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) } else if (ok) Tick()
+    Spacer(Modifier.width(14.dp))
+}
+
+/** For a barcode that isn't surely a product's: it was dropped as soon as it was read. */
+@Composable
+private fun PrivateCard(onDin: (String) -> Unit, onRead: () -> Unit, onType: () -> Unit) {
+    var din by rememberSaveable { mutableStateOf("") }
+    Title("This is a pharmacy label")
+    Quiet("Its barcode is private to you and your pharmacy, so it wasn't looked up, saved or sent. The DIN on the same label says what the medicine is.")
+    DinField(din, { din = it }, Modifier.padding(top = 10.dp).fillMaxWidth())
+    if (din.length == 8) Two("Type it all in", null, onType, "Look it up", null, true) { onDin(din) }
+    else Two("Type it all in", null, onType, "Read the DIN", R.drawable.ic_document_scanner, true, onRead)
+    TextButton(onClick = tapped(onClick = ScanSession::rescan), modifier = Modifier.fillMaxWidth()) { Text("Scan another barcode") }
+}
+
+@Composable
+private fun DinField(value: String, onChange: (String) -> Unit, modifier: Modifier) =
+    Field("DIN, 8 digits", value, { v -> onChange(v.filter { it in '0'..'9' }.take(8)) }, modifier, icon = R.drawable.ic_tag, number = true)
+
+@Composable
+private fun DinDialog(onDismiss: () -> Unit, onDin: (String) -> Unit) {
+    var din by rememberSaveable { mutableStateOf("") }
+    WideAlertDialog(
+        onDismiss, "Type the DIN",
+        text = { Column { Quiet("Drug Identification Number: 8 digits on the box or the pharmacy's label. Health Canada says which medicine it is."); DinField(din, { din = it }, Modifier.padding(top = 10.dp).fillMaxWidth()) } },
+        confirm = { TextButton(enabled = din.length == 8, onClick = tapped { onDin(din) }) { Text("Look it up") } },
+        dismiss = { TextButton(onClick = tapped(onClick = onDismiss)) { Text("Cancel") } },
+    )
+}
