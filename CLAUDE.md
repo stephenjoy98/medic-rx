@@ -49,6 +49,9 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   "When the user clicks no day on the box, select the last date of the month": the button selects it, OK takes it. The package size comes
   from the box ("80 TABLETS", `LabelText`), never from the DIN: Health Canada lists every size a DIN is sold in, or none. Pictures: Health Canada has none (no field in its API, none in its PDFs; checked 2026-12-28).
 
+- `docs/design/swipe-scan-discard-mockup.png` (`mock_swipe.py`), **sent, not approved yet** (2026-12-28): the scanner lists what it looks for, asks
+  whether "(L)", LOT or BATCH is the lot, then for the count; boxes that need a look are yellow; swipe a card to use some; discard expired medicine.
+
 - `docs/design/filled-fields-mockup.png` (`mock_fields.py`): text boxes with a background. **The user picked A, outline and background**
   (2026-12-28), as app-common's default (`AppTextField`), and Waypoint's pill for searches (`SearchField`). Built in 0.1.1. The later
   `filled-fields-label-mockup.png` (labels halfway, no outline) wasn't picked.
