@@ -51,8 +51,9 @@ s4 = bar("New package", "close", btn("Save", "small off")) + f'''<div class="car
 {field("Notes", "~Where it's kept, who it's for…")}'''
 
 
-def swiped(card, icon, text, tone):
-    return f'<div class="swipe {tone}"><div class="act">{ic(icon, 26, "currentColor")}<span>{text}</span></div><div class="slid">{card}</div></div>'
+def swiped(card, icon, text, tone, side=""):
+    """A card held partly open: swiped to the right, or to the left with [side] "l"."""
+    return f'<div class="swipe {tone} {side}"><div class="act">{ic(icon, 26, "currentColor")}<span>{text}</span></div><div class="slid">{card}</div></div>'
 
 
 syrup = med(pack("#8C2F4B", "#F0C9D5", "bottle"), "Cough Syrup DM", "Dextromethorphan 15 mg/5 mL", 160, 250, "mL", date("Aug 2027"))
@@ -64,7 +65,7 @@ s6 = library(base, 6) + f'''<div class="scrim up3"></div><div class="sheet0 up3"
 <div class="card tip" style="margin:14px 0;background:var(--high)">{ic("inventory_2", 24)}<div><div class="b">150 mL left after this</div><div class="s">Low at 50</div></div></div>
 <div class="two">{btn("Cancel", "soft")}{btn("Save")}</div></div>'''
 
-s7 = library([swiped(MEDS[0], "delete", "Discard", "bin")] + base[1:], 6)
+s7 = library([swiped(MEDS[0], "delete", "Discard", "bin", "l")] + base[1:], 6)
 page = bar("", "arrow_back", ic("edit", 24, "var(--ink)") + '<div style="width:22px"></div>' + ic("more_vert", 24, "var(--ink)")) + f'''<div class="apphead">{pack("", "", "vial", 64)}<div><div class="t">Amoxicillin</div><div class="s">500 mg capsules</div></div></div>
 <div class="card tip redcard">{ic("error", 24, "var(--red)")}<div><div class="b">Expired 30 November 2026</div><div class="s">28 days ago</div></div></div>
 <div class="card hero">{ring(19, 4, "of 21 left")}<div class="grow"><div class="b">17 capsules used</div><div class="s" style="margin-bottom:14px">Since 2 November</div>{btn("Correct count", "soft")}</div></div>''' + tiles([
@@ -79,16 +80,16 @@ PAGES = [("1  What to point at", "The camera says what it looks for and where to
          ("2  Is this the lot?", "Asked for (L), LOT and BATCH, before it's used", s2, ""),
          ("3  Then the count", "Ticked as they're read; asks for what's left", s3, ""),
          ("4  Boxes that need a look", "Yellow, like the expiry date, until they're filled in", s4, ""),
-         ("5  Swipe a card a little", "It stays open with a Use button", s5, ""),
+         ("5  Swipe a card a little", "Right or left: the same Use button on either side", s5, ""),
          ("6  Tap Use", "How much and when, in tablets, mL or anything else", s6, ""),
-         ("7  Swipe an expired one", "My suggestion: Discard here, not Use", s7, ""),
+         ("7  Swipe an expired one", "Discard, also on either side (shown to the left)", s7, ""),
          ("8  Open an expired one", "A red Discard button at the bottom", s8, ""),
          ("9  Are you sure?", "Nothing goes until you confirm", s9, "")]
 EXTRA = '''<style>.wait{width:20px;height:20px;border-radius:50%;border:2px dashed var(--line2);flex:none}.dimb{color:var(--dim)}.plain,.stamp .boxed{padding:4px 10px;margin:0 0 10px;border:2.5px solid transparent}.stamp .boxed{border-color:#2E9E4A}
 .lotno{font-family:monospace;font-size:32px;letter-spacing:3px;text-align:center;background:var(--high);border-radius:18px;padding:18px;margin:16px 0}.mid{text-align:center;margin-top:14px}
 .need{border:2px solid var(--amber)}.redcard{background:var(--redbg);margin-bottom:12px}.up3{z-index:3}
 .swipe{position:relative;overflow:hidden;border-radius:inherit}.slid{background:var(--card);border-radius:20px;margin-left:104px;margin-right:-104px;position:relative}.act{position:absolute;left:0;top:0;bottom:0;width:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:14px;font-weight:600}
-.use{background:var(--ink)}.use .act{color:var(--on)}.bin{background:#C62828}.bin .act{color:#fff}.redbtn{background:#C62828;color:#fff}
+.l .slid{margin-left:-104px;margin-right:104px}.l .act{left:auto;right:0}.field.amber,.need{background:var(--amberbg)}.field.amber>span{background:linear-gradient(var(--bg) 52%,var(--amberbg) 52%)}.field.amber .ph0{color:var(--dim)}.use{background:var(--ink)}.use .act{color:var(--on)}.bin{background:#C62828}.bin .act{color:#fff}.redbtn{background:#C62828;color:#fff}
 .foot{position:absolute;left:0;right:0;bottom:0;padding:14px 16px 26px;background:linear-gradient(transparent,var(--bg) 30%)}.foot .btn{height:54px;border-radius:27px;margin:0}
 .dlg{position:absolute;left:16px;right:16px;top:262px;background:var(--high);border-radius:28px;padding:24px;z-index:4}.dlg .ct{margin:12px 0 10px}</style>'''
 

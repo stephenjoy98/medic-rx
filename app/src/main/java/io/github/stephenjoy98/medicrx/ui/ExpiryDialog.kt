@@ -10,7 +10,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -30,7 +30,6 @@ import io.github.stephenjoy98.common.haptics.tapped
 import io.github.stephenjoy98.common.theme.effectsSpring
 import io.github.stephenjoy98.common.ui.fieldColor
 import io.github.stephenjoy98.medicrx.R
-import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.Month
@@ -60,14 +59,8 @@ fun ExpiryDialog(date: LocalDate?, onDismiss: () -> Unit, onPick: (LocalDate, Bo
     var month by rememberSaveable { mutableStateOf(date?.monthValue) }
     var picked by rememberSaveable { mutableStateOf(date) }
     var noDay by rememberSaveable { mutableStateOf(false) }
-    val pager = rememberPagerState(date?.let { (it.year - first) * 12 + it.monthValue - 1 } ?: 0) { (last - first + 1) * 12 }
-    val scope = rememberCoroutineScope()
-    // The parts at the top follow the days as they're swiped.
-    LaunchedEffect(pager) {
-        snapshotFlow { pager.currentPage }.collect { page -> if (step == Step.DAY) { year = first + page / 12; month = page % 12 + 1 } }
-    }
 
-    fun toDays(y: Int, m: Int) = scope.launch { pager.scrollToPage((y - first) * 12 + m - 1); year = y; month = m; step = Step.DAY }
+    fun toDays(y: Int, m: Int) { year = y; month = m; step = Step.DAY }
 
     val shown = year?.let { y -> month?.let { m -> YearMonth.of(y, m) } }
     val day = picked?.takeIf { YearMonth.from(it) == shown }
@@ -103,6 +96,13 @@ fun ExpiryDialog(date: LocalDate?, onDismiss: () -> Unit, onPick: (LocalDate, Bo
                             }
                         }
                         Step.DAY -> Column {
+                            // Made anew each time the days open, on the chosen month: a pager that isn't on screen can't be scrolled
+                            // (scrollToPage waits for its first layout).
+                            val pager = remember { PagerState(shown?.let { (it.year - first) * 12 + it.monthValue - 1 } ?: 0) { (last - first + 1) * 12 } }
+                            // The parts at the top follow the days as they're swiped.
+                            LaunchedEffect(pager) {
+                                snapshotFlow { pager.currentPage }.collect { page -> if (step == Step.DAY) { year = first + page / 12; month = page % 12 + 1 } }
+                            }
                             HorizontalPager(pager, Modifier.fillMaxWidth()) { page ->
                                 Days(YearMonth.of(first + page / 12, page % 12 + 1), picked, now) { picked = it; noDay = false }
                             }

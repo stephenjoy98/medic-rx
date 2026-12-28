@@ -50,7 +50,9 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   from the box ("80 TABLETS", `LabelText`), never from the DIN: Health Canada lists every size a DIN is sold in, or none. Pictures: Health Canada has none (no field in its API, none in its PDFs; checked 2026-12-28).
 
 - `docs/design/swipe-scan-discard-mockup.png` (`mock_swipe.py`), **sent, not approved yet** (2026-12-28): the scanner lists what it looks for, asks
-  whether "(L)", LOT or BATCH is the lot, then for the count; boxes that need a look are yellow; swipe a card to use some; discard expired medicine.
+  whether "(L)", LOT or BATCH is the lot, then for the count; boxes that need a look are yellow; swipe a card either way to use some; discard expired medicine.
+- `docs/design/product-picture-mockup.png` (`mock_pictures.py`), **sent, not approved yet** (2026-12-28): photo, Google Images (press and hold, as
+  Mycopi's `FindOnlineScreen`), the phone's photos, or one of 12 drawn kinds in 15 colours.
 
 - `docs/design/filled-fields-mockup.png` (`mock_fields.py`): text boxes with a background. **The user picked A, outline and background**
   (2026-12-28), as app-common's default (`AppTextField`), and Waypoint's pill for searches (`SearchField`). Built in 0.1.1. The later

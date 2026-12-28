@@ -180,6 +180,7 @@ expect() {
     local want=$1 not=${2:-} found=no try
     # The emulator can be slow: something that should be there gets a few looks, something that shouldn't only one.
     for try in 1 2 3 4 5; do
+        adb shell rm -f /sdcard/ui.xml
         adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
         adb shell cat /sdcard/ui.xml | grep -qF -- "$want" && found=yes
         if [ -n "$not" ] || [ $found = yes ]; then break; fi
@@ -282,10 +283,11 @@ suite_scan() {
     tap text "$next"
     shot 10c-pick-month 1
     tap text "Sep"
-    expect 'text="Sep"'
+    # The days themselves: the month list has every month's name too.
+    expect "15 September $next"
     adb shell input swipe 900 1250 180 1250 250
     sleep 1
-    expect 'text="Oct"'
+    expect "15 October $next"
     shot 10d-pick-day 1
     tap text "No day on the box"
     # It selects the last day, for OK to take.
