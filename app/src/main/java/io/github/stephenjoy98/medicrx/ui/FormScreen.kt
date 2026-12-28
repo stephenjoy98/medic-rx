@@ -48,15 +48,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 private val FULL_DATE = DateTimeFormatter.ofPattern("d MMMM yyyy")
 
 /** "30 September 2028". */
 fun showDate(d: LocalDate): String = d.format(FULL_DATE)
+
+/** Under an expiry date the person picked for a box with only a month. */
+const val NO_DAY = "No day on the box, so it's the last day of the month"
 
 /** Checking a scanned package, typing one in, or editing one: nothing is saved before Save. */
 @Composable
@@ -101,13 +102,18 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
             if (ok) Drafts.edit { copy(picture = f) }
         }
     }
-    fun lookUpDin() {
+    /** Asks Health Canada about the DIN. [byItself], after a scan, it leaves ingredients that were typed meanwhile alone. */
+    fun lookUpDin(byItself: Boolean = false) {
         asking = true
+        dinNote = null
+        val din = d.din
         scope.launch {
-            when (val a = HealthCanada.byDin(d.din)) {
+            when (val a = HealthCanada.byDin(din)) {
                 is Answer.Found -> {
+                    // The DIN may have been corrected while this was on its way.
+                    if (Drafts.current.value?.din != din) { asking = false; return@launch }
                     Drafts.edit {
-                        copy(
+                        if (byItself && ingredients.isNotEmpty()) this else copy(
                             // A name that's already typed is the person's own.
                             name = name.ifBlank { a.value.brand }, ingredients = a.value.ingredients.ifEmpty { ingredients },
                             from = from + (if (a.value.ingredients.isEmpty()) emptyMap() else mapOf(From.INGREDIENTS to CANADA)) + (if (name.isBlank()) mapOf(From.NAME to CANADA) else emptyMap()),
@@ -119,9 +125,12 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
                 Answer.Unknown -> { dinNote = "Health Canada doesn't know this DIN"; Haptics.play(context, Haptic.REJECT) }
                 is Answer.Failed -> { dinNote = "Health Canada: ${a.why.replaceFirstChar(Char::lowercase)}"; Haptics.play(context, Haptic.REJECT) }
             }
+            Drafts.edit { copy(askDin = false) }
             asking = false
         }
     }
+    // Cleared only once there's an answer, so turning the phone meanwhile asks again.
+    LaunchedEffect(d.id) { if (d.askDin && d.din.length == 8) lookUpDin(byItself = true) }
 
     fun close() { if (d.changed || d.scanned) confirmClose = true else onClose() }
     BackHandler(d.changed || d.scanned) { confirmClose = true }
@@ -186,7 +195,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
             })
             Field(
                 "DIN", d.din, { v -> dinNote = null; Drafts.edit { copy(din = v.filter { it in '0'..'9' }.take(8)) } }, Modifier.fillMaxWidth(), icon = R.drawable.ic_tag,
-                hint = "8 digits, on the box", number = true, note = dinNote ?: "Health Canada's number: fills in all the ingredients",
+                hint = "8 digits, on the box", number = true, note = if (asking) "Asking Health Canada…" else dinNote ?: "Health Canada's number: fills in all the ingredients",
                 problem = "A DIN has 8 digits".takeIf { tried && !d.dinOk },
                 end = {
                     val on by Prefs.lookUp.collectAsStateWithLifecycle()
@@ -201,7 +210,11 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
         }
     }
 
-    if (pickDate) ExpiryDialog(d.expiry, { pickDate = false }) { v -> pickDate = false; Drafts.edit(From.EXPIRY) { copy(expiry = v) } }
+    if (pickDate) ExpiryDialog(d.expiry, { pickDate = false }) { v, noDay ->
+        pickDate = false
+        Drafts.edit(From.EXPIRY) { copy(expiry = v) }
+        if (noDay) Drafts.edit { copy(from = from + (From.EXPIRY to NO_DAY)) }
+    }
     editIngredient?.let { at ->
         IngredientDialog(d.ingredients.getOrNull(at), { editIngredient = null }) { v ->
             editIngredient = null
@@ -304,24 +317,4 @@ private fun UnitField(unit: String, modifier: Modifier, onPick: (String) -> Unit
             for (u in (Amounts.UNITS + unit).distinct()) DropdownMenuItem({ Text(u) }, onClick = tapped(Haptic.SELECT) { open = false; onPick(u) })
         }
     }
-}
-
-/** Picks the date. With none yet it opens on this month with nothing chosen, so OK can't save a date nobody picked. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ExpiryDialog(date: LocalDate?, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
-    val now = LocalDate.now()
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = date?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
-        yearRange = minOf(now.year - 10, date?.year ?: now.year)..maxOf(now.year + 15, date?.year ?: now.year),
-    )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(enabled = state.selectedDateMillis != null, onClick = tapped {
-                state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
-            }) { Text("OK") }
-        },
-        dismissButton = { TextButton(onClick = tapped(onClick = onDismiss)) { Text("Cancel") } },
-    ) { DatePicker(state, title = { Text("Expiry date. Only a month on the box? Pick its last day.", Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)) }) }
 }

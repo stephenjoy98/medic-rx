@@ -28,6 +28,12 @@ class LabelTextTest {
 
     @Test fun saysWhatWasPrinted() = assertEquals("2028 SE", LabelText.read("LOT: K23A EXP: 2028 SE", today).expiryText)
 
+    @Test fun packageSize() {
+        fun size(s: String) = LabelText.read(s, today).size
+        for (s in listOf("80 TABLETS", "80 Film-Coated Tablets", "80 TABLETS / COMPRIMÉS", "PEPCID AC\n80 tablets\nEXP 2028 SE")) assertEquals(s, 80.0 to "tablets", size(s))
+        for (s in listOf("20 MG TABLETS", "2 TABLETS", "TAKE 8 TABLETS", "80 TABLETS\n40 TABLETS", "DO NOT TAKE MORE THAN 8 TABLETS", "80")) assertNull(s, size(s))
+    }
+
     @Test fun lotAndDin() {
         val l = LabelText.read("DIN 02273357\nLOT: K23A\nEXP 2028 SE", today)
         assertEquals("02273357", l.din)

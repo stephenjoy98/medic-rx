@@ -58,13 +58,14 @@ object UpcItemDb : ProductLookup {
 
 /** Health Canada's [Drug Product Database](https://health-products.canada.ca/api/documentation/dpd-documentation-en.html). Read-only, no key. */
 object HealthCanada {
-    private const val API = "https://health-products.canada.ca/api/drug"
+    /** Only a debug build in the emulator test changes this (see DebugScan). */
+    @Volatile var api = "https://health-products.canada.ca/api/drug"
 
     /** The medicine with this DIN: its brand name, then its ingredients with their strengths, which take a second question. */
     suspend fun byDin(din: String): Answer<DrugInfo> {
         require(din.length == 8 && din.all { it in '0'..'9' }) { "A DIN is 8 digits" }
-        return when (val drug = ask("$API/drugproduct/?din=$din&lang=en&type=json", ::parseDrug)) {
-            is Answer.Found -> when (val parts = ask("$API/activeingredient/?id=${drug.value.first}&lang=en&type=json", ::parseIngredients)) {
+        return when (val drug = ask("$api/drugproduct/?din=$din&lang=en&type=json", ::parseDrug)) {
+            is Answer.Found -> when (val parts = ask("$api/activeingredient/?id=${drug.value.first}&lang=en&type=json", ::parseIngredients)) {
                 is Answer.Found -> Answer.Found(DrugInfo(din, drug.value.second, parts.value))
                 Answer.Unknown -> Answer.Found(DrugInfo(din, drug.value.second, emptyList()))
                 is Answer.Failed -> parts
@@ -99,9 +100,9 @@ object Titles {
         "TABLET" to "tablets", "TAB" to "tablets", "CAPLET" to "tablets", "CAPSULE" to "capsules", "GELCAP" to "capsules", "SOFTGEL" to "capsules",
         "GUMMIES" to "pieces", "LOZENGE" to "pieces", "ML" to "mL", "G" to "g", "PATCH" to "patches", "PATCHE" to "patches", "SACHET" to "sachets",
     )
-    private val SIZE = Regex("""(?<![\d.])(\d{1,4}(?:\.\d+)?)\s*-?\s*(?:[A-Z-]+\s+)?(TABLET|TAB|CAPLET|CAPSULE|GELCAP|SOFTGEL|GUMMIES|LOZENGE|PATCHE?|SACHET|ML|G|COUNT|CT)S?\b""")
+    private val SIZE = Regex("""(?<![\d.])(\d{1,4}(?:\.\d+)?)\s*-?\s*(?:(?!(?:MG|MCG|UG|G|ML|IU|UNITS?)\b)[A-Z-]+\s+)?(TABLET|TAB|CAPLET|CAPSULE|GELCAP|SOFTGEL|GUMMIES|LOZENGE|PATCHE?|SACHET|ML|G|COUNT|CT)S?\b""")
 
-    /** "Pepcid AC, 80 Tablets" → 80, tablets. "80 count" has a number only. Null when two sizes are named: not ours to choose. */
+    /** "Pepcid AC, 80 Tablets" → 80, tablets. "80 count" has a number only, and "20 mg tablets" is a strength. Null when two sizes are named: not ours to choose. */
     fun size(title: String): Pair<Double, String?>? {
         val hits = SIZE.findAll(title.uppercase()).map { it.groupValues[1].toDouble() to UNITS[it.groupValues[2]] }.distinct().toList()
         if (hits.map { it.first }.distinct().size != 1) return null

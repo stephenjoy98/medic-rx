@@ -180,6 +180,7 @@ expect() {
     local want=$1 not=${2:-} found=no try
     # The emulator can be slow: something that should be there gets a few looks, something that shouldn't only one.
     for try in 1 2 3 4 5; do
+        adb shell rm -f /sdcard/ui.xml
         adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
         adb shell cat /sdcard/ui.xml | grep -qF -- "$want" && found=yes
         if [ -n "$not" ] || [ $found = yes ]; then break; fi
@@ -222,6 +223,11 @@ seed() {
 # Suite scan: a barcode, the date, checking and saving; a date that can't be sure; a pharmacy label; typing in.
 suite_scan() {
     shot 01-empty 4
+    # Its first answer is an error, so the DIN is only filled in if the form asks again.
+    python3 -I tools/fake_health_canada.py 8092 > "$OUT/health-canada.txt" 2>&1 &
+    trap "kill $! 2> /dev/null || true" EXIT
+    adb shell am start -n "$PKG/.ui.MainActivity" --es drug_api http://10.0.2.2:8092 > /dev/null
+    sleep 1
     tap desc "Scan a package"
     shot 02-scan 4
     look_at barcode
@@ -233,6 +239,7 @@ suite_scan() {
     expect "30 September 2028"
     expect "Lot K23A17"
     expect "DIN 02273357"
+    expect "80 tablets"
     tap text "Check it"
     shot 05-check 3
     expect "Check it against the box"
@@ -241,11 +248,8 @@ suite_scan() {
     expect "20 mg"
     adb shell input swipe 540 1700 540 700 300
     shot 06-check-lower 2
-    # UPCitemdb may not answer (it has a daily limit): then the size has to be typed.
-    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-    if ! adb shell cat /sdcard/ui.xml | grep -q 'text="80"'; then
-        tap text "In the package"; adb shell input text "80"; adb shell input keyevent KEYCODE_ESCAPE; sleep 1
-    fi
+    # Read off the box: neither the barcode's answer nor Health Canada's says how many.
+    expect 'text="80"'
     tap text "Save"
     shot 07-package 4
     expect "Expires 30 September 2028"
@@ -272,9 +276,30 @@ suite_scan() {
     sleep 1
 
     # A pharmacy's label: nothing of it may be shown or kept.
+    # Year, month, a swipe to the next month, and no day.
+    local next=$(($(date +%Y) + 1))
     tap text "Pick the date"
-    shot 10b-pick-date 2
-    tap text "Cancel"
+    shot 10b-pick-year 2
+    tap text "$next"
+    shot 10c-pick-month 1
+    tap text "Sep"
+    # The days themselves: the month list has every month's name too.
+    expect "15 September $next"
+    adb shell input swipe 900 1250 180 1250 250
+    sleep 1
+    expect "15 October $next"
+    shot 10d-pick-day 1
+    tap text "No day on the box"
+    # It selects the last day, for OK to take.
+    expect 'text="31"'
+    shot 10d2-last-day 1
+    tap text "OK"
+    expect "31 October $next"
+    expect "the last day of the month"
+    shot 10e-no-day 1
+    tap desc "Close"
+    tap text "Discard"
+    sleep 1
     tap desc "Close"
     tap desc "Scan a package"
     look_at pharmacy
@@ -378,6 +403,9 @@ suite_app() {
     shot 41-reminders 2
     adb shell input swipe 540 1700 540 700 300
     shot 42-reminders-lower 2
+    tap text "Time of day: 09:00"
+    shot 42b-time-of-day 2
+    tap text "Cancel"
     back
     tap text "Scanning and lookup"
     shot 43-lookup 2

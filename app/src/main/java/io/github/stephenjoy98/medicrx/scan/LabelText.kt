@@ -1,15 +1,18 @@
 package io.github.stephenjoy98.medicrx.scan
 
+import io.github.stephenjoy98.medicrx.lookup.Titles
 import java.time.LocalDate
 import java.time.YearMonth
 
 /** What was read from the words printed on a package. [expiryText] is the date exactly as printed. */
-data class Label(val expiry: LocalDate? = null, val expiryText: String? = null, val lot: String? = null, val din: String? = null) {
-    val isEmpty get() = expiry == null && lot == null && din == null
-}
+data class Label(
+    val expiry: LocalDate? = null, val expiryText: String? = null, val lot: String? = null, val din: String? = null,
+    /** How many are in the package, with their unit: "80 TABLETS". */
+    val size: Pair<Double, String>? = null,
+)
 
 /**
- * Finds the expiry date, lot and DIN in the text the camera read. **It never guesses**: a date counts only when it's next to
+ * Finds the expiry date, lot, DIN and package size in the text the camera read. **It never guesses**: a date counts only when it's next to
  * a word for expiry and can be read in one way. "03/04/2028" (March or April?) and "09/28" (year or day?) are left for the
  * person to pick. Pure Kotlin, no Android.
  */
@@ -44,6 +47,9 @@ object LabelText {
     private val TWO_AND_YEAR = Regex("""^(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(20\d\d)$END""")
     private val COMPACT = Regex("""^(20\d\d)(\d\d)(\d\d)$END""")
 
+    /** A line that says only how many there are, in English or both languages. Plural and 5 or more: "Take 2 tablets" is a dose. */
+    private val COUNT = Regex("""^\d{1,4}\s+(?:[A-Z-]+\s+){0,2}(?:TABLETS|CAPLETS|CAPSULES|GELCAPS|SOFTGELS|GUMMIES|LOZENGES|PATCHES|SACHETS)(?:\s*/.*)?$""")
+
     /** Reads everything it can be sure of in [text] (one or more lines). */
     fun read(text: String, today: LocalDate = LocalDate.now()): Label {
         val lines = text.uppercase().lines().map { it.trim() }.filter { it.isNotEmpty() }
@@ -52,7 +58,8 @@ object LabelText {
         val expiry = found.firstOrNull()?.takeIf { f -> found.all { it.first == f.first } }
         val lots = lines.mapNotNull { l -> LOT.find(l)?.groupValues?.get(1)?.takeIf { v -> v.any(Char::isDigit) } }.distinct()
         val dins = lines.mapNotNull { DIN.find(it)?.groupValues?.get(1) }.distinct()
-        return Label(expiry?.first, expiry?.second, lots.singleOrNull(), dins.singleOrNull())
+        val sizes = lines.filter(COUNT::matches).mapNotNull { l -> Titles.size(l.substringBefore('/'))?.let { (n, unit) -> unit?.takeIf { n >= 5 }?.let { n to it } } }.distinct()
+        return Label(expiry?.first, expiry?.second, lots.singleOrNull(), dins.singleOrNull(), sizes.singleOrNull())
     }
 
     /** Dates after each word for expiry in line [i]; when a line has nothing after it, the start of the next line. */

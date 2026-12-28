@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -141,7 +142,9 @@ fun RemindersScreen(onBack: () -> Unit) = SettingsPage("Reminders", onBack) {
         val start = LocalTime.parse(time)
         val state = rememberTimePickerState(start.hour, start.minute)
         WideAlertDialog(
-            { pickTime = false }, "Time of day", text = { TimePicker(state) },
+            { pickTime = false }, "Time of day",
+            // The dialog is wider than the clock, which would sit on the left.
+            text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimePicker(state) } },
             confirm = { TextButton(onClick = tapped { Prefs.setReminderTime(LocalTime.of(state.hour, state.minute).toString()); Reminders.schedule(context); pickTime = false }) { Text("Save") } },
             dismiss = { TextButton(onClick = tapped { pickTime = false }) { Text("Cancel") } },
         )

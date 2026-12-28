@@ -9,6 +9,11 @@ import org.junit.Test
 
 /** Reading what the services answer. The Health Canada answers are real ones, for DIN 02273357. */
 class LookupTest {
+    @Test fun aStrengthIsNoSize() {
+        assertEquals(null, Titles.size("Famotidine 20 mg Tablets"))
+        assertEquals(80.0 to "tablets", Titles.size("Famotidine 20 mg Tablets, 80 Tablets"))
+    }
+
     @Test fun drug() {
         val json = """[{"drug_code":75884,"class_name":"Human","drug_identification_number":"02273357","brand_name":"MAXIMUM STRENGTH PEPCID AC","descriptor":"FILM-COATED"}]"""
         assertEquals(75884 to "Maximum Strength Pepcid AC", HealthCanada.parseDrug(json))

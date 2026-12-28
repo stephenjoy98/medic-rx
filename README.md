@@ -42,13 +42,13 @@ on the phone and not kept.
 
 ## Install
 
-Download `medicrx-X.Y.Z.apk` from [Releases](https://github.com/stephenjoy98/medication/releases) and open it. Android 8.0 or
+Download `medicrx-X.Y.Z.apk` from [Releases](https://github.com/stephenjoy98/medic-rx/releases) and open it. Android 8.0 or
 newer.
 
 ## Build
 
 ```sh
-git clone --recurse-submodules https://github.com/stephenjoy98/medication
+git clone --recurse-submodules https://github.com/stephenjoy98/medic-rx
 cd medication
 ./gradlew assembleDebug testDebugUnitTest
 ```

@@ -31,6 +31,8 @@ data class Draft(
     /** Until "Left now" is typed in, it follows the package's size. */
     val leftTouched: Boolean = false,
     val picture: File? = null,
+    /** Health Canada hadn't answered about the DIN when the scan ended, so the form asks again by itself. */
+    val askDin: Boolean = false,
     val from: Map<From, String> = emptyMap(),
     val changed: Boolean = false,
 ) {

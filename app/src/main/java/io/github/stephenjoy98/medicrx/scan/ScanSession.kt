@@ -53,6 +53,8 @@ data class ScanState(
     val expiry: LocalDate? = null,
     val expiryText: String? = null,
     val lot: String? = null,
+    /** How many the box says there are, with their unit. */
+    val size: Pair<Double, String>? = null,
 ) {
     val name: String? get() = known?.name ?: product?.title ?: drug?.brand
 }
@@ -134,8 +136,9 @@ object ScanSession {
         val expiry = now.expiry?.takeIf { it == before.expiry && s.expiry == null }
         val lot = now.lot?.takeIf { it == before.lot && s.lot == null }
         val din = now.din?.takeIf { it == before.din && s.din == null }
-        if (expiry == null && lot == null && din == null) return
-        state.update { it.copy(expiry = expiry ?: it.expiry, expiryText = if (expiry != null) now.expiryText else it.expiryText, lot = lot ?: it.lot) }
+        val size = now.size?.takeIf { it == before.size && s.size == null }
+        if (expiry == null && lot == null && din == null && size == null) return
+        state.update { it.copy(expiry = expiry ?: it.expiry, expiryText = if (expiry != null) now.expiryText else it.expiryText, lot = lot ?: it.lot, size = size ?: it.size) }
         Haptics.play(context, if (expiry != null) Haptic.CONFIRM else Haptic.TAP)
         if (din != null) onDin(din)
     }
@@ -175,18 +178,20 @@ object ScanSession {
         val ingredients = pick(From.INGREDIENTS, s.drug?.ingredients?.ifEmpty { null } to CANADA, k?.ingredients?.ifEmpty { null } to EARLIER)
         // A DIN is the medicine, not the package, so an earlier package's size counts only for the same barcode.
         val twin = k?.takeIf { s.gtin != null && it.upc == s.gtin }
-        val size = pick(From.SIZE, twin?.size to EARLIER, s.product?.size to BARCODE)
+        val size = pick(From.SIZE, s.size?.first to BOX, twin?.size to EARLIER, s.product?.size to BARCODE)
         if (s.expiry != null) from[From.EXPIRY] = s.expiryText?.let { "Read from the box: $it" } ?: BARCODE
         val shown = size?.let(Amounts::show).orEmpty()
         return Draft(
             scanned = true, name = name.orEmpty(), ingredients = ingredients.orEmpty(), din = s.din.orEmpty(),
             upc = s.gtin.orEmpty(), lot = s.lot.orEmpty(), expiry = s.expiry, size = shown, left = shown,
-            unit = twin?.unit ?: s.product?.unit ?: k?.unit ?: Amounts.UNITS.first(),
+            unit = s.size?.second ?: twin?.unit ?: s.product?.unit ?: k?.unit ?: Amounts.UNITS.first(),
             lowAt = twin?.let { Amounts.show(it.lowAt) } ?: Prefs.usualLow.value,
-            picture = s.picture ?: k?.let(Meds::picture), from = from,
+            picture = s.picture ?: k?.let(Meds::picture),
+            askDin = s.din != null && s.drug == null && ingredients == null && Prefs.lookUp.value, from = from,
         )
     }
 
+    private const val BOX = "Read from the box"
     private const val BARCODE = "From the barcode"
     private const val CANADA = "Health Canada"
     private const val EARLIER = "From your other package"
