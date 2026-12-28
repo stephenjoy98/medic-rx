@@ -127,8 +127,10 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
             @OptIn(ExperimentalMaterial3Api::class)
             TopAppBar(
                 title = { Text(if (d.editing != null) "Edit package" else "New package", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { TipIconButton(R.drawable.ic_close, "Close", ::close) },
-                actions = { Button(onClick = tapped(onClick = ::save), enabled = !saving, modifier = Modifier.padding(end = 12.dp)) { Text("Save") } },
+                // Lambdas, not ::close and ::save: Compose takes two references to one function as equal, so the buttons would keep
+                // the first one, which only knows the draft as it was when the page opened.
+                navigationIcon = { TipIconButton(R.drawable.ic_close, "Close", { close() }) },
+                actions = { Button(onClick = tapped { save() }, enabled = !saving, modifier = Modifier.padding(end = 12.dp)) { Text("Save") } },
             )
         },
     ) { padding ->

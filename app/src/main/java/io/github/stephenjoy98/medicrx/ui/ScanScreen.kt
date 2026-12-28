@@ -135,9 +135,9 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit) {
         Surface(shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 16.dp)) {
                 when {
-                    state.privateLabel -> PrivateCard(onDin = { ScanSession.onDin(it); ScanSession.toDate() }, onRead = ScanSession::toDate, onType = ::typeAll)
-                    state.step == ScanStep.DATE -> DateCard(state, onPick = { pickDate = true }, onCheck = ::check)
-                    else -> BarcodeCard(state, onNext = { if (state.expiry != null) check() else ScanSession.toDate() }, onType = ::typeAll, onDin = { typeDin = true })
+                    state.privateLabel -> PrivateCard(onDin = { ScanSession.onDin(it); ScanSession.toDate() }, onRead = ScanSession::toDate, onType = { typeAll() })
+                    state.step == ScanStep.DATE -> DateCard(state, onPick = { pickDate = true }, onCheck = { check() })
+                    else -> BarcodeCard(state, onNext = { if (state.expiry != null) check() else ScanSession.toDate() }, onType = { typeAll() }, onDin = { typeDin = true })
                 }
             }
         }

@@ -54,6 +54,11 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   Product facts only (name, ingredient, strength, size, unit, DIN), never expiry, counts, lots, notes, or who added it: a list of who
   has which medicine must not exist. The check page always stays. Its new parts need a mockup first.
 
+## Gotchas
+
+- Never hand a button a reference to a local function (`tapped(onClick = ::save)`): Compose takes the references as equal and keeps
+  the first, with the values it captured then. Save did nothing because of it (0.1.0, found by CI). Write `tapped { save() }`.
+
 ## Working here
 
 - Android SDK in `/opt/android-sdk` (cmdline-tools, platform 36, build-tools 35 and 36); `local.properties` has `sdk.dir`.

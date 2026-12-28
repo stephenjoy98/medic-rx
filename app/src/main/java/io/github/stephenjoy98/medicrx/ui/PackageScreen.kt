@@ -90,7 +90,7 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
         if (change == null) return
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            if (snackbar.showSnackbar(message, "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) Meds.undo(change)
+            if (snackbar.showSnackbar(message, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) Meds.undo(change)
         }
     }
 

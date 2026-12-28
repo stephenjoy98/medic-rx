@@ -106,7 +106,8 @@ fun MedicinesScreen(open: (Page) -> Unit) {
                         }
                     }
                     Text("Soonest expiry first", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 14.dp, top = 8.dp))
+                        // Room below for the snow on the first card.
+                        modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp))
                 }
             }
         }

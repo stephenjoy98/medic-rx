@@ -90,7 +90,7 @@ PY
         local name
         name="missing-$(echo "$label" | tr -c 'A-Za-z0-9' '-')"
         cp "$OUT/.ui.xml" "$OUT/$name.xml" 2>/dev/null
-        note "MISSING $mode \"$label\" (UI tree saved as $name.xml)"
+        note "MISSING $mode \"$label\" (UI tree saved as $name.xml)"; FAILED=1
     fi
 }
 
@@ -177,9 +177,14 @@ FAILED=0
 
 # Notes whether the screen has a text or description that contains $1 (or, with "not" as $2, that it hasn't).
 expect() {
-    local want=$1 not=${2:-} found=no
-    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-    adb shell cat /sdcard/ui.xml | grep -qF -- "$want" && found=yes
+    local want=$1 not=${2:-} found=no try
+    # The emulator can be slow: something that should be there gets a few looks, something that shouldn't only one.
+    for try in 1 2 3 4 5; do
+        adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+        adb shell cat /sdcard/ui.xml | grep -qF -- "$want" && found=yes
+        if [ -n "$not" ] || [ $found = yes ]; then break; fi
+        sleep 1
+    done
     if { [ -z "$not" ] && [ $found = yes ]; } || { [ -n "$not" ] && [ $found = no ]; }; then note "ok: ${not:+$not }\"$want\""
     else note "FAILED: expected ${not:+$not }\"$want\""; FAILED=1; fi
 }
@@ -188,8 +193,17 @@ expect() {
 look_at() {
     adb push "tools/smoke/$1.png" "/data/local/tmp/$1.png" > /dev/null
     adb shell "cat /data/local/tmp/$1.png | run-as $PKG sh -c 'cat > files/$1.png'"
+    local before now try
+    before=$(adb logcat -d -s DebugScan | grep -c "ScanState" || true)
     adb shell am start -n "$PKG/.ui.MainActivity" --es scan_image "$1.png" > /dev/null
-    sleep 4
+    # It logs a line once it has read the picture: a second or two, but the first time on a busy emulator takes far longer.
+    for try in $(seq 30); do
+        now=$(adb logcat -d -s DebugScan | grep -c "ScanState" || true)
+        [ "$now" -gt "$before" ] && break
+        sleep 1
+    done
+    [ "$now" -gt "$before" ] || { note "FAILED: $1.png wasn't read in time"; FAILED=1; }
+    sleep 2
     adb logcat -d -s DebugScan | tail -n1 | tee -a "$NOTES"
 }
 
@@ -304,10 +318,14 @@ suite_medicines() {
     tap desc "More"
     shot 24-use 3
     tap text "Save"
-    shot 25-used 1
-    expect "of 80 left"
+    # Undo goes away by itself after 10 s, so first that, then the pictures.
     tap text "Undo"
     shot 26-undone 2
+    expect 'text="52"'
+    tap text "I used some"
+    tap text "Save"
+    shot 25-used 1
+    expect 'text="50"'
     tap text "Correct count"
     shot 27-correct 2
     tap text "Cancel"
