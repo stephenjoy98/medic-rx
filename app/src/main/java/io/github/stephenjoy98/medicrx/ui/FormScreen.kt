@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -154,7 +155,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit) {
                 val shape = RoundedCornerShape(18.dp)
                 Box(
                     Modifier.padding(top = 8.dp).size(74.dp).clip(shape)
-                        .then(if (d.picture == null) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape) else Modifier)
+                        .then(if (d.picture == null) Modifier.background(fieldColor()).border(1.dp, MaterialTheme.colorScheme.outline, shape) else Modifier)
                         .clickable(onClickLabel = "Pick a picture", onClick = tapped { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }),
                     contentAlignment = Alignment.Center,
                 ) {

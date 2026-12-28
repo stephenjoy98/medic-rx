@@ -10,6 +10,10 @@ Everything that changes in MedicRx, newest first. The format follows
 
 - **Text boxes have a background** now, in the colour of the cards, on every page and in every pop-up.
 
+### Fixed
+
+- Settings, Scanning and lookup: the line under the switch no longer reads as if lookups were off when they're on.
+
 ## [0.1.0] - 2026-12-28
 
 The first version.
