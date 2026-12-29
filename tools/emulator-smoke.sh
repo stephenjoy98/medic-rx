@@ -573,7 +573,10 @@ suite_medicines() {
     tap text "Localization"
     tap text "Date format"
     tap text "2028-01-31"
+    # Without these looks, the first Back can still go to the closing dialog, and the test is left in Settings.
+    expect "2028-01-31"
     back
+    expect "Dates as 2028-01-31"
     back
     shot 31-list-dark 3
     tap text "Pepcid AC Maximum Strength"
