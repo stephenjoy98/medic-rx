@@ -5,6 +5,8 @@ import io.github.stephenjoy98.common.localization.Dates
 import io.github.stephenjoy98.common.haptics.Haptic
 import io.github.stephenjoy98.common.haptics.Haptics
 import io.github.stephenjoy98.medicrx.cloud.Listed
+import io.github.stephenjoy98.common.names.Usernames
+import io.github.stephenjoy98.medicrx.cloud.Names
 import io.github.stephenjoy98.medicrx.cloud.SharedList
 import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.lookup.Answer
@@ -193,6 +195,11 @@ object ScanSession {
                 is Answer.Found -> {
                     val l = a.value
                     state.update { it.copy(lookingUp = false, listed = l, din = it.din ?: l.facts.din.ifEmpty { null }, productNote = "From the MedicRx list. ${l.checkedBy} checked it against their box.") }
+                    // Whose names are on it comes a moment later, if anybody's.
+                    launch {
+                        val on = Names.api.on(gtin)
+                        if (on.names.isNotEmpty()) state.update { if (it.listed === l) it.copy(productNote = "From the MedicRx list. ${l.checkedBy} checked it against their box" + Usernames.among(on, l.people)) else it }
+                    }
                     l.picture?.let { p -> keep(context, p)?.let { f -> state.update { it.copy(picture = f) } } }
                     return@launch
                 }

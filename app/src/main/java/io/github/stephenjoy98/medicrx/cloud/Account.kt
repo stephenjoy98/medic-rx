@@ -33,7 +33,10 @@ object Account {
             .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
             .build()
         _user.value = FirebaseGate.auth.currentUser
-        FirebaseGate.auth.addAuthStateListener { _user.value = it.currentUser }
+        FirebaseGate.auth.addAuthStateListener {
+            _user.value = it.currentUser
+            if (it.currentUser != null) Names.signedIn() else Names.forget()
+        }
     }
 
     suspend fun signIn(activity: Activity) {

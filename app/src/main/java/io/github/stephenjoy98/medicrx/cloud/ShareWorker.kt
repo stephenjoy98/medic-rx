@@ -5,11 +5,13 @@ import android.util.Base64
 import android.util.Log
 import androidx.work.*
 import com.google.firebase.firestore.FirebaseFirestoreException
+import io.github.stephenjoy98.common.names.NameRefused
 import io.github.stephenjoy98.medicrx.lookup.Fact
 import io.github.stephenjoy98.medicrx.lookup.Facts
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -32,6 +34,12 @@ class ShareWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
                 Log.w(TAG, "Not sent: ${e.code}")
                 // Refused also when the project's rules aren't published yet, so it's kept for a while.
                 if (System.currentTimeMillis() - f.lastModified() > KEEP_MS) f.delete() else again = true
+            } catch (e: IOException) {
+                Log.w(TAG, "The name isn't on it yet: no answer")
+                if (System.currentTimeMillis() - f.lastModified() > KEEP_MS) f.delete() else again = true
+            } catch (e: NameRefused) {
+                Log.w(TAG, "The name isn't on it: ${e.why}")
+                if (e.why != "too many" || System.currentTimeMillis() - f.lastModified() > KEEP_MS) f.delete() else again = true
             } catch (e: Exception) {
                 Log.w(TAG, "Can't be sent: ${e.javaClass.simpleName}")
                 f.delete()
@@ -42,11 +50,18 @@ class ShareWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
 
     private suspend fun send(o: JSONObject) {
         val gtin = o.getString("gtin")
-        o.optJSONObject("facts")?.let { j -> SharedList.check(gtin, Facts.of(Fact.entries.filter { j.has(it.key) }.associateWith { j.getString(it.key) })) }
+        val counted = o.optJSONObject("facts")?.let { j -> SharedList.check(gtin, Facts.of(Fact.entries.filter { j.has(it.key) }.associateWith { j.getString(it.key) })) } ?: false
         o.optJSONObject("ideas")?.let { j ->
             for (f in Fact.entries) if (j.has(f.key)) {
                 if (f == Fact.PICTURE) SharedList.suggest(gtin, f, "", Base64.decode(j.getString(f.key), Base64.NO_WRAP)) else SharedList.suggest(gtin, f, j.getString(f.key))
             }
+        }
+        // Last, as the rest matters more. What's asked first only says which products already have the name on them: sharing without it
+        // must also take it off one it was on, and mustn't tell the service about any other.
+        when {
+            !o.has("named") -> {}
+            o.getBoolean("named") -> if (counted) Names.api.put(gtin, true)
+            gtin in Names.api.mine() -> Names.api.put(gtin, false)
         }
     }
 
@@ -55,11 +70,15 @@ class ShareWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         private const val KEEP_MS = 14 * 24 * 3_600_000L
         private fun outbox(context: Context) = File(context.filesDir, "share").apply { mkdirs() }
 
-        /** Sends [facts] for the product [gtin], then suggests [ideas] and [picture] for it. */
-        fun send(context: Context, gtin: String, facts: Facts? = null, ideas: Map<Fact, String> = emptyMap(), picture: ByteArray? = null) {
+        /**
+         * Sends [facts] for the product [gtin], then suggests [ideas] and [picture] for it. [named] is whether the username goes on it,
+         * null for someone without one and where it isn't asked.
+         */
+        fun send(context: Context, gtin: String, facts: Facts? = null, ideas: Map<Fact, String> = emptyMap(), picture: ByteArray? = null, named: Boolean? = null) {
             if (!Facts.shareable(gtin) || !SharedList.canAdd(context)) return
             val o = JSONObject().put("gtin", gtin)
             if (facts != null) o.put("facts", JSONObject(facts.texts().mapKeys { it.key.key }))
+            if (named != null) o.put("named", named)
             val i = JSONObject(ideas.mapKeys { it.key.key })
             if (picture != null) i.put(Fact.PICTURE.key, Base64.encodeToString(picture, Base64.NO_WRAP))
             if (i.length() > 0) o.put("ideas", i)

@@ -60,7 +60,7 @@ fun SettingsScreen(onBack: () -> Unit, open: (Page) -> Unit) {
                 onLook = { open(Page.Look) }, onUpdates = { open(Page.Updates) }, onAbout = { open(Page.About) }, onLocalization = { open(Page.Localization) },
                 account = {
                     val u = user
-                    if (u != null) SignedInRow(u.displayName, u.email, u.photoUrl?.toString(), "Backup") { open(Page.Account) }
+                    if (u != null) SignedInRow(u.displayName, u.email, u.photoUrl?.toString(), "Username and backup") { open(Page.Account) }
                     else MedicRxSignIn(snackbar) { open(Page.Account) }
                 },
             ) {
@@ -186,7 +186,7 @@ fun LookupScreen(onBack: () -> Unit) = SettingsPage("Scanning and lookup", onBac
                 checked = share && signedIn, onChecked = Prefs::setShare, enabled = signedIn,
             )
         }
-        tile { SettingRow(R.drawable.ic_lock, "What the list never has", "Expiry dates, lots, counts, notes, pharmacy labels, or who added a product") }
+        tile { SettingRow(R.drawable.ic_lock, "What the list never has", "Expiry dates, lots, counts, notes, pharmacy labels, or who added a product, unless you put your username on it") }
     }
     if (on) SettingsGroup("Asked in this order") {
         tile { SettingRow(R.drawable.ic_medication, "1. Your own packages", "Without the internet") }
@@ -196,6 +196,7 @@ fun LookupScreen(onBack: () -> Unit) = SettingsPage("Scanning and lookup", onBac
     }
     SettingsGroup("What's sent") {
         tile { SettingRow(R.drawable.ic_qr_code_scanner, "A product's barcode number", (if (list) "To the MedicRx list, also when you open a package, to see if its name or picture changed. If that doesn't have it: " else "") + "To UPCitemdb, for its name, size and picture. The picture comes from a shop's site.") }
+        if (list) tile { SettingRow(R.drawable.ic_alternate_email, "Who put their username on it", "Asked only while you're signed in: the barcode number of a product from the list, to the usernames service of my apps") }
         tile { SettingRow(R.drawable.ic_health_and_safety, "A DIN", "To Health Canada, for the ingredients and strengths") }
         tile { SettingRow(R.drawable.ic_image_search, "A product's name and size", "To Google, only when you open Find on Google Images to choose a picture") }
         tile { SettingRow(R.drawable.ic_lock, "Never sent to them", "Pharmacy labels, your own pictures, lots, expiry dates, counts and notes") }
