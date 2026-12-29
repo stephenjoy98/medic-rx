@@ -55,6 +55,14 @@ object Prefs {
     /** Whether the date format's tile was opened: it's marked as new until then. The format itself is in [Dates]. */
     val dateFormatTried: StateFlow<Boolean> = _dateFormatTried
 
+    private val _swipeTried = MutableStateFlow(false)
+    /** Whether a card of the list has been swiped, or the tip about it closed. */
+    val swipeTried: StateFlow<Boolean> = _swipeTried
+
+    private val _swipeShown = MutableStateFlow(false)
+    /** Whether a card has shown once by itself that it can be swiped. */
+    val swipeShown: StateFlow<Boolean> = _swipeShown
+
     private val _shareTried = MutableStateFlow(false)
     /** Whether "Same in all my apps" was ever switched: it's marked as new until then. The switch itself is in [SharedSettings]. */
     val shareTried: StateFlow<Boolean> = _shareTried
@@ -105,6 +113,8 @@ object Prefs {
         Dates.format = DateFormat.of(prefs.getString("date_format", null)) ?: DateFormat.ISO
         SharedSettings.init(prefs, SharedSetting("date_format", { DateFormat.of(it) != null }) { Dates.format = DateFormat.of(it) ?: DateFormat.ISO })
         _shareTried.value = prefs.getBoolean("same_in_all_apps_tried", false)
+        _swipeTried.value = prefs.getBoolean("swipe_tried", false)
+        _swipeShown.value = prefs.getBoolean("swipe_shown", false)
         _dateFormatTried.value = prefs.getBoolean("date_format_tried", false)
         _lookUp.value = prefs.getBoolean("look_up", true)
         _share.value = prefs.getBoolean("share", true)
@@ -134,6 +144,8 @@ object Prefs {
     fun setReminderTime(v: String) { _reminderTime.value = v; prefs.edit().putString("reminder_time", v).apply() }
     fun setHideOnLock(v: Boolean) { _hideOnLock.value = v; prefs.edit().putBoolean("hide_on_lock", v).apply() }
     fun setDateFormat(v: DateFormat) { Dates.format = v; SharedSettings.choose("date_format", v.pattern) }
+    fun setSwipeTried() { if (!_swipeTried.value) { _swipeTried.value = true; prefs.edit().putBoolean("swipe_tried", true).apply() } }
+    fun setSwipeShown() { if (!_swipeShown.value) { _swipeShown.value = true; prefs.edit().putBoolean("swipe_shown", true).apply() } }
     fun setShareTried() { _shareTried.value = true; prefs.edit().putBoolean("same_in_all_apps_tried", true).apply() }
     fun setDateFormatTried() { _dateFormatTried.value = true; prefs.edit().putBoolean("date_format_tried", true).apply() }
     fun setLookUp(v: Boolean) { _lookUp.value = v; prefs.edit().putBoolean("look_up", v).apply() }
