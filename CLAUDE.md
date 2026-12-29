@@ -15,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.4.4**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.4.5**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -42,7 +42,7 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
 - **Never look up pharmacy Rx barcodes or send them anywhere. Ask for the DIN instead.** `Code.Private` holds no number on purpose.
 - **Always show a confirm screen before saving. Never guess an expiry.** An expiry date is required to save (as in the mockup).
 - **No dosing advice.** **Keep API keys out of the app and the repo**; barcode services sit behind `ProductLookup`.
-- Expired, within 60 days (default) and low stock are flagged; the list goes by expiry; the same UPC can have several packages.
+- Expired, within 60 days (default) and low stock are flagged; the list goes by expiry unless another order is picked (0.4.5); the same UPC can have several packages.
 - Test case: UPC 062600388926 = Maximum Strength Pepcid AC, 80 tablets, famotidine 20 mg, DIN 02273357 (Health Canada, checked).
   UPCitemdb doesn't know that UPC (asked by CI, 2026-12-28), so its name comes from the DIN and its size from the camera reading the box
   (since 0.1.2), or typed in.
@@ -121,12 +121,15 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   tested, move it to app-common". Mockup `shared-settings-mockup.png` (`mock_shared_settings.py`), **approved** with one switch for all of
   Localization ("just a single toggle for sharing common for all the settings"). `sharing/` + `tools/twin` (the second app of the suite
   `together`); docs/ARCHITECTURE.md, "Shared settings". No other app has it before the leader moves it.
-- **Swipe buttons and thinner lines** (user, 2026-12-29, with a screenshot of another app and two videos of theirs). Mockup `swipe-pills-mockup.png`
+- **0.4.5: swipe buttons and thinner lines** (user, 2026-12-29, with a screenshot of another app and two videos of theirs). Mockup `swipe-pills-mockup.png`
   (`mock_pills.py`), **approved** together with "Use A" below: a round button beside a card that gets narrower, no white corners when a swipe starts, some resistance, and closing a
   card never opens its other side; closing the keyboard with Back also leaves the search box; crop lines without an edge, thinner through the middle.
   `swipe-hint-mockup.png` (`mock_swipe_hint.py`): "Use A" (user, same day): a card opens and shuts by itself once, with a tip until the first swipe.
-- **Sorting the list** (user, 2026-12-29: "alphabetical A to z or like most recently added all of them in ascending and descending order"). Mockup
-  `sort-mockup.png` (`mock_sort.py`), **not approved yet**: expiry date, name or date added (`created_at`), each both ways.
+- **0.4.5: sorting the list** (user, 2026-12-29: "alphabetical A to z or like most recently added all of them in ascending and descending order"). Mockup
+  `sort-mockup.png` (`mock_sort.py`), **approved** as redrawn (2026-12-29): expiry date, name or date added (`created_at`), each both ways. "clicking on the order will change it from
+  ascending to descending" (user, same day): no buttons for the two ways; a tap on the selected order reverses it.
+  Icons missing in app-common 2d4e7b8, in the leader's waiting draft #46: `ic_swipe` (the tip has `ic_touch_app`), `ic_sort` (`ic_tune`), `ic_sort_by_alpha` (`ic_text_fields`), `ic_sync`.
+  Its `SearchField` leaves the box by itself then: drop `LeaveWithKeyboard`.
 - **0.5.0 one username for all the apps** (user, 2026-12-28: "Allow users to contibute data anonymously or with attribution … once a username is
   created, it can be used across all our other apps"). Mockup `docs/design/username-mockup.png` (`mock_username.py`), **approved** (2026-12-29:
   "Approved, build the username pages in MedicRx 0.5.0"). The service is live (app-common's `server/`, a Cloudflare Worker with the Firebase sign-in token; people are

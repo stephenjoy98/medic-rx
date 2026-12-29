@@ -18,7 +18,7 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
 - **New name, new box or a new version?** Suggest it on the package's page, and be told when others did.
 - **Look up by DIN** in Health Canada's Drug Product Database for every ingredient with its strength. A product can
   have one, several or none, like needles.
-- **Soonest expiry first**, with marks for expired, expiring soon (30, 60 or 90 days) and running low. Search and filter.
+- **Soonest expiry first**, or by name or date added, each both ways, with marks for expired, expiring soon (30, 60 or 90 days) and running low. Search and filter.
 - **Count what's left**: swipe a card to note how much you used and when, or put the count right. Every change can be undone.
 - **Several packages of the same medicine**, each with its own expiry date and count.
 - **Reminders** before a package expires, once it has expired and when it runs low, at the time you choose. Names stay off the

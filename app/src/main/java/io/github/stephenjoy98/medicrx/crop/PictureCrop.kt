@@ -73,6 +73,9 @@ data class CropWords(
 /** The line through the middle of a centred picture: the same green in both themes, as it's on a picture. */
 private val CENTRED = Color(0xFF2FBF4F)
 
+/** The other lines: a grey between white and black, so they show on either. */
+private val LINE = Color(0xFF8E8E8E)
+
 /** This close to the middle a picture is pulled there. */
 private val NEAR = 13.dp
 
@@ -186,17 +189,21 @@ fun PictureCropSheet(
 /** Where a picture of [size] starts in a frame of [frame], with its middle [offset] from the frame's. */
 private fun corner(frame: Float, size: Float, offset: Float) = frame / 2 - size / 2 + offset * frame
 
-/** Thirds, and dashes through the middle, each green once the picture is centred that way. A dark edge under each light line, so they show on white too. */
+/**
+ * Thirds, and dashes through the middle, each green once the picture is centred that way. One plain grey line each, without an edge: grey shows on white and on dark
+ * pictures. The dashes start in the middle, with half a dash each way, so the two lines always cross in a plus.
+ */
 private fun DrawScope.lines(offset: Offset) {
-    fun line(down: Boolean, share: Float, colour: Color, wide: Float, dashes: PathEffect? = null) {
-        val at = (if (down) size.width else size.height) * share
-        val from = if (down) Offset(at, 0f) else Offset(0f, at)
-        val to = if (down) Offset(at, size.height) else Offset(size.width, at)
-        drawLine(Color.Black.copy(alpha = .35f), from, to, wide + 1.5.dp.toPx(), pathEffect = dashes)
-        drawLine(colour, from, to, wide, pathEffect = dashes)
+    val thin = 1.dp.toPx()
+    for (i in 1..2) {
+        val x = size.width * i / 3
+        val y = size.height * i / 3
+        drawLine(LINE, Offset(x, 0f), Offset(x, size.height), thin)
+        drawLine(LINE, Offset(0f, y), Offset(size.width, y), thin)
     }
-    val white = Color.White.copy(alpha = .9f)
-    for (i in 1..2) for (down in listOf(true, false)) line(down, i / 3f, white, 1.dp.toPx())
-    val dashes = PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 7.5.dp.toPx()))
-    for ((down, centred) in listOf(true to (offset.x == 0f), false to (offset.y == 0f))) line(down, .5f, if (centred) CENTRED else white, (if (centred) 3.dp else 1.5.dp).toPx(), dashes)
+    val dash = 9.dp.toPx()
+    val dashes = PathEffect.dashPathEffect(floatArrayOf(dash, 7.5.dp.toPx()), dash / 2)
+    fun half(to: Offset, centred: Boolean) = drawLine(if (centred) CENTRED else LINE, center, to, (if (centred) 2.dp else 1.25.dp).toPx(), pathEffect = dashes)
+    for (y in listOf(0f, size.height)) half(Offset(center.x, y), offset.x == 0f)
+    for (x in listOf(0f, size.width)) half(Offset(x, center.y), offset.y == 0f)
 }
