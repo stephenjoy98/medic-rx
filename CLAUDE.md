@@ -15,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.4.2**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.4.3**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -102,13 +102,21 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   "directly from the file itself rather than searching" the internet, "like a caching server"). Asked first, then the internet.
   Product facts only (name, ingredient, strength, size, unit, DIN), never expiry, counts, lots, notes, or who added it: a list of who
   has which medicine must not exist. The check page always stays. Built 2026-12-28 with suggestions and the
-  other codes (`suggest-and-codes-mockup.png`). `firestore.rules` changed: the user has to publish it again.
+  other codes (`suggest-and-codes-mockup.png`). The user published the new `firestore.rules` (2026-12-29).
 - **0.4.1 centring a picture** (user, 2026-12-29: "Have a line in the center too … snap towards the center … change the line color to Green if the
   image is properly centered … similar to how Instagram", then "Use a dotted or dashed line for the center lines" and "Add a haptic feedback when the image is centered": `SELECT` one way, `DROP` both). Mockup
   `docs/design/center-lines-mockup.png` (`mock_center.py`). It's the picture's own middle that's centred, not the package in it.
   The picker is its own package since 0.4.2, `crop/` (`PictureCropSheet`, `CropShape`, `Centring`): square, circle or any rectangle (user: "keep it separate as we will need to
   include different crop styles too", mockup `crop-shapes-mockup.png`, "The mockups look greate", 2026-12-29). Nothing of MedicRx's own in it: once
   the user has approved it on their phone, the leader moves it to app-common.
+- **0.4.3** (user, 2026-12-29). Mockups `lot-edit-mockup.png`, `date-format-mockup.png`, `date-setting-mockup.png`, approved.
+  - "The lot read was wrong, let me edit the lot by clicking on the card": their `497090` was read as `4970SO`. Nothing is swapped by
+    itself, as lots can have letters.
+  - "Show YYYY-MM-DD by default", with Oracle's formats J to Q as choices: `localization/DateFormat`. Always write a date people see with
+    `showDate` / `Dates.show`. "Printed as" stays as on the box.
+  - Under **Localization**, not Look and feel, so that languages and units can go there later. No empty rows for those meanwhile.
+  - **Wanted, not built**: the same settings in all the apps, where a change in one changes the others, with a switch for each setting that is
+    on by default. It belongs in app-common: asked the leader (2026-12-29). Needs a mockup first.
 - **0.5.0 one username for all the apps** (user, 2026-12-28: "Allow users to contibute data anonymously or with attribution … once a username is
   created, it can be used across all our other apps"). Mockup `docs/design/username-mockup.png` (`mock_username.py`), **approved** (2026-12-29:
   "Approved, build the username pages in MedicRx 0.5.0"). The service is live (app-common's `server/`, a Cloudflare Worker with the Firebase sign-in token; people are

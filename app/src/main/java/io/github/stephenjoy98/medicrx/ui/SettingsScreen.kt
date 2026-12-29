@@ -48,6 +48,8 @@ fun SettingsScreen(onBack: () -> Unit, open: (Page) -> Unit) {
     val days by Prefs.soonDays.collectAsStateWithLifecycle()
     val low by Prefs.remindLow.collectAsStateWithLifecycle()
     val lookUp by Prefs.lookUp.collectAsStateWithLifecycle()
+    val datesTried by Prefs.dateFormatTried.collectAsStateWithLifecycle()
+    val dates = localizationSummary()
     val snackbar = remember { SnackbarHostState() }
     val user by Account.user.collectAsStateWithLifecycle()
     PageScaffold("Settings", onBack, snackbar) { padding ->
@@ -63,6 +65,7 @@ fun SettingsScreen(onBack: () -> Unit, open: (Page) -> Unit) {
             ) {
                 group {
                     val parts = listOfNotNull("expiry $days days before".takeIf { soon }, "low stock".takeIf { low })
+                    section(R.drawable.ic_language, "Localization", dates, new = !datesTried) { open(Page.Localization) }
                     section(R.drawable.ic_notifications, "Reminders", parts.joinToString(", ").replaceFirstChar(Char::uppercase).ifEmpty { "Off" }) { open(Page.Reminders) }
                     section(R.drawable.ic_qr_code_scanner, "Scanning and lookup", if (lookUp) "Barcodes, Health Canada, what's sent" else "Looking up is off") { open(Page.Lookup) }
                 }

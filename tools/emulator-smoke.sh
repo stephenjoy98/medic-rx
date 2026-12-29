@@ -266,11 +266,11 @@ suite_scan() {
     look_at date
     # A number that may be the lot is only used once the person says it is.
     expect "Is this the lot number?"
-    expect "LOT: K23A17"
+    expect 'text="K23A17"'
     shot 03c-lot-question 1
     tap text "Yes, that's it"
     shot 04-date-read 3
-    expect "30 September 2028"
+    expect "2028-09-30"
     expect "Lot K23A17"
     expect "DIN 02273357"
     expect "80 tablets"
@@ -286,7 +286,7 @@ suite_scan() {
     expect 'text="80"'
     tap text "Save"
     shot 07-package 4
-    expect "Expires 30 September 2028"
+    expect "Expires 2028-09-30"
 
     # A second box of the same: known already, so its details come from the first.
     back
@@ -296,7 +296,8 @@ suite_scan() {
     shot 08-known 2
     tap text "Next: the rest of the box"
     look_at unsure
-    expect "(L) B4471"
+    expect "Next to (L) on the box"
+    expect 'text="B4471"'
     tap text "Yes, that's it"
     # The lot is sure, the date isn't.
     expect "Lot B4471"
@@ -325,17 +326,17 @@ suite_scan() {
     shot 10c-pick-month 1
     tap text "Sep"
     # The days themselves: the month list has every month's name too.
-    expect "15 September $next"
+    expect "$next-09-15"
     adb shell input swipe 900 1250 180 1250 250
     sleep 1
-    expect "15 October $next"
+    expect "$next-10-15"
     shot 10d-pick-day 1
     tap text "No day on the box"
     # It selects the last day, for OK to take.
     expect 'text="31"'
     shot 10d2-last-day 1
     tap text "OK"
-    expect "31 October $next"
+    expect "$next-10-31"
     expect "the last day of the month"
     shot 10e-no-day 1
     tap desc "Close"
@@ -349,9 +350,9 @@ suite_scan() {
     tap text "Next: the rest of the box"
     look_at stamped
     expect "Is this the lot number?"
-    expect "LOT: 497090"
+    expect 'text="497090"'
     tap text "Yes, that's it"
-    expect "31 January 2028"
+    expect "2028-01-31"
     expect "Lot 497090"
     look_at count
     expect "20 tablets"
@@ -363,10 +364,22 @@ suite_scan() {
     look_at barcode
     tap text "Next: the rest of the box"
     look_at askew
-    expect "LOT: 497090"
-    tap text "Yes, that's it"
-    expect "31 January 2028"
-    shot 10g-askew 2
+    expect 'text="497090"'
+    # Correcting it: Cancel changes nothing, and what's typed is taken as it is, from the end of what was read.
+    tap text "497090"
+    expect "Type it as it is on the box."
+    shot 10g-lot-edit 2
+    tap text "Cancel"
+    expect "Is this the lot number?"
+    tap text "497090"
+    sleep 1
+    adb shell input text "A7"
+    shot 10g2-lot-typed 1
+    tap text "Use this"
+    expect "Lot 497090A7"
+    expect "You typed it in"
+    expect "2028-01-31"
+    shot 10g3-lot-used 2
     tap desc "Close"
 
     tap desc "Scan a package"
@@ -539,6 +552,27 @@ suite_medicines() {
     tap desc "Settings"
     tap text "Look and feel"
     tap text "Dark"
+    back
+    # Another way to write dates: every page follows, and a long one gets a line of its own in the list.
+    expect "Dates as 2028-01-31"
+    shot 31a-settings-localization 1
+    tap text "Localization"
+    shot 31b-localization 1
+    tap text "Date format"
+    expect "2028, Jan 31"
+    shot 31c-date-formats 1
+    tap text "31 January, 2028"
+    expect "31 January, 2028"
+    back
+    expect "Dates as 31 January, 2028"
+    back
+    # The one that expired 28 days ago (tools/smoke/seed.py).
+    expect "Expired $(LC_ALL=C date -d '-28 days' '+%-d %B, %Y')"
+    shot 31d-list-long-dates 2
+    tap desc "Settings"
+    tap text "Localization"
+    tap text "Date format"
+    tap text "2028-01-31"
     back
     back
     shot 31-list-dark 3
@@ -795,7 +829,7 @@ suite_shared() {
     expect "Your change to the name is suggested to others"
     shot 84-suggested 1
     tap text "Save"
-    expect "Expires 30 September 2028"
+    expect "Expires 2028-09-30"
     doc_has $P/ideas "Maximum Strength Pepcid AC New"
     doc_has $P '"stringValue": "Maximum Strength Pepcid AC"'
     doc_has $P '"integerValue": "4"'
@@ -860,12 +894,12 @@ suite_shared() {
     tap text "Scan the other codes"
     look_at codes
     expect "4 codes found"
-    expect "Expiry 30 September 2028 · Lot K23A17"
+    expect "Expiry 2028-09-30 · Lot K23A17"
     expect "example.ca · not opened"
     expect "found by this one too"
     shot 94-codes 2
     tap text "Done"
-    expect "30 September 2028"
+    expect "2028-09-30"
     tap text "Check it"
     tap text "Name"
     adb shell input text "Cold%sand%ssinus"
@@ -874,7 +908,7 @@ suite_shared() {
     adb shell input text "40"
     back
     tap text "Save"
-    expect "Expires 30 September 2028"
+    expect "Expires 2028-09-30"
     doc_has products/099999123456 "Cold and sinus"
     doc_has products/10099999123453 "40 tablets"
     back

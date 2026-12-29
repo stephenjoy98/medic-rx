@@ -92,6 +92,7 @@ sealed interface Page {
     data object Look : Page
     data object Reminders : Page
     data object Lookup : Page
+    data object Localization : Page
     data object Permissions : Page
     data object Data : Page
     data object About : Page
@@ -109,7 +110,7 @@ sealed interface Page {
     companion object {
         private val PLAIN by lazy {
             mapOf(
-                "scan" to Scan, "form" to Form, "icon" to Icon, "find-picture" to FindPicture, "change" to Change, "one-code" to OneCode, "settings" to Settings, "account" to Account, "backup" to Backup, "look" to Look, "reminders" to Reminders, "lookup" to Lookup,
+                "scan" to Scan, "form" to Form, "icon" to Icon, "find-picture" to FindPicture, "change" to Change, "one-code" to OneCode, "settings" to Settings, "account" to Account, "backup" to Backup, "look" to Look, "reminders" to Reminders, "lookup" to Lookup, "localization" to Localization,
                 "permissions" to Permissions, "data" to Data, "about" to About, "changelog" to Changelog, "features" to Features, "updates" to Updates,
             )
         }
@@ -297,6 +298,7 @@ private fun App(requested: String?, onHandled: () -> Unit) {
                             Page.Look -> LookScreen(::pop)
                             Page.Reminders -> RemindersScreen(::pop)
                             Page.Lookup -> LookupScreen(::pop)
+                            Page.Localization -> LocalizationScreen(::pop)
                             Page.Permissions -> PermissionsScreen(::pop)
                             Page.Data -> DataScreen(::pop, ::open)
                             Page.About -> AboutScreen(::pop, ::open)

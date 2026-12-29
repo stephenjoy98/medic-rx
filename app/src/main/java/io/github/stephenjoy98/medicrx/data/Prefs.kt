@@ -2,6 +2,8 @@ package io.github.stephenjoy98.medicrx.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import io.github.stephenjoy98.medicrx.localization.DateFormat
+import io.github.stephenjoy98.medicrx.localization.Dates
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -47,6 +49,10 @@ object Prefs {
     private val _hideOnLock = MutableStateFlow(true)
     val hideOnLock: StateFlow<Boolean> = _hideOnLock
 
+    private val _dateFormatTried = MutableStateFlow(false)
+    /** Whether the date format's tile was opened: it's marked as new until then. The format itself is in [Dates]. */
+    val dateFormatTried: StateFlow<Boolean> = _dateFormatTried
+
     private val _lookUp = MutableStateFlow(true)
     /** Whether barcodes and DINs may be looked up on the internet at all. */
     val lookUp: StateFlow<Boolean> = _lookUp
@@ -90,6 +96,8 @@ object Prefs {
         _usualLow.value = prefs.getString("usual_low", null) ?: "10"
         _reminderTime.value = prefs.getString("reminder_time", null) ?: "09:00"
         _hideOnLock.value = prefs.getBoolean("hide_on_lock", true)
+        Dates.format = enumOr(prefs.getString("date_format", null), DateFormat.ISO)
+        _dateFormatTried.value = prefs.getBoolean("date_format_tried", false)
         _lookUp.value = prefs.getBoolean("look_up", true)
         _share.value = prefs.getBoolean("share", true)
         _autoBackup.value = prefs.getBoolean("auto_backup", true)
@@ -117,6 +125,8 @@ object Prefs {
     fun setUsualLow(v: String) { _usualLow.value = v; prefs.edit().putString("usual_low", v).apply() }
     fun setReminderTime(v: String) { _reminderTime.value = v; prefs.edit().putString("reminder_time", v).apply() }
     fun setHideOnLock(v: Boolean) { _hideOnLock.value = v; prefs.edit().putBoolean("hide_on_lock", v).apply() }
+    fun setDateFormat(v: DateFormat) { Dates.format = v; prefs.edit().putString("date_format", v.name).apply() }
+    fun setDateFormatTried() { _dateFormatTried.value = true; prefs.edit().putBoolean("date_format_tried", true).apply() }
     fun setLookUp(v: Boolean) { _lookUp.value = v; prefs.edit().putBoolean("look_up", v).apply() }
 
     fun setShare(v: Boolean) { _share.value = v; prefs.edit().putBoolean("share", v).apply() }

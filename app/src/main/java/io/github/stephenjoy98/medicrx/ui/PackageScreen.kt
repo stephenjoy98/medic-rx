@@ -50,14 +50,13 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
-private val DAY_NAME = DateTimeFormatter.ofPattern("EEEE, d MMMM")
-private val DAY_YEAR = DateTimeFormatter.ofPattern("d MMMM yyyy")
+private val WEEKDAY = DateTimeFormatter.ofPattern("EEEE")
 
 private fun day(ms: Long, today: LocalDate): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().let {
     when {
         it == today -> "Today"
-        it.year == today.year -> it.format(DAY_NAME)
-        else -> it.format(DAY_YEAR)
+        it.year == today.year -> it.format(WEEKDAY) + " · " + showDate(it)
+        else -> showDate(it)
     }
 }
 
@@ -163,7 +162,7 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
                     Column(Modifier.padding(start = 20.dp)) {
                         val used = uses.filter { it.kind == Use.USED }.sumOf { it.amount }
                         Text(if (used > 0) "${Amounts.show(used, p.unit)} used" else "None used yet", style = MaterialTheme.typography.bodyLarge)
-                        Text("Since ${day(p.createdAt, today).substringAfter(", ").replace("Today", "today")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Text("Since ${day(p.createdAt, today).substringAfter(" · ").replace("Today", "today")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 10.dp))
                         if (!expired) Button(onClick = tapped { using = true }, enabled = p.left > 0, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
                             MaterialIcon(R.drawable.ic_remove, null, Modifier.size(20.dp)); Text("I used some", Modifier.padding(start = 8.dp), maxLines = 1)
@@ -300,7 +299,7 @@ fun UseSheet(p: MedPackage, onDismiss: () -> Unit, onSave: (Double, Long) -> Uni
                 Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 16.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
                 color = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
             )
-            PressField("When", (if (date == today) "Today" else date.format(DAY_NAME)) + ", " + time.format(CLOCK), Modifier.fillMaxWidth(), R.drawable.ic_schedule, R.drawable.ic_expand_more, problem = "That's still to come".takeIf { ahead }) { pickDay = true }
+            PressField("When", (if (date == today) "Today" else date.format(WEEKDAY) + " · " + showDate(date)) + ", " + time.format(CLOCK), Modifier.fillMaxWidth(), R.drawable.ic_schedule, R.drawable.ic_expand_more, problem = "That's still to come".takeIf { ahead }) { pickDay = true }
             if (ok) Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(20.dp), modifier = Modifier.padding(top = 14.dp).fillMaxWidth()) {
                 val after = p.left - amount!!
                 val low = after <= p.lowAt

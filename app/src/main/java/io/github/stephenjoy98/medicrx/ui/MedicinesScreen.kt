@@ -39,7 +39,6 @@ import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.Meds
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
 /** What a package needs attention for: its icon, and its colours in the dark and the light theme. Always shown with words. */
 enum class Mark(@DrawableRes val icon: Int, val label: String, private val dark: Long, private val darkBack: Long, private val light: Long, private val lightBack: Long) {
@@ -175,9 +174,7 @@ private fun Chip(label: String, mark: Mark?, selected: Boolean, onClick: () -> U
 /** "Famotidine 20 mg"; several are joined with " + ". Empty when there are none. */
 fun substance(p: MedPackage) = p.ingredients.joinToString(" + ")
 
-private val MONTH = DateTimeFormatter.ofPattern("MMM yyyy")
-private val DAY = DateTimeFormatter.ofPattern("d MMM")
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PackageRow(p: MedPackage, marks: Set<Mark>, today: LocalDate, onClick: () -> Unit) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
@@ -187,22 +184,25 @@ private fun PackageRow(p: MedPackage, marks: Set<Mark>, today: LocalDate, onClic
             Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             substance(p).ifEmpty { null }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Meter(p.left / p.size, if (Mark.LOW in marks) Mark.LOW.color else quiet, Modifier.padding(top = 8.dp, bottom = 4.dp))
-            Row(Modifier.fillMaxWidth().heightIn(min = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The expiry goes to a line of its own when it doesn't fit beside the count: some formats are long, and so is large print.
+            FlowRow(Modifier.fillMaxWidth().heightIn(min = 26.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(
                     buildAnnotatedString {
                         withStyle(SpanStyle(MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)) { append(Amounts.show(p.left)) }
                         append(" of ${Amounts.show(p.size, p.unit)}")
                     },
-                    style = MaterialTheme.typography.bodySmall, color = quiet, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall, color = quiet, modifier = Modifier.padding(end = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                val days = p.daysLeft(today)
-                when {
-                    Mark.EXPIRED in marks -> Tag(Mark.EXPIRED, "Expired " + p.expiryDate.format(if (days > -300) DAY else MONTH))
-                    Mark.SOON in marks -> Tag(Mark.SOON, if (days == 0L) "Today" else "${p.expiryDate.format(DAY)} · $days day${if (days == 1L) "" else "s"}")
-                    else -> Text(p.expiryDate.format(MONTH), style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val days = p.daysLeft(today)
+                    when {
+                        Mark.EXPIRED in marks -> Tag(Mark.EXPIRED, "Expired " + showDate(p.expiryDate))
+                        Mark.SOON in marks -> Tag(Mark.SOON, if (days == 0L) "Today" else "${showDate(p.expiryDate)} · $days day${if (days == 1L) "" else "s"}")
+                        else -> Text(showDate(p.expiryDate), style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1)
+                    }
+                    // Beside an expiry mark there's only room for the icon; its meaning is read out.
+                    if (Mark.LOW in marks) Tag(Mark.LOW, if (marks.size > 1) null else if (p.left == 0.0) "Empty" else "Low")
                 }
-                // Beside an expiry mark there's only room for the icon; its meaning is read out.
-                if (Mark.LOW in marks) Tag(Mark.LOW, if (marks.size > 1) null else if (p.left == 0.0) "Empty" else "Low")
             }
         }
     }

@@ -4,6 +4,17 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.3] - 2026-12-29
+
+### Added
+
+- **Correct the lot**: when the camera misread it, tap the number in "Is this the lot number?" and type it as it is on the box.
+- **Settings → Localization**: choose how dates are written, out of six ways, like 31 January, 2028 or Jan 31, 2028.
+
+### Changed
+
+- Dates are written as 2028-01-31 everywhere, unless you choose another way. The list shows the day too, not only the month.
+
 ## [0.4.2] - 2026-12-29
 
 ### Changed

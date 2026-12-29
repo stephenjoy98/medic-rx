@@ -16,6 +16,8 @@ app/src/main/java/io/github/stephenjoy98/medicrx/
 ├── crop/           PictureCropSheet (fits a picture in a square, circle or rectangle), Centring (its sums). Uses
 │                   nothing of MedicRx's own, so app-common can take it over
 ├── remind/         Reminders (what's due, notifications), ReminderWorker, LaterReceiver
+├── localization/   DateFormat (the ways to write a date) and Dates (the one chosen). Every date people see goes through
+│                   `Dates.show`. Uses nothing of MedicRx's own, so app-common can take it over
 ├── data/           Prefs (settings)
 ├── update/         Self-update from GitHub releases
 └── ui/             Screens; Draft (a package being checked); Theme feeds the settings to app-common's AppTheme
