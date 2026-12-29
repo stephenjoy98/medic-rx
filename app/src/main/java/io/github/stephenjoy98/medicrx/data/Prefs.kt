@@ -96,7 +96,7 @@ object Prefs {
         _usualLow.value = prefs.getString("usual_low", null) ?: "10"
         _reminderTime.value = prefs.getString("reminder_time", null) ?: "09:00"
         _hideOnLock.value = prefs.getBoolean("hide_on_lock", true)
-        Dates.format = enumOr(prefs.getString("date_format", null), DateFormat.ISO)
+        Dates.format = DateFormat.of(prefs.getString("date_format", null)) ?: DateFormat.ISO
         _dateFormatTried.value = prefs.getBoolean("date_format_tried", false)
         _lookUp.value = prefs.getBoolean("look_up", true)
         _share.value = prefs.getBoolean("share", true)
@@ -125,7 +125,8 @@ object Prefs {
     fun setUsualLow(v: String) { _usualLow.value = v; prefs.edit().putString("usual_low", v).apply() }
     fun setReminderTime(v: String) { _reminderTime.value = v; prefs.edit().putString("reminder_time", v).apply() }
     fun setHideOnLock(v: Boolean) { _hideOnLock.value = v; prefs.edit().putBoolean("hide_on_lock", v).apply() }
-    fun setDateFormat(v: DateFormat) { Dates.format = v; prefs.edit().putString("date_format", v.name).apply() }
+    /** Kept with when it was chosen, so that my other apps can tell which choice is the newest once they share it. No time = never chosen. */
+    fun setDateFormat(v: DateFormat) { Dates.format = v; prefs.edit().putString("date_format", v.pattern).putLong("date_format_at", System.currentTimeMillis()).apply() }
     fun setDateFormatTried() { _dateFormatTried.value = true; prefs.edit().putBoolean("date_format_tried", true).apply() }
     fun setLookUp(v: Boolean) { _lookUp.value = v; prefs.edit().putBoolean("look_up", v).apply() }
 

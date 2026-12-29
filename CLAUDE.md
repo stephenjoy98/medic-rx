@@ -115,8 +115,11 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   - "Show YYYY-MM-DD by default", with Oracle's formats J to Q as choices: `localization/DateFormat`. Always write a date people see with
     `showDate` / `Dates.show`. "Printed as" stays as on the box.
   - Under **Localization**, not Look and feel, so that languages and units can go there later. No empty rows for those meanwhile.
-  - **Wanted, not built**: the same settings in all the apps, where a change in one changes the others, with a switch for each setting that is
-    on by default. It belongs in app-common: asked the leader (2026-12-29). Needs a mockup first.
+  - Stored as `date_format` = the pattern itself, with `date_format_at` = when it was chosen (none = never chosen), for the sharing below.
+- **Next: the same settings in all the apps**, on this phone only (user, 2026-12-29: "changing a date format in one of our apps changes all the date
+  formats in other apps as well with a toggle to do so … on by default for each setting"). The leader passed on: "Let MedicRx work on it, draw the
+  mockup with phone only sharing, and once approved and tested, move it to app-common". Mockup `shared-settings-mockup.png`
+  (`mock_shared_settings.py`), **not approved yet**. Newest choice wins, a default never counts as a choice.
 - **0.5.0 one username for all the apps** (user, 2026-12-28: "Allow users to contibute data anonymously or with attribution … once a username is
   created, it can be used across all our other apps"). Mockup `docs/design/username-mockup.png` (`mock_username.py`), **approved** (2026-12-29:
   "Approved, build the username pages in MedicRx 0.5.0"). The service is live (app-common's `server/`, a Cloudflare Worker with the Firebase sign-in token; people are

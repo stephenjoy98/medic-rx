@@ -22,6 +22,13 @@ class DateFormatTest {
         assertEquals("31 July, 2027", DateFormat.DAY_MON_YEAR.show(LocalDate.of(2027, 7, 31), Locale.UK))
     }
 
+    @Test fun `what is stored stays as it is`() {
+        assertEquals(listOf("yyyy-MM-dd", "d MMMM, yyyy", "yyyy, MMMM d", "MMM dd, yyyy", "dd MMM, yyyy", "yyyy, MMM dd"), DateFormat.entries.map { it.pattern })
+        DateFormat.entries.forEach { assertEquals(it, DateFormat.of(it.pattern)) }
+        assertEquals(null, DateFormat.of("something else"))
+        assertEquals(null, DateFormat.of(null))
+    }
+
     @Test fun `digits stay the same in every language`() =
         assertEquals("2028-01-31", DateFormat.ISO.show(LocalDate.of(2028, 1, 31), Locale.forLanguageTag("ar-EG")))
 }
