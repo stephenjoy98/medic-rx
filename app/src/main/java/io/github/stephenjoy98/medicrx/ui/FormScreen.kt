@@ -42,6 +42,7 @@ import io.github.stephenjoy98.medicrx.R
 import io.github.stephenjoy98.medicrx.cloud.Account
 import io.github.stephenjoy98.medicrx.cloud.ShareWorker
 import io.github.stephenjoy98.medicrx.data.Prefs
+import io.github.stephenjoy98.medicrx.localization.Dates
 import io.github.stephenjoy98.medicrx.lookup.Answer
 import io.github.stephenjoy98.medicrx.lookup.Fact
 import io.github.stephenjoy98.medicrx.lookup.Facts
@@ -51,12 +52,10 @@ import io.github.stephenjoy98.medicrx.store.Ingredient
 import io.github.stephenjoy98.medicrx.store.Meds
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
-private val FULL_DATE = DateTimeFormatter.ofPattern("d MMMM yyyy")
 
 /** "30 September 2028". */
-fun showDate(d: LocalDate): String = d.format(FULL_DATE)
+fun showDate(d: LocalDate): String = Dates.show(d)
 
 /** Under an expiry date the person picked for a box with only a month. */
 const val NO_DAY = "No day on the box, so it's the last day of the month"

@@ -17,6 +17,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.stephenjoy98.medicrx.R
 import io.github.stephenjoy98.medicrx.data.Prefs
+import io.github.stephenjoy98.medicrx.localization.Dates
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.Meds
@@ -31,8 +32,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.concurrent.TimeUnit
 
 /** What a reminder can be about. */
@@ -118,7 +117,7 @@ object Reminders {
         About.entries.forEach { NotificationManagerCompat.from(context).cancel(tag(id, it), 0) }
     }
 
-    private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))
+    private fun day(d: LocalDate) = Dates.show(d)
 
     private fun build(context: Context, p: MedPackage, about: About): Notification {
         val left = Amounts.show(p.left, p.unit)

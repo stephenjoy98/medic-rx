@@ -1,5 +1,15 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import io.github.stephenjoy98.common.ui.fieldColors
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.activity.compose.BackHandler
 import kotlin.math.roundToInt
 import kotlin.math.abs
 import io.github.stephenjoy98.medicrx.scan.Stamp
@@ -172,6 +182,8 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit, onOne: (String) -> Unit 
     var pickDate by rememberSaveable { mutableStateOf(false) }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var light by remember { mutableStateOf(false) }
+    // The lot as it's being corrected, or null.
+    var lotText by rememberSaveable { mutableStateOf<String?>(null) }
 
     val one = if (state.step == ScanStep.ONE) state.gtin else null
     LaunchedEffect(one) { if (one != null) onOne(one) }
@@ -189,7 +201,7 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit, onOne: (String) -> Unit 
                     Button(onClick = tapped { if (refused) openAppSettings(context) else ask.launch(Manifest.permission.CAMERA) }) { Text("Allow the camera") }
                 }
             }
-            if (allowed) Finder(state)
+            if (allowed) Finder(state, quiet = lotText != null)
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalContentColor provides if (allowed) Color.White else MaterialTheme.colorScheme.onSurface) {
                     TipIconButton(R.drawable.ic_close, "Close", onClose)
@@ -217,7 +229,7 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit, onOne: (String) -> Unit 
                     }
                     state.privateLabel -> PrivateCard(onDin = { ScanSession.onDin(it); ScanSession.toDate() }, onRead = ScanSession::toDate, onType = { typeAll() })
                     state.step == ScanStep.CODES -> CodesCard(state, onType = { typeAll() })
-                    state.step == ScanStep.DATE && state.lotAsk != null -> LotCard(state)
+                    state.step == ScanStep.DATE && state.lotAsk != null -> LotCard(state, lotText) { lotText = it }
                     state.step == ScanStep.DATE -> BoxCard(state, onPick = { pickDate = true }, onCheck = { check() })
                     else -> BarcodeCard(state, onNext = { if (state.expiry != null) check() else ScanSession.toDate() }, onType = { typeAll() }, onDin = { typeDin = true })
                 }
@@ -292,7 +304,7 @@ private fun upright(frame: ImageProxy): Bitmap {
 
 /** Dims all but the middle, and says what to point at. */
 @Composable
-private fun Finder(s: ScanState) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun Finder(s: ScanState, quiet: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val step = s.step
     val w = minOf(maxWidth - 88.dp, 420.dp)
     // Below the page's title (8 + 48 dp under the status bar) and the words above the frame, also when a long card leaves the camera little room.
@@ -310,7 +322,8 @@ private fun Finder(s: ScanState) = BoxWithConstraints(Modifier.fillMaxSize()) {
         }
         clipPath(gap, ClipOp.Difference) { drawPath(path, Color.White, style = Stroke(4.dp.toPx())) }
     }
-    Text(
+    // While something is typed there's little room, and nothing to do for the camera.
+    if (!quiet) Text(
         when {
             step == ScanStep.BARCODE || step == ScanStep.ONE -> "Point at the barcode on the box"
             step == ScanStep.CODES -> "Turn the box: show every side"
@@ -438,7 +451,7 @@ private fun BoxCard(s: ScanState, onPick: () -> Unit, onCheck: () -> Unit) {
                 else -> s.dinNote
             }, busy = s.lookingUpDin, ok = s.dinNote == null)
         },
-        { if (s.lot == null) Wanted(R.drawable.ic_tag, "Lot", "Next to LOT, L or BATCH") else Found(R.drawable.ic_tag, "Lot ${s.lot}", if (s.lotFromBarcode) "From the barcode" else "You said it's right") },
+        { if (s.lot == null) Wanted(R.drawable.ic_tag, "Lot", "Next to LOT, L or BATCH") else Found(R.drawable.ic_tag, "Lot ${s.lot}", if (s.lotFromBarcode) "From the barcode" else if (s.lotTyped) "You typed it in" else "You said it's right") },
     )
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         rows.forEachIndexed { i, r -> Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = tileShape(i, rows.size, 24.dp), modifier = Modifier.fillMaxWidth()) { r() } }
@@ -450,14 +463,45 @@ private fun BoxCard(s: ScanState, onPick: () -> Unit, onCheck: () -> Unit) {
     else Two("Type it in", null, onCheck, "Check it", null, true, onCheck)
 }
 
-/** "Is this the lot number?" Never taken by itself, as a box has other numbers and an L can mean other things. */
+/**
+ * "Is this the lot number?" Never taken by itself, as a box has other numbers and an L can mean other things. Stamps are easily misread
+ * (9 as S, 0 as O) and some lots do have those letters, so nothing is swapped here: a tap on the number lets the person correct it.
+ * [typed] is what they've made of it, or null while it isn't being corrected.
+ */
 @Composable
-private fun ColumnScope.LotCard(s: ScanState) {
+private fun ColumnScope.LotCard(s: ScanState, typed: String?, onTyped: (String?) -> Unit) {
     val (value, printed) = s.lotAsk ?: return
+    val big = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
     Title("Is this the lot number?")
-    Quiet("The box says “$printed”. LOT, L and BATCH can all mean the lot.")
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-        Text(value, Modifier.padding(18.dp), style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
+    if (typed != null) {
+        val focus = remember { FocusRequester() }
+        fun use() { if (typed.isNotBlank()) { ScanSession.onLot(true, typed); onTyped(null) } }
+        BackHandler { onTyped(null) }
+        LaunchedEffect(Unit) { focus.requestFocus() }
+        Quiet("Type it as it is on the box.")
+        // Not app-common's AppTextField: that has no cursor to set, and it would start before the first character.
+        var cursor by remember { mutableStateOf(TextRange(typed.length)) }
+        OutlinedTextField(
+            TextFieldValue(typed, cursor), { if (it.text.length <= maxOf(24, typed.length)) { cursor = it.selection; onTyped(it.text) } }, Modifier.fillMaxWidth().padding(vertical = 14.dp).focusRequester(focus).semantics { contentDescription = "Lot" }, textStyle = big,
+            colors = fieldColors(MaterialTheme.colorScheme.surfaceContainerHigh), shape = RoundedCornerShape(18.dp), singleLine = true,
+            trailingIcon = { TipIconButton(R.drawable.ic_close, "Clear", { cursor = TextRange.Zero; onTyped("") }) },
+            keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { use() }),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = tapped { onTyped(null) }, modifier = Modifier.weight(1f)) { Text("Cancel") }
+            Button(enabled = typed.isNotBlank(), onClick = tapped { use() }, modifier = Modifier.weight(1f)) { Label("Use this", R.drawable.ic_check) }
+        }
+        return
+    }
+    // "LOT", "(L)" or "BATCH NO", whichever it's printed with.
+    val word = printed.removeSuffix(value).trim(' ', '.', ':', '#').ifEmpty { "LOT" }
+    Quiet("Next to $word on the box. Letters and numbers can look alike: tap it to correct it.")
+    Surface(onClick = tapped { onTyped(value) }, color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(22.dp))
+            Text(value, Modifier.weight(1f), style = big)
+            MaterialIcon(R.drawable.ic_edit, "Correct it", Modifier.size(22.dp))
+        }
     }
     Two("No, it isn't", null, { ScanSession.onLot(false) }, "Yes, that's it", R.drawable.ic_check, true) { ScanSession.onLot(true) }
     val done = listOfNotNull("expiry date".takeIf { s.expiry != null }, "how many".takeIf { s.size != null }, "DIN".takeIf { s.din != null })

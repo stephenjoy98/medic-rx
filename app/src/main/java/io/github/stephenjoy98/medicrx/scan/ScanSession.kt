@@ -1,6 +1,7 @@
 package io.github.stephenjoy98.medicrx.scan
 
 import android.content.Context
+import io.github.stephenjoy98.medicrx.localization.Dates
 import io.github.stephenjoy98.common.haptics.Haptic
 import io.github.stephenjoy98.common.haptics.Haptics
 import io.github.stephenjoy98.medicrx.cloud.Listed
@@ -79,6 +80,8 @@ data class ScanState(
     val lot: String? = null,
     /** [lot] came in the barcode, so nobody had to be asked. */
     val lotFromBarcode: Boolean = false,
+    /** The person corrected what the camera read. */
+    val lotTyped: Boolean = false,
     /** What may be the lot, with how it's printed; it's only [lot] once the person says so. */
     val lotAsk: Pair<String, String>? = null,
     /** What the person said isn't the lot: not asked about again. */
@@ -142,7 +145,7 @@ object ScanSession {
             Code.Private -> Codes.site(raw).takeIf { kind == Symbology.QR }?.let { BoxCode("site:$it", "QR code: a website", "$it · not opened, nothing to use in it", false) }
                 ?: BoxCode("private:$kind", label, "Not a product's number, so it isn't kept", false)
             is Code.Product -> {
-                val dated = listOfNotNull(code.expiry?.let { "Expiry " + it.format(DAY) }, code.lot?.let { "Lot $it" }).joinToString(" · ")
+                val dated = listOfNotNull(code.expiry?.let { "Expiry " + Dates.show(it) }, code.lot?.let { "Lot $it" }).joinToString(" · ")
                 when {
                     code.gtin == gtin && dated.isEmpty() -> return
                     code.gtin == gtin || Codes.sameItem(gtin, code.gtin) -> {
@@ -172,7 +175,7 @@ object ScanSession {
 
     /** On to every other code on the box. */
     fun toCodes() = state.update {
-        val main = BoxCode("main", "Barcode ${it.gtin}", listOfNotNull("Which product it is", it.expiry?.let { d -> "Expiry " + d.format(DAY) }, it.lot?.let { l -> "Lot $l" }).joinToString(" · "), true)
+        val main = BoxCode("main", "Barcode ${it.gtin}", listOfNotNull("Which product it is", it.expiry?.let { d -> "Expiry " + Dates.show(d) }, it.lot?.let { l -> "Lot $l" }).joinToString(" · "), true)
         it.copy(step = ScanStep.CODES, codes = it.codes.ifEmpty { listOf(main) })
     }
 
@@ -248,10 +251,11 @@ object ScanSession {
         if (din != null) onDin(din)
     }
 
-    /** The answer to "Is this the lot number?" */
-    fun onLot(yes: Boolean) = state.update { s ->
+    /** The answer to "Is this the lot number?", with what the person made of it if they corrected it. */
+    fun onLot(yes: Boolean, typed: String? = null) = state.update { s ->
         val (value, _) = s.lotAsk ?: return@update s
-        if (yes) s.copy(lot = value, lotAsk = null) else s.copy(lotAsk = null, notLot = s.notLot + value)
+        val lot = typed?.trim()?.ifEmpty { null } ?: value
+        if (yes) s.copy(lot = lot, lotTyped = lot != value, lotAsk = null) else s.copy(lotAsk = null, notLot = s.notLot + value)
     }
 
     /** A DIN, read or typed: asks Health Canada, unless a package here has it already. */
@@ -305,7 +309,6 @@ object ScanSession {
     private const val BOX = "Read from the box"
     private const val BARCODE = "From the barcode"
     private const val LIST = "MedicRx list"
-    private val DAY = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy")
     private const val CANADA = "Health Canada"
     private const val EARLIER = "From your other package"
     private const val MAX_PICTURE = 6_000_000

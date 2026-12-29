@@ -9,7 +9,7 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
 
 - **Scan a package**: the barcode says what it is (UPC-A, UPC-E, EAN-13, EAN-8, Code 128 and Data Matrix), then the camera
   reads the expiry date, how many there are, the DIN and the lot from the box, in any order, and says where each is printed. It
-  asks before it takes a number for the lot. A GS1 Data Matrix gives the expiry date and lot by itself.
+  asks before it takes a number for the lot, and a tap corrects a misread one. A GS1 Data Matrix gives the expiry date and lot by itself.
 - **Check before saving**: each value says where it came from. Nothing is saved until you tap Save, and an expiry date that
   could be read two ways ("03/04/2028") is left for you to pick. Boxes that need a look are yellow.
 - **The MedicRx list**: products other people have checked against their box are filled in at once. Signed in, what you check
@@ -28,6 +28,7 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
 - **Backup** (optional): sign in with Google and your packages, history and pictures are backed up, by hand or by
   themselves, and can be restored on a new phone.
 - **Type it in** without the camera, with notes.
+- **Dates your way**: 2028-01-31, or one of five others in Settings → Localization.
 - Light and dark themes, colours from your wallpaper, Material expressive, a winter theme, and a different vibration for each
   kind of action: the same look as the owner's other apps.
 - Updates itself from GitHub releases (stable, new features only, or beta).

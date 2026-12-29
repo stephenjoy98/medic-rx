@@ -70,7 +70,7 @@ import io.github.stephenjoy98.common.about.*
 
 /** Everything MedicRx currently does. Keep this in step with every release (see CLAUDE.md). */
 private val FEATURES = listOf(
-    R.drawable.ic_qr_code_scanner to "Scans a package: the barcode says what it is, then the camera reads the expiry date, count, lot and DIN from the box, telling you where each is printed",
+    R.drawable.ic_qr_code_scanner to "Scans a package: the barcode says what it is, then the camera reads the expiry date, count, lot and DIN from the box, telling you where each is printed; a misread lot is corrected with a tap",
     R.drawable.ic_event_busy to "Sorts by expiry date and marks what has expired or expires soon; a date it can't be sure of is left for you to pick",
     R.drawable.ic_inventory_2 to "Counts what's left: swipe a card to note what you used and when, put the count right, and see when a package runs low",
     R.drawable.ic_notifications to "Reminds you 30, 60 or 90 days before a package expires, once it has expired, and when it's time for a refill, at the time you choose",
@@ -80,6 +80,7 @@ private val FEATURES = listOf(
     R.drawable.ic_autorenew to "Tells you when a product has a new name, box or version, and lets you suggest one",
     R.drawable.ic_medication to "Keeps several packages of the same medicine apart, each with its own expiry date and count",
     R.drawable.ic_backup to "Backs up to your Google account if you sign in, automatically or by hand, and restores on a new phone; only you can see it",
+    R.drawable.ic_language to "Writes dates as 2028-01-31, or one of five other ways you choose under Localization",
     R.drawable.ic_lock to "Keeps pharmacy labels private: their barcodes are never looked up, saved or sent",
     R.drawable.ic_search to "Search names, ingredients, DINs and notes; filter by expired, soon and low",
     R.drawable.ic_edit_note to "Type a medicine in by hand, with notes, without the camera",
