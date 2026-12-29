@@ -208,7 +208,7 @@ look_at() {
     done
     [ "$now" -gt "$before" ] || { note "FAILED: $1.png wasn't read in time"; FAILED=1; }
     sleep 2
-    adb logcat -d -s DebugScan | tail -n1 | tee -a "$NOTES"
+    adb logcat -d -s DebugScan | tail -n2 | tee -a "$NOTES"
 }
 
 # Fills the app's database with the packages in tools/smoke/seed.py, whose dates are counted from today. $1 = a picture for one.
@@ -335,6 +335,33 @@ suite_scan() {
     tap text "Discard"
     sleep 1
     tap desc "Close"
+
+    # A lot and date stamped out of line with their words, and a big number with small words beside it.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at stamped
+    expect "Is this the lot number?"
+    expect "LOT: 497090"
+    tap text "Yes, that's it"
+    expect "31 January 2028"
+    expect "Lot 497090"
+    look_at count
+    expect "20 tablets"
+    shot 10f-stamped 2
+    tap desc "Close"
+
+    # As a camera sees such a stamp: separate dots, askew, in the shade.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at askew
+    expect "LOT: 497090"
+    tap text "Yes, that's it"
+    expect "31 January 2028"
+    shot 10g-askew 2
+    tap desc "Close"
+
     tap desc "Scan a package"
     look_at pharmacy
     expect "This is a pharmacy label"

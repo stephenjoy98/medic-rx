@@ -152,6 +152,12 @@ fun CropSheet(picture: Bitmap, source: String?, onDismiss: () -> Unit, onUsed: (
                 drawRect(androidx.compose.ui.graphics.Color.White)
                 val k = scale(size.width)
                 drawImage(image, dstOffset = IntOffset(left(size.width).roundToInt(), top(size.width).roundToInt()), dstSize = IntSize((w * k).roundToInt(), (h * k).roundToInt()))
+                // Thirds, to line the package up by; only on the screen, not in the picture. A dark edge under each light line, so they show on white too.
+                for ((colour, wide) in listOf(androidx.compose.ui.graphics.Color.Black.copy(alpha = .35f) to 2.5.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = .9f) to 1.dp)) for (i in 1..2) {
+                    val at = size.width * i / 3
+                    drawLine(colour, Offset(at, 0f), Offset(at, size.height), wide.toPx())
+                    drawLine(colour, Offset(0f, at), Offset(size.width, at), wide.toPx())
+                }
             }
             if (source != null) Text("From $source", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

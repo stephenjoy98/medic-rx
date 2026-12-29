@@ -4,6 +4,20 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-28
+
+### Added
+
+- **A grid to line pictures up by**: when you fit a picture in the square, light lines divide it in thirds. They aren't in the
+  saved picture.
+
+### Fixed
+
+- **Stamped dates and lots are read** when they're printed away from "EXP" and "LOT", as on boxes where the stamp isn't level with the words.
+- **Stamps made of separate dots are read**, also a little askew or in the shade. The dots used to be too far apart for it.
+- **A big number with small words beside it is read as the count**, like "20" next to "coated caplets".
+- A date stamped next to "MFG" can no longer be taken for the expiry date when both are on the same box.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added

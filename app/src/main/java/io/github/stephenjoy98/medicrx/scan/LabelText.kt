@@ -40,7 +40,7 @@ object LabelText {
         put("SEPT", 9)
     }
     private val NAME = MONTHS.keys.sortedByDescending { it.length }.joinToString("|")
-    private const val SEP = """[\s./-]*"""
+    private const val SEP = """[\s./·–—-]*"""
     private const val END = """(?![A-Z0-9])"""
 
     private val YEAR_NAME = Regex("""^(20\d\d)$SEP($NAME)(?:$SEP(\d{1,2}))?$END""")
@@ -52,8 +52,11 @@ object LabelText {
     private val TWO_AND_YEAR = Regex("""^(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(20\d\d)$END""")
     private val COMPACT = Regex("""^(20\d\d)(\d\d)(\d\d)$END""")
 
+    /** What's counted in a package, as printed: plurals only. */
+    internal const val COUNTED = "TABLETS|CAPLETS|CAPSULES|GELCAPS|SOFTGELS|GUMMIES|LOZENGES|PATCHES|SACHETS|NEEDLES"
+
     /** A line that says only how many there are, in English or both languages. Plural and 5 or more: "Take 2 tablets" is a dose. */
-    private val COUNT = Regex("""^\d{1,4}\s+(?:[A-Z-]+\s+){0,2}(?:TABLETS|CAPLETS|CAPSULES|GELCAPS|SOFTGELS|GUMMIES|LOZENGES|PATCHES|SACHETS|NEEDLES)(?:\s*/.*)?$""")
+    private val COUNT = Regex("""^\d{1,4}\s+(?:[A-Z-]+\s+){0,2}(?:$COUNTED)(?:\s*/.*)?$""")
 
     /** Reads everything it can be sure of in [text] (one or more lines). */
     fun read(text: String, today: LocalDate = LocalDate.now()): Label {
@@ -61,8 +64,9 @@ object LabelText {
         val found = lines.indices.flatMap { i -> expiriesIn(lines, i) }.filter { (d, _) -> d.year in today.year - 20..today.year + 15 }
         // Two different expiry dates in view: two packages, or a misread. Not for the app to choose.
         val expiry = found.firstOrNull()?.takeIf { f -> found.all { it.first == f.first } }
+        // A date isn't a lot: when a value is missed, the other one may be next to the wrong word.
         // Every one on a line: "LOT/EXP" can come first, with the number after an "(L)" further on.
-        val lots = lines.flatMap { l -> LOT.findAll(l).filter { it.groupValues[1].any(Char::isDigit) } }.distinctBy { it.groupValues[1] }
+        val lots = lines.flatMap { l -> LOT.findAll(l).filter { it.groupValues[1].any(Char::isDigit) && date(it.groupValues[1]) == null } }.distinctBy { it.groupValues[1] }
         val dins = lines.mapNotNull { DIN.find(it)?.groupValues?.get(1) }.distinct()
         val sizes = lines.filter(COUNT::matches).mapNotNull { l -> Titles.size(l.substringBefore('/'))?.let { (n, unit) -> unit?.takeIf { n >= 5 }?.let { n to it } } }.distinct()
         return Label(expiry?.first, expiry?.second, lots.singleOrNull()?.groupValues?.get(1), lots.singleOrNull()?.value?.trim(), dins.singleOrNull(), sizes.singleOrNull())

@@ -1,0 +1,97 @@
+package io.github.stephenjoy98.medicrx.scan
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/** One line of print and where it is in the picture, in pixels. */
+data class Print(val text: String, val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    val height get() = bottom - top
+    val middle get() = (top + bottom) / 2
+}
+
+/**
+ * Puts together what belongs together on a box but is read as separate lines, by where it's printed, so [LabelText] can read it:
+ *
+ *     LOT:   497090          20  coated caplets
+ *            2028-JA             safety sealed
+ *     EXP:
+ *
+ * The values are stamped on later, so they're often not level with their words. When a column of words has as many values
+ * beside it, they go together in that order; otherwise only a value level with its word counts. A word without a sure
+ * value gets none, rather than whichever line was read next. Pure Kotlin, no Android.
+ */
+object Layout {
+    private val HEADING = Regex("""^(?:EXP(?:IRY|IRES|IRATION|IRE)?(?:\s+DATE)?|USE\s+BY|BEST\s+BEFORE|LOT|BATCH|MFG|MFD|MAN|FAB|PROD|\(L\))(?:\s*(?:NO|NUMBER|#|DATE))?[\s.:#]*$""")
+    private val NUMBER = Regex("""^\d{1,4}$""")
+    private val COUNTED = Regex("""^(?:[A-Z-]+\s+){0,2}(?:${LabelText.COUNTED})\b""")
+    /** What makes the number beside it a strength. */
+    private val STRENGTH = Regex("""^(?:MG|MCG|UG|G|ML|IU|UNITS?|MM|CM|%)(?![A-Z])""")
+
+    /** Stands where a word has no sure value: with something after it, [LabelText] doesn't look on the next line. */
+    private const val NONE = " ?"
+
+    /** All of [prints] as text for [LabelText.read], one line each, with the values after their words. */
+    fun text(prints: List<Print>): String {
+        val all = prints.map { it.copy(text = it.text.trim().uppercase()) }.filter { it.text.isNotEmpty() }
+        val headings = all.filter { HEADING.matches(it.text) }
+        val values = values(headings, all - headings.toSet())
+        val lines = all.map { p -> if (p in headings) p.text + (values[p]?.let { " " + it.text } ?: NONE) else p.text }
+        return (lines + counts(all)).joinToString("\n")
+    }
+
+    /** The words ("LOT:", "EXP:") in [prints] when one of them has no value: there may be a stamp that wasn't read ([Stamp]). */
+    fun unanswered(prints: List<Print>): List<Print> {
+        val all = prints.map { it.copy(text = it.text.trim().uppercase()) }
+        val headings = all.filter { HEADING.matches(it.text) }
+        val values = values(headings, all - headings.toSet())
+        // Words of the same column only, as the stamp is beside those.
+        return columns(headings).firstOrNull { c -> c.any { it !in values } }.orEmpty()
+    }
+
+    private fun values(headings: List<Print>, others: List<Print>): Map<Print, Print> {
+        val found = mutableMapOf<Print, Print>()
+        for (column in columns(headings)) {
+            val beside = beside(column, others)
+            if (beside.size == column.size && column.zip(beside).all { (h, v) -> abs(h.middle - v.middle) <= max(h.height, v.height) }) found += column.zip(beside)
+            else for (h in column) beside.singleOrNull { abs(h.middle - it.middle) <= min(h.height, it.height) / 2 }?.let { found[h] = it }
+        }
+        // Under its word instead, as in a small table with the words on top. Never one that's taken.
+        for (h in headings) if (h !in found) {
+            val under = (others + headings).filter { it != h && it.top >= h.middle && it.top - h.bottom <= h.height && it.left < h.right && it.right > h.left }.minByOrNull { it.top }
+            if (under != null && under !in headings && under !in found.values && beside(listOf(h), others).none { abs(h.middle - it.middle) <= h.height / 2 }) found[h] = under
+        }
+        // One value for two words is nobody's.
+        return found.filterValues { v -> found.values.count { it == v } == 1 }
+    }
+
+    /** Words printed under each other, top to bottom. */
+    private fun columns(headings: List<Print>): List<List<Print>> {
+        val columns = mutableListOf<MutableList<Print>>()
+        for (h in headings.sortedBy { it.top }) {
+            val c = columns.firstOrNull { c -> c.last().let { abs(it.left - h.left) <= 2 * h.height && h.top >= it.middle && h.top - it.bottom <= 4 * h.height } }
+            if (c != null) c += h else columns += mutableListOf(h)
+        }
+        return columns
+    }
+
+    /** The column of values right of [column], top to bottom: the nearest line with a digit, and those that start where it does. */
+    private fun beside(column: List<Print>, others: List<Print>): List<Print> {
+        val h = column.maxOf { it.height }
+        val right = column.maxOf { it.right }
+        val near = others.filter { v ->
+            v.text.any(Char::isDigit) && v.left >= right - h / 2 && v.left - right <= 12 * h && v.middle in column.first().top - h..column.last().bottom + h
+        }
+        val first = near.minByOrNull { it.left } ?: return emptyList()
+        return near.filter { it.left - first.left <= 2 * max(h, first.height) }.sortedBy { it.middle }
+    }
+
+    /** "20" in big print with "coated caplets" beside or under it → "20 COATED CAPLETS". */
+    private fun counts(all: List<Print>): List<String> = all.filter { NUMBER.matches(it.text) }.mapNotNull { n ->
+        val beside = all.filter { it != n && it.middle in n.top..n.bottom && it.left >= n.right - n.height / 4 && it.left - n.right <= n.height }
+        val under = all.filter { it != n && it.top >= n.middle && it.top - n.bottom <= n.height / 2 && it.left < n.right && it.right > n.left }
+        // "50 mg" with "tablets" near it is how strong they are.
+        if ((beside + under).any { STRENGTH.containsMatchIn(it.text) }) null
+        else (beside + under).distinct().singleOrNull { COUNTED.containsMatchIn(it.text) }?.let { "${n.text} ${it.text}" }
+    }
+}
