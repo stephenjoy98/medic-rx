@@ -432,7 +432,7 @@ suite_scan() {
     adb shell input swipe 540 1500 680 1500 300
     shot 19d2-off-centre 1
     # A slow drag, so the bit lost before it counts as one is always about the same.
-    adb shell input swipe 680 1500 525 1500 1200
+    adb shell input swipe 680 1500 560 1500 1200
     shot 19d3-pulled-in 1
     felt DROP
     tap text "Use it"
