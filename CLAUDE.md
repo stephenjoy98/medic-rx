@@ -119,7 +119,8 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
 - **Next: the same settings in all the apps**, on this phone only (user, 2026-12-29: "changing a date format in one of our apps changes all the date
   formats in other apps as well with a toggle to do so … on by default for each setting"). The leader passed on: "Let MedicRx work on it, draw the
   mockup with phone only sharing, and once approved and tested, move it to app-common". Mockup `shared-settings-mockup.png`
-  (`mock_shared_settings.py`), **not approved yet**. Newest choice wins, a default never counts as a choice.
+  (`mock_shared_settings.py`), **not approved yet**. One switch for all of Localization, not one per setting
+  (user, 2026-12-29: "just a single toggle for sharing common for all the settings"). Newest choice wins, a default never counts as a choice.
 - **0.5.0 one username for all the apps** (user, 2026-12-28: "Allow users to contibute data anonymously or with attribution … once a username is
   created, it can be used across all our other apps"). Mockup `docs/design/username-mockup.png` (`mock_username.py`), **approved** (2026-12-29:
   "Approved, build the username pages in MedicRx 0.5.0"). The service is live (app-common's `server/`, a Cloudflare Worker with the Firebase sign-in token; people are
