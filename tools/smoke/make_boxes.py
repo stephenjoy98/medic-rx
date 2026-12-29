@@ -7,7 +7,7 @@ import pathlib
 
 import barcode
 from barcode.writer import ImageWriter
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 HERE = pathlib.Path(__file__).parent
 
@@ -45,14 +45,15 @@ DOTS = {
 }
 
 
-def stamp(d, x, y, text, step=8):
+def stamp(d, x, y, text, step=8, wide=None, dot=5):
     """Prints [text] in dots, as the machine that stamps lots and dates on a box does."""
     for ch in text:
         for r, row in enumerate(DOTS[ch].split()):
             for c, on in enumerate(row):
                 if on == "1":
-                    d.ellipse([x + c * step - 5, y + r * step - 5, x + c * step + 5, y + r * step + 5], fill="#1A1A1A")
-        x += 6.6 * step
+                    at = x + c * (wide or step)
+                    d.ellipse([at - dot, y + r * step - dot, at + dot, y + r * step + dot], fill="#1A1A1A")
+        x += 6.6 * (wide or step)
 
 
 def light(size):
@@ -67,6 +68,18 @@ d.text((160, 354), "EXP:", "#444444", light(36))
 stamp(d, 380, 243, "497090")
 stamp(d, 380, 306, "2028-JA")
 img.save(HERE / "stamped.png", optimize=True)
+
+# The same stamp as a camera sees it: wider letters, dots that don't touch, a little askew and out of focus, with shade.
+img = Image.new("RGB", (1080, 720), "#DAD5C6")
+d = ImageDraw.Draw(img)
+d.text((160, 250), "LOT:", "#444444", light(36))
+d.text((160, 354), "EXP:", "#444444", light(36))
+stamp(d, 380, 245, "497090", 8, 10, 4)
+stamp(d, 380, 306, "2028-JA", 8, 10, 4)
+img = img.rotate(-1.5, Image.BICUBIC, fillcolor="#DAD5C6").filter(ImageFilter.GaussianBlur(1.6))
+shade = Image.linear_gradient("L").rotate(90).resize(img.size).point(lambda v: 150 + v * 105 // 255)
+img = ImageChops.multiply(img, Image.merge("RGB", [shade] * 3))
+img.save(HERE / "askew.png", optimize=True)
 
 # A big number with small words beside it.
 img = Image.new("RGB", (1080, 720), "#5B2A8C")
