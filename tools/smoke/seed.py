@@ -1,4 +1,6 @@
-"""Puts six packages in a copy of the app's (empty) database, for the emulator smoke test: python3 -I seed.py <file.db>"""
+"""Puts six packages in a copy of the app's (empty) database, for the emulator smoke test: python3 -I seed.py <file.db> [picture]
+
+[picture] is a file name in the app's pictures folder, for the second package."""
 import datetime
 import json
 import sqlite3
@@ -25,6 +27,8 @@ for i, (name, ingredient, strength, din, upc, size, left, unit, days, low) in en
     )
 for ago, amount in ((1, 2), (4, 2), (9, 24)):
     db.execute("INSERT INTO uses (package_id, amount, at, kind) VALUES ('seed1', ?, ?, 'used')", (amount, now - ago * DAY))
+if len(sys.argv) > 2:
+    db.execute("UPDATE packages SET image = ? WHERE id = 'seed1'", (sys.argv[2],))
 db.commit()
 db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 db.execute("PRAGMA journal_mode=DELETE")

@@ -15,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.2.1**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.3.0**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -74,8 +74,9 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   community figures need data MedicRx doesn't keep. **Discarding or deleting a package now deletes its history**, which such a page
   would want: decide with the user.
 - **0.3.0 Google sign-in and backup with Firebase and Firestore** (user, 2026-12-28): app-common's `AccountPage` and `BackupPage`,
-  as in Cookbook Recipes. The user has made the Firebase project and added the secret (2026-12-28; expected name
-  `GOOGLE_SERVICES_JSON`, not checked yet: names can't be read from here). The app must build without it.
+  with "Delete the backup…" as in Pulse. The user made the Firebase project and the secret (2026-12-28). The app must build without it. What the backup
+  has is read from the backup itself, not remembered on the phone. "Delete everything" leaves the backup alone; deleting one package doesn't.
+  `firestore.rules` has to be published by the user, and real Google sign-in can only be tried on their phone.
 - **0.4.0 shared product list** (user, 2026-12-28: when one user scans a barcode and corrects the data, store it so others get it
   "directly from the file itself rather than searching" the internet, "like a caching server"). Asked first, then the internet.
   Product facts only (name, ingredient, strength, size, unit, DIN), never expiry, counts, lots, notes, or who added it: a list of who
@@ -89,7 +90,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
 ## Working here
 
 - Android SDK in `/opt/android-sdk` (cmdline-tools, platform 36, build-tools 35 and 36); `local.properties` has `sdk.dir`.
-- No emulator locally: CI's suites (scan, medicines, app) put pictures on `ci-screenshots`; look at them before saying it works.
+- No emulator locally: CI's suites (scan, medicines, app, backup) put pictures on `ci-screenshots`; look at them before saying it works.
   Boxes to "scan" are in `tools/smoke` (made by `make_boxes.py`); `seed.py` fills the database: keep it in step with the schema.
 - Chat updates start with a bar of 20 blocks in backticks (not 16, as older notes in other apps say), with times in the user's own
   time zone (user, 2026-12-28): app-common's CLAUDE.md, `TZ=America/Vancouver python3 -I app-common/tools/ci_progress.py`.

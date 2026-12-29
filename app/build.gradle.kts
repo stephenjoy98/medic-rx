@@ -6,6 +6,12 @@ plugins {
     id("androidx.room")
 }
 
+// Firebase (Google sign-in and backup) is only wired up when its config file is present, so the app still builds
+// and runs without a Firebase project. CI writes it from the GOOGLE_SERVICES_JSON secret.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 // Semantic Versioning (https://semver.org). The version lives in gradle.properties; versionCode is derived
 // from it (1.2.3 -> 10203) so it always increases with the version, as Android requires for updates.
 val appVersion: String = providers.gradleProperty("appVersion").get()
@@ -125,6 +131,17 @@ dependencies {
     implementation("androidx.camera:camera-view:1.5.3")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+
+    // Backup: Google sign-in and Firestore (only used when the build has a google-services.json).
+    implementation(platform("com.google.firebase:firebase-bom:34.4.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+
+    // Firestore brings Guava, but only for running; CameraX's code needs a class of it to compile, so it's named here.
+    implementation("com.google.guava:guava:32.1.3-android")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

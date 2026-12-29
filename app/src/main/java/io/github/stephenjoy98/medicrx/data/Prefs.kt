@@ -51,6 +51,24 @@ object Prefs {
     /** Whether barcodes and DINs may be looked up on the internet at all. */
     val lookUp: StateFlow<Boolean> = _lookUp
 
+    // Backup (see cloud/Backup).
+    private val _autoBackup = MutableStateFlow(true)
+    val autoBackup: StateFlow<Boolean> = _autoBackup
+    private val _backupEveryHours = MutableStateFlow(24)
+    val backupEveryHours: StateFlow<Int> = _backupEveryHours
+    private val _backupPictures = MutableStateFlow(true)
+    val backupPictures: StateFlow<Boolean> = _backupPictures
+    private val _backupWifiOnly = MutableStateFlow(true)
+    val backupWifiOnly: StateFlow<Boolean> = _backupWifiOnly
+    private val _lastBackup = MutableStateFlow(0L)
+    val lastBackup: StateFlow<Long> = _lastBackup
+    private val _backupCount = MutableStateFlow(0)
+    /** Packages in the backup after the last backup. */
+    val backupCount: StateFlow<Int> = _backupCount
+    private val _cloudBytes = MutableStateFlow(0L)
+    /** About how much the backup holds, counted as it's written (Firestore can't be asked). */
+    val cloudBytes: StateFlow<Long> = _cloudBytes
+
     val SOON_CHOICES = listOf(30, 60, 90)
 
     fun init(context: Context) {
@@ -69,6 +87,13 @@ object Prefs {
         _reminderTime.value = prefs.getString("reminder_time", null) ?: "09:00"
         _hideOnLock.value = prefs.getBoolean("hide_on_lock", true)
         _lookUp.value = prefs.getBoolean("look_up", true)
+        _autoBackup.value = prefs.getBoolean("auto_backup", true)
+        _backupEveryHours.value = prefs.getInt("backup_every_hours", 24)
+        _backupPictures.value = prefs.getBoolean("backup_pictures", true)
+        _backupWifiOnly.value = prefs.getBoolean("backup_wifi_only", true)
+        _lastBackup.value = prefs.getLong("last_backup", 0L)
+        _backupCount.value = prefs.getInt("backup_count", 0)
+        _cloudBytes.value = prefs.getLong("cloud_bytes", 0L)
     }
 
     private inline fun <reified E : Enum<E>> enumOr(name: String?, fallback: E): E =
@@ -88,6 +113,23 @@ object Prefs {
     fun setReminderTime(v: String) { _reminderTime.value = v; prefs.edit().putString("reminder_time", v).apply() }
     fun setHideOnLock(v: Boolean) { _hideOnLock.value = v; prefs.edit().putBoolean("hide_on_lock", v).apply() }
     fun setLookUp(v: Boolean) { _lookUp.value = v; prefs.edit().putBoolean("look_up", v).apply() }
+
+    fun setAutoBackup(v: Boolean) { _autoBackup.value = v; prefs.edit().putBoolean("auto_backup", v).apply() }
+    fun setBackupEveryHours(v: Int) { _backupEveryHours.value = v; prefs.edit().putInt("backup_every_hours", v).apply() }
+    fun setBackupPictures(v: Boolean) { _backupPictures.value = v; prefs.edit().putBoolean("backup_pictures", v).apply() }
+    fun setBackupWifiOnly(v: Boolean) { _backupWifiOnly.value = v; prefs.edit().putBoolean("backup_wifi_only", v).apply() }
+
+    fun setBackupDone(time: Long, count: Int, bytes: Long) {
+        _lastBackup.value = time; _backupCount.value = count; _cloudBytes.value = bytes
+        prefs.edit().putLong("last_backup", time).putInt("backup_count", count).putLong("cloud_bytes", bytes).apply()
+    }
+
+    /** Packages deleted here that the backup may still have; the next backup deletes them there too. */
+    val pendingDeletes: Set<String> get() = prefs.getStringSet("pending_deletes", null).orEmpty().toSet()
+
+    @Synchronized fun markDeleted(id: String) { prefs.edit().putStringSet("pending_deletes", pendingDeletes + id).apply() }
+
+    @Synchronized fun clearDeleted(ids: Set<String>) { prefs.edit().putStringSet("pending_deletes", pendingDeletes - ids).apply() }
 
     /** Android's question about notifications was shown once, after the first save. */
     var askedNotifications: Boolean

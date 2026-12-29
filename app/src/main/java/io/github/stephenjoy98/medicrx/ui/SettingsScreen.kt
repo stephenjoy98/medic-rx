@@ -32,6 +32,7 @@ import io.github.stephenjoy98.medicrx.data.ThemeMode
 import io.github.stephenjoy98.medicrx.remind.Reminders
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.store.Meds
+import io.github.stephenjoy98.medicrx.cloud.Account
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 
@@ -46,11 +47,18 @@ fun SettingsScreen(onBack: () -> Unit, open: (Page) -> Unit) {
     val days by Prefs.soonDays.collectAsStateWithLifecycle()
     val low by Prefs.remindLow.collectAsStateWithLifecycle()
     val lookUp by Prefs.lookUp.collectAsStateWithLifecycle()
-    PageScaffold("Settings", onBack) { padding ->
+    val snackbar = remember { SnackbarHostState() }
+    val user by Account.user.collectAsStateWithLifecycle()
+    PageScaffold("Settings", onBack, snackbar) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             SettingsTree(
                 "MedicRx", BuildConfig.VERSION_NAME, updateStatus(), updateWaiting(),
                 onLook = { open(Page.Look) }, onUpdates = { open(Page.Updates) }, onAbout = { open(Page.About) },
+                account = {
+                    val u = user
+                    if (u != null) SignedInRow(u.displayName, u.email, u.photoUrl?.toString(), "Backup") { open(Page.Account) }
+                    else MedicRxSignIn(snackbar) { open(Page.Account) }
+                },
             ) {
                 group {
                     val parts = listOfNotNull("expiry $days days before".takeIf { soon }, "low stock".takeIf { low })
@@ -59,7 +67,7 @@ fun SettingsScreen(onBack: () -> Unit, open: (Page) -> Unit) {
                 }
                 group {
                     section(R.drawable.ic_lock, "Permissions", permissions) { open(Page.Permissions) }
-                    section(R.drawable.ic_storage, "Your data", "$count package${if (count == 1) "" else "s"}, only on this phone") { open(Page.Data) }
+                    section(R.drawable.ic_storage, "Your data", if (user != null) "${packages(count)} on this phone" else "${packages(count)}, only on this phone") { open(Page.Data) }
                 }
             }
             Spacer(Modifier.height(24.dp + LocalDockInset.current))
@@ -162,29 +170,33 @@ fun LookupScreen(onBack: () -> Unit) = SettingsPage("Scanning and lookup", onBac
         tile { SettingRow(R.drawable.ic_qr_code_scanner, "A product's barcode number", "To UPCitemdb, for its name, size and picture. The picture comes from a shop's site.") }
         tile { SettingRow(R.drawable.ic_health_and_safety, "A DIN", "To Health Canada, for the ingredients and strengths") }
         tile { SettingRow(R.drawable.ic_image_search, "A product's name and size", "To Google, only when you open Find on Google Images to choose a picture") }
-        tile { SettingRow(R.drawable.ic_lock, "Never sent", "Pharmacy labels, your own pictures, lots, expiry dates, counts and notes") }
+        tile { SettingRow(R.drawable.ic_lock, "Never sent to them", "Pharmacy labels, your own pictures, lots, expiry dates, counts and notes") }
     }
     Footnote("While scanning, the camera's pictures are read on your phone and not kept. A barcode you already have is filled in from your own packages, without asking anyone.")
 }
 
 /** What's kept, and a way to delete all of it. */
 @Composable
-fun DataScreen(onBack: () -> Unit) {
+fun DataScreen(onBack: () -> Unit, open: (Page) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val count = Meds.packages.collectAsStateWithLifecycle().value.orEmpty().size
+    val signedIn = Account.user.collectAsStateWithLifecycle().value != null
+    val last by Prefs.lastBackup.collectAsStateWithLifecycle()
     var asking by rememberSaveable { mutableStateOf(false) }
     SettingsPage("Your data", onBack, snackbar) {
         SettingsGroup(null) {
-            tile { SettingRow(R.drawable.ic_smartphone, "Only on this phone", "$count package${if (count == 1) "" else "s"} with their pictures and history. There's no backup yet: without this phone, they're gone.") }
-            if (count > 0) tile { SettingRow(R.drawable.ic_delete, "Delete everything…", "All packages, pictures and history", onClick = { asking = true }) }
+            tile { SettingRow(R.drawable.ic_smartphone, "On this phone", "${packages(count)}, with their pictures and history") }
+            tile { SettingRow(R.drawable.ic_backup, "Backup", if (signedIn) backupStatus(context, last) else "Off: without this phone, your packages are gone", onClick = { open(Page.Backup) }) }
+            if (count > 0) tile { SettingRow(R.drawable.ic_delete, "Delete everything…", "All packages, pictures and history on this phone", onClick = { asking = true }) }
         }
     }
     if (asking) {
         LaunchedEffect(Unit) { Haptics.play(context, Haptic.WARNING) }
         WideAlertDialog(
-            { asking = false }, "Delete everything?", text = { Text("All $count packages, with their pictures and history. This can't be undone.", style = MaterialTheme.typography.bodyLarge) },
+            { asking = false }, "Delete everything?", text = { Text((if (count == 1) "Your package, with its picture and history." else "All $count packages, with their pictures and history.") +
+                (if (signedIn) " Your backup keeps what it has: delete that on the Backup page." else " This can't be undone."), style = MaterialTheme.typography.bodyLarge) },
             confirm = { TextButton(onClick = tapped { asking = false; scope.launch { Meds.deleteAll(); Haptics.play(context, Haptic.REJECT); snackbar.showSnackbar("Everything is deleted") } }) { Text("Delete") } },
             dismiss = { TextButton(onClick = tapped { asking = false }) { Text("Cancel") } },
         )

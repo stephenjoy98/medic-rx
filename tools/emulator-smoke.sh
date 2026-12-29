@@ -6,8 +6,10 @@
 #
 #   tools/emulator-smoke.sh <debug.apk> <version> [output dir] [suite]
 #
-# suite = scan, medicines, app or all (default). CI runs the suites at the same time, each on its own
-# emulator (app-common docs/CI.md); screenshot names don't overlap, so they can share one folder.
+# suite = scan, medicines, app, backup or all (default). backup needs Firebase's own emulators on this computer:
+#   npx firebase-tools emulators:start --only auth,firestore --project demo-medicrx
+# CI runs the suites at the same time, each on its own emulator (app-common docs/CI.md); screenshot names don't
+# overlap, so they can share one folder.
 set -uo pipefail
 
 APK=$1
@@ -209,12 +211,12 @@ look_at() {
     adb logcat -d -s DebugScan | tail -n1 | tee -a "$NOTES"
 }
 
-# Fills the app's database with the packages in tools/smoke/seed.py, whose dates are counted from today.
+# Fills the app's database with the packages in tools/smoke/seed.py, whose dates are counted from today. $1 = a picture for one.
 seed() {
     adb shell am force-stop "$PKG"
     adb shell "run-as $PKG sh -c 'cat databases/medicrx.db'" > "$OUT/.db"
     adb shell "run-as $PKG sh -c 'cat databases/medicrx.db-wal'" > "$OUT/.db-wal" 2> /dev/null
-    python3 -I tools/smoke/seed.py "$OUT/.db" | tee -a "$NOTES"
+    python3 -I tools/smoke/seed.py "$OUT/.db" ${1:+"$1"} | tee -a "$NOTES"
     adb push "$OUT/.db" /data/local/tmp/seed.db > /dev/null
     adb shell "run-as $PKG sh -c 'rm -f databases/medicrx.db-wal databases/medicrx.db-shm; cat /data/local/tmp/seed.db > databases/medicrx.db'"
     adb shell am start -W -n "$PKG/.ui.MainActivity" > /dev/null
@@ -444,6 +446,8 @@ suite_medicines() {
     tap text "Discard medication"
     shot 20h-discard 2
     tap text "Keep it"
+    # On the page, not in the dialog: Back pressed while the dialog is still closing would be lost (see suite_app).
+    expect "Correct count"
     back
     tap text "Low · 2"
     shot 21-filter-low 2
@@ -529,6 +533,8 @@ suite_app() {
     tap text "Time of day: 09:00"
     shot 42b-time-of-day 2
     tap text "Cancel"
+    # Back pressed while the dialog is still closing goes to the dialog, and the page stays.
+    expect "Sound and pop-ups"
     back
     tap text "Scanning and lookup"
     shot 43-lookup 2
@@ -585,10 +591,108 @@ suite_app() {
     expect "No medicines yet"
 }
 
+# How many documents the test's Firestore has in the collections called $1, asked as its owner.
+in_cloud() {
+    curl -s -H "Authorization: Bearer owner" -H "Content-Type: application/json" "$FIRESTORE/documents:runQuery" \
+        -d "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"$1\",\"allDescendants\":true}],\"select\":{\"fields\":[{\"fieldPath\":\"__name__\"}]}}}" \
+        | python3 -I -c 'import json, sys; print(sum("document" in r for r in json.load(sys.stdin)))'
+}
+
+# Notes whether the backup has $2 documents in $1.
+cloud_has() {
+    local n
+    n=$(in_cloud "$1")
+    if [ "$n" = "$2" ]; then note "ok: $n $1 in the backup"; else note "FAILED: ${n:-no answer} $1 in the backup, not $2"; FAILED=1; fi
+}
+
+# Suite backup: signing in, backing up, losing everything, restoring, deleting. All in a Firebase of the test's own.
+suite_backup() {
+    local FIRESTORE='http://127.0.0.1:8080/v1/projects/demo-medicrx/databases/(default)' code
+    curl -s -o /dev/null http://127.0.0.1:8080/ || { note "FAILED: the Firebase emulators aren't running, so the backup wasn't tested"; FAILED=1; return; }
+    # Nothing left of an earlier try.
+    curl -s -o /dev/null -X DELETE 'http://127.0.0.1:8080/emulator/v1/projects/demo-medicrx/databases/(default)/documents'
+    adb push tools/smoke/barcode.png /data/local/tmp/picture.jpg > /dev/null
+    adb shell am force-stop "$PKG"
+    adb shell "run-as $PKG sh -c 'mkdir -p files/pictures; cat /data/local/tmp/picture.jpg > files/pictures/seed1.jpg; touch files/test-firebase'"
+    seed seed1.jpg
+    tap desc "Settings"
+    expect "Sign in with Google"
+    shot 60-signed-out 1
+    adb shell am start -n "$PKG/.ui.MainActivity" --ez sign_in true > /dev/null
+    tap text "Test Person"
+    shot 61-account 2
+    tap text "Backup"
+    tap text "Back up now"
+    expect "6 packages"
+    shot 62-backup 2
+    cloud_has packages 6
+    cloud_has files 1
+    # Someone else mustn't get at it.
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$FIRESTORE/documents/users/tester/packages")
+    if [ "$code" = 403 ]; then note "ok: not readable without signing in"; else note "FAILED: the backup answered $code without signing in"; FAILED=1; fi
+
+    # Everything on the phone goes; the backup must not follow.
+    back; back
+    tap text "Your data"
+    shot 63-data 2
+    tap text "Delete everything…"
+    expect "Your backup keeps what it has"
+    shot 64-delete-everything 1
+    tap text "Delete"
+    expect "0 packages"
+    cloud_has packages 6
+    tap text "Backup"
+    tap text "Restore…"
+    expect "Your backup has 6 packages"
+    shot 65-restore 1
+    tap text "Restore"
+    expect "Restored 6 packages"
+    shot 66-restored 1
+    back; back; back
+    expect "All · 6"
+    shot 67-list 2
+    tap text "Pepcid AC Maximum Strength"
+    expect "52"
+    shot 68-package 2
+    adb shell input swipe 540 1700 540 700 300
+    expect "Used 24"
+    shot 69-history 1
+    adb shell "run-as $PKG sh -c 'cat files/pictures/seed1.jpg'" | cmp -s - tools/smoke/barcode.png && note "ok: the picture is back as it was" || { note "FAILED: the picture isn't as it was"; FAILED=1; }
+
+    # One package deleted here goes from the backup too, with its picture.
+    adb shell input swipe 540 700 540 1700 300
+    tap desc "More"
+    tap text "Delete"
+    sleep 1
+    tap text "Delete"
+    expect "All · 5"
+    tap desc "Settings"
+    tap text "Test Person"
+    tap text "Backup"
+    tap text "Back up now"
+    expect "5 packages"
+    cloud_has packages 5
+    cloud_has files 0
+
+    tap_scrolling text "Delete the backup…"
+    expect "This can't be undone"
+    shot 70-delete-backup 1
+    tap text "Delete"
+    expect "Backup deleted"
+    cloud_has packages 0
+    back
+    tap text "Sign out"
+    expect "Not signed in"
+    shot 71-signed-out 2
+    back
+    expect "Sign in with Google"
+}
+
 case "$SUITE" in
     scan) suite_scan ;;
     medicines) suite_medicines ;;
     app) suite_app ;;
+    backup) suite_backup ;;
     all) suite_app; suite_scan; suite_medicines ;;
     *) note "Unknown suite: $SUITE"; exit 2 ;;
 esac

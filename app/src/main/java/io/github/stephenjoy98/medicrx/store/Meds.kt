@@ -11,6 +11,8 @@ import androidx.room.Transaction
 import androidx.room.TypeConverters
 import androidx.room.Update
 import androidx.room.Upsert
+import io.github.stephenjoy98.medicrx.cloud.SyncWorker
+import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.remind.Reminders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +55,20 @@ interface MedDao {
 
     @Query("SELECT * FROM uses WHERE package_id = :id ORDER BY at DESC, id DESC")
     fun uses(id: String): Flow<List<Use>>
+
+    @Query("SELECT * FROM uses WHERE package_id = :id ORDER BY at, id")
+    suspend fun usesOf(id: String): List<Use>
+
+    @Query("DELETE FROM uses WHERE package_id = :id")
+    suspend fun deleteUses(id: String)
+
+    /** Puts [p] in place of what's here of it, history included. */
+    @Transaction
+    suspend fun replace(p: MedPackage, uses: List<Use>) {
+        save(p)
+        deleteUses(p.id)
+        uses.forEach { addUse(it.copy(id = 0)) }
+    }
 
     @Insert
     suspend fun addUse(u: Use): Long
@@ -125,28 +141,47 @@ object Meds {
         }
         dao.save(saved)
         old?.image?.takeIf { it != saved.image }?.let { File(pictures, it).delete() }
-        Reminders.check(app, saved.id)
+        changed(saved.id)
     }
+
+    /** A package's count or details changed: tells about low stock right away, and backs it up soon. */
+    private suspend fun changed(id: String) {
+        Reminders.check(app, id)
+        SyncWorker.runNow(app, changed = true)
+    }
+
+    /** [p] came back from the backup, with [picture] (a file in [pictures]) if that had one. Which reminders came here stays. */
+    suspend fun restored(p: MedPackage, uses: List<Use>, picture: String?) = withContext(Dispatchers.IO) {
+        val old = dao.get(p.id)
+        dao.replace(p.copy(image = picture, quietSoon = old?.quietSoon ?: 0, quietExpired = old?.quietExpired ?: 0, quietLow = old?.quietLow ?: 0), uses)
+        old?.image?.takeIf { it != picture }?.let { File(pictures, it).delete() }
+    }
+
+    /** What the database takes, with the changes SQLite hasn't merged into it yet. */
+    fun databaseBytes(): Long = listOf("", "-wal", "-shm").sumOf { app.getDatabasePath("medicrx.db$it").length() }
 
     /** [amount] used at [at]. Returns what [undo] needs. */
     suspend fun use(id: String, amount: Double, at: Long): Long? = withContext(Dispatchers.IO) {
-        dao.change(id, { it.left - amount }, at, Use.USED).also { Reminders.check(app, id) }
+        dao.change(id, { it.left - amount }, at, Use.USED).also { changed(id) }
     }
 
     /** The count was off: there are [left]. */
     suspend fun correct(id: String, left: Double): Long? = withContext(Dispatchers.IO) {
-        dao.change(id, { left }, System.currentTimeMillis(), Use.CORRECTED).also { Reminders.check(app, id) }
+        dao.change(id, { left }, System.currentTimeMillis(), Use.CORRECTED).also { changed(id) }
     }
 
-    suspend fun undo(useId: Long) = withContext(Dispatchers.IO) { dao.undo(useId) }
+    suspend fun undo(useId: Long) = withContext(Dispatchers.IO) { dao.undo(useId); SyncWorker.runNow(app, changed = true) }
 
     suspend fun delete(id: String) = withContext(Dispatchers.IO) {
         val p = dao.get(id) ?: return@withContext
+        Prefs.markDeleted(id)
         dao.delete(id)
         picture(p)?.delete()
         Reminders.cancel(app, id)
+        SyncWorker.runNow(app, changed = true)
     }
 
+    /** Empties this phone only: a backup keeps what it has until it's deleted on its own page. */
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
         dao.list().forEach { Reminders.cancel(app, it.id) }
         dao.deleteAll()

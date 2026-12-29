@@ -9,13 +9,15 @@ app/src/main/java/io/github/stephenjoy98/medicrx/
 ├── scan/           Codes (barcodes, GS1, what's private), LabelText (print → date, lot, DIN), ScanSession (one scan)
 ├── lookup/         ProductLookup (barcode services, swappable), UpcItemDb, HealthCanada, Titles
 ├── store/          MedPackage and Use (Room entities), Meds (database, pictures), Pictures (resizing, loading),
-│                   Kind (the drawn icons)
+│                   Kind (the drawn icons), PackageJson (a package as text, for the backup)
+├── cloud/          FirebaseGate (is it set up?), Account (Google sign-in), Backup (Firestore), SyncWorker (by itself)
 ├── remind/         Reminders (what's due, notifications), ReminderWorker, LaterReceiver
 ├── data/           Prefs (settings)
 ├── update/         Self-update from GitHub releases
 └── ui/             Screens; Draft (a package being checked); Theme feeds the settings to app-common's AppTheme
 
-app/src/debug/      DebugScan: reads pictures in place of the camera, for the smoke test (release has an empty one)
+app/src/debug/      DebugScan: reads pictures in place of the camera, for the smoke test (release has an empty one);
+                    TestFirebase: a Firebase of the test's own
 app-common/         Git submodule, Gradle module :common: theme, tiles, About parts, dock, haptics, every ic_* icon
 ```
 
@@ -69,6 +71,19 @@ A service with a key needs a small server of ours in between that holds it.
 - `files/pictures/`: one JPEG per package that has a picture. `cache/drafts/`: pictures not saved yet, emptied at start.
 - Preferences `medicrx`: settings.
 
+## Backup
+
+Optional: only in a build with `app/google-services.json`, and only once signed in. Firestore, all under `users/{uid}`, which
+`firestore.rules` opens to that person alone:
+
+- `packages/{id}`: `j` the package with its history (`PackageJson`), `u` when it last changed, `p` the picture the backup has, `b` its size.
+- `files/{picture}__{n}`: pictures in parts of up to 900 KB, since a document can be 1 MiB at most and Cloud Storage isn't free.
+
+`Backup.backUp` reads `packages` and sends what's newer here; a picture goes before its package, and an old one is removed last.
+Packages deleted here are remembered (`Prefs.pendingDeletes`) and deleted there next time. It's a backup, not a sync: what's
+newer in the cloud only comes here by restoring, and `Meds.deleteAll` doesn't touch the cloud. `SyncWorker` runs at the chosen frequency, 20 s
+after a change, and when the app opens. Reading is always from the server, as Firestore's cache may be empty without a connection.
+
 ## Reminders
 
 `ReminderWorker` runs daily at the chosen time; opening the app catches up if the phone put it off. Low stock is also checked
@@ -86,6 +101,8 @@ on the lock screen.
 ## Tests
 
 `./gradlew testDebugUnitTest` covers barcodes, print, the services' answers, marks and reminders. CI
-(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs three smoke test suites on emulators (scan, medicines, app) and
+(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs four smoke test suites on emulators (scan, medicines, app, backup) and
 puts their pictures on the `ci-screenshots` branch. The smoke test asks UPCitemdb about one ordinary
-product, and `tools/fake_health_canada.py` in place of Health Canada, Google Images and GitHub's releases, whose first answer there is an error on purpose.
+product, and `tools/fake_health_canada.py` in place of Health Canada, Google Images and GitHub's releases, whose first answer there is an error on purpose. The backup suite uses
+Firebase's local emulators with the real `firestore.rules`, never the real project: sign-in with a real Google account can only be tried by hand.
+`tools/check_firebase.py` checks in CI that the secret fits this app, without printing any of it.
