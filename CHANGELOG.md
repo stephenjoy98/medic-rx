@@ -4,6 +4,23 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.5] - 2026-12-29
+
+### Added
+
+- **Sort the list** by expiry date, name or date added: tap the line above the cards. Tap the selected one again to reverse it.
+- A card shows once that it can be swiped, with a tip until your first swipe.
+
+### Changed
+
+- **Swiping a card** makes it narrower, with a round button beside it. The card pulls back a little, and closing it no longer opens the other side.
+- **Fitting a picture**: plain, thinner lines without an edge, and the dashed ones cross right in the middle.
+
+### Fixed
+
+- White corners when a swipe began.
+- Going back from the search box left it active, so the keyboard came up again the next time you opened the app.
+
 ## [0.4.4] - 2026-12-29
 
 ### Added
