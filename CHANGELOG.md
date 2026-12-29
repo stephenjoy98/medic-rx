@@ -4,6 +4,18 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-29
+
+### Added
+
+- **Dashed lines through the middle** when you fit a picture in the square. Bring the picture close to the middle and it snaps there,
+  and the line turns green: one for left and right, one for up and down. You feel a tick for each, and a firmer click once it's
+  centred both ways.
+
+### Changed
+
+- A picture smaller than the square can be moved around inside it. It used to stay in the middle.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added
