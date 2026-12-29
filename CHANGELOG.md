@@ -4,6 +4,14 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.4] - 2026-12-29
+
+### Added
+
+- **Same in all my apps**, under Settings → Localization: choose a date format in one of my apps and the others on this phone take it over
+  when you open them. The newest choice wins. It's on unless you switch it off, needs no account, and nothing leaves the phone.
+  MedicRx is the first app that can do it.
+
 ## [0.4.3] - 2026-12-29
 
 ### Added

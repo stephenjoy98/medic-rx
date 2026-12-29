@@ -6,7 +6,7 @@
 #
 #   tools/emulator-smoke.sh <debug.apk> <version> [output dir] [suite]
 #
-# suite = scan, medicines, app, backup, shared or all (default). backup and shared need Firebase's own emulators on this computer:
+# suite = scan, medicines, app, backup, shared, together or all (default). backup and shared need Firebase's own emulators on this computer:
 #   npx firebase-tools emulators:start --only auth,firestore --project demo-medicrx
 # CI runs the suites at the same time, each on its own emulator (app-common docs/CI.md); screenshot names don't
 # overlap, so they can share one folder.
@@ -573,7 +573,10 @@ suite_medicines() {
     tap text "Localization"
     tap text "Date format"
     tap text "2028-01-31"
+    # Without these looks, the first Back can still go to the closing dialog, and the test is left in Settings.
+    expect "2028-01-31"
     back
+    expect "Dates as 2028-01-31"
     back
     shot 31-list-dark 3
     tap text "Pepcid AC Maximum Strength"
@@ -927,12 +930,92 @@ suite_shared() {
     shot 97-settings-lower 1
 }
 
+# Starts the second app (tools/twin) afresh with these extras; it takes over what's newer, then shows what it has.
+twin() { adb shell am start -S -W -n io.github.stephenjoy98.twin/.TwinActivity "$@" > /dev/null; sleep 2; }
+
+# Suite together: the date format is the same in two apps on one phone.
+suite_together() {
+    local apk=twin/twin-debug.apk
+    [ -f "$apk" ] || apk=tools/twin/build/outputs/apk/debug/twin-debug.apk
+    tap desc "Settings"
+    tap text "Localization"
+    expect "Same in all my apps"
+    expect "No other app here shares yet"
+    shot 110-alone 1
+
+    # Nothing chosen in either: neither's default goes to the other. The pattern goes through the phone's shell, hence the quotes.
+    adb install "$apk" > /dev/null && note "installed the second app"
+    twin
+    expect "Twin has nothing chosen"
+    expect "With MedicRx"
+    front
+    expect "With Twin"
+    shot 111-with-twin 1
+
+    # Chosen here, then the other opens; and the other way round.
+    tap text "Date format"
+    tap text "31 January, 2028"
+    twin
+    expect "Twin has d MMMM, yyyy"
+    shot 112-twin-took-it 1
+    twin --es set "'yyyy, MMM dd'"
+    expect "Twin has yyyy, MMM dd"
+    front
+    expect "2028, Jan 31"
+    shot 113-medicrx-took-it 1
+
+    # A value MedicRx doesn't know is ignored, though it's the newest.
+    twin --es set rubbish
+    expect "Twin has rubbish"
+    front
+    expect "2028, Jan 31"
+
+    # Switched off: it gives nothing and takes nothing.
+    tap text "Same in all my apps"
+    expect "Only in MedicRx"
+    shot 114-off 1
+    twin --es set "'MMM dd, yyyy'"
+    expect "Switched off in the others"
+    front
+    expect "2028, Jan 31"
+    tap text "Date format"
+    tap text "31 Jan, 2028"
+    twin
+    expect "Twin has MMM dd, yyyy"
+    # On again: it takes what the others have, though its own choice is newer.
+    front
+    tap text "Same in all my apps"
+    expect "Jan 31, 2028"
+    expect "With Twin"
+
+    # The other switched off.
+    twin --ez same false
+    expect "Only in Twin"
+    front
+    expect "Switched off in the others"
+
+    # Without the other app the choice stays; installed again, it starts with it.
+    adb uninstall io.github.stephenjoy98.twin > /dev/null && note "removed the second app"
+    back
+    front
+    adb shell input keyevent KEYCODE_HOME
+    sleep 1
+    front
+    expect "Dates as Jan 31, 2028"
+    adb install "$apk" > /dev/null
+    twin
+    expect "Twin has MMM dd, yyyy"
+    shot 115-installed-later 1
+    front
+}
+
 case "$SUITE" in
     scan) suite_scan ;;
     medicines) suite_medicines ;;
     app) suite_app ;;
     backup) suite_backup ;;
     shared) suite_shared ;;
+    together) suite_together ;;
     all) suite_app; suite_scan; suite_medicines ;;
     *) note "Unknown suite: $SUITE"; exit 2 ;;
 esac
