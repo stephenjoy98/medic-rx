@@ -121,6 +121,9 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   mockup with phone only sharing, and once approved and tested, move it to app-common". Mockup `shared-settings-mockup.png`
   (`mock_shared_settings.py`), **not approved yet**. One switch for all of Localization, not one per setting
   (user, 2026-12-29: "just a single toggle for sharing common for all the settings"). Newest choice wins, a default never counts as a choice.
+- **Swipe buttons and thinner lines** (user, 2026-12-29, with a screenshot of another app and two videos of theirs). Mockup `swipe-pills-mockup.png`
+  (`mock_pills.py`), **not approved yet**: a round button beside a card that gets narrower, no white corners when a swipe starts, some resistance, and closing a
+  card never opens its other side; closing the keyboard with Back also leaves the search box; crop lines without an edge, thinner through the middle.
 - **0.5.0 one username for all the apps** (user, 2026-12-28: "Allow users to contibute data anonymously or with attribution … once a username is
   created, it can be used across all our other apps"). Mockup `docs/design/username-mockup.png` (`mock_username.py`), **approved** (2026-12-29:
   "Approved, build the username pages in MedicRx 0.5.0"). The service is live (app-common's `server/`, a Cloudflare Worker with the Firebase sign-in token; people are
