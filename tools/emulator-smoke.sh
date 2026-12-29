@@ -683,8 +683,33 @@ suite_medicines() {
 }
 
 # Suite app: Settings and its pages, Updates, About, Changelog, the winter switch.
-suite_app() {
+# A page that was just left is still there for a moment, unseen, over the one it went back to. A tap mustn't land on it: it changed a setting that way
+# (found on a phone, 2026-12-29). Only with Android's animations on. Starts and ends on Settings.
+taps_after_back() {
+    local wait xy
+    adb shell settings put global animator_duration_scale 1
+    adb shell am force-stop "$PKG"
+    adb shell am start -W -n "$PKG/.ui.MainActivity" --ez no_list true > /dev/null
     tap desc "Settings"
+    for wait in 0.05 0.2 0.35 0.5; do
+        tap text "Reminders"
+        xy=$(centre_of "90 days")
+        [ -n "$xy" ] || { note "FAILED: no 90 days to tap where it was"; FAILED=1; break; }
+        # Where "90 days" was, Settings has Localization. In one call, as each adb takes a while.
+        # shellcheck disable=SC2086
+        adb shell "input keyevent KEYCODE_BACK; sleep $wait; input tap $xy"
+        sleep 1
+        if [ -n "$(centre_of "Date format")" ]; then note "a tap $wait s after Back opened Localization"; back; else note "a tap $wait s after Back opened nothing"; fi
+        expect "Expiry 60 days before, low stock"
+    done
+    adb shell settings put global animator_duration_scale 0
+    adb shell am force-stop "$PKG"
+    adb shell am start -W -n "$PKG/.ui.MainActivity" --ez no_list true > /dev/null
+    tap desc "Settings"
+}
+
+suite_app() {
+    taps_after_back
     shot 40-settings 3
     tap text "Reminders"
     shot 41-reminders 2
