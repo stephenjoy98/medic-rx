@@ -18,24 +18,24 @@ def listed(meds, says):
 
 
 def sheet(on, way):
+    """The menu: the picked order says which way round it goes, and a tap on it reverses it."""
     out = ""
-    for i, (icon, name, a, b) in enumerate(KINDS):
-        both = "".join(f'<div class="{"on" if way == j else ""}">{ic("check", 18, "currentColor") if way == j else ""}{t}</div>' for j, t in enumerate((a, b)))
-        out += f'<div class="opt"><i class="{"on" if i == on else ""}"></i><div class="b grow">{name}</div>{ic(icon)}</div>' + (f'<div class="segs">{both}</div>' if i == on else "")
-    return f'<div class="scrim up3"></div><div class="sheet0 up3"><div class="grab"></div><div class="ct">Sort by</div>{out}</div>'
+    for i, (icon, name, *ways) in enumerate(KINDS):
+        end = f'<span>{ways[way]}</span>{ic("arrow_downward" if way else "arrow_upward", 22, "currentColor")}' if i == on else ""
+        out += f'<div class="ord {"on" if i == on else ""}">{ic(icon, 24, "currentColor")}<div class="b grow">{name}</div>{end}</div>'
+    return f'<div class="scrim up3"></div><div class="sheet0 up3"><div class="grab"></div><div class="ct">Sort by</div><div class="s" style="margin-bottom:12px">Tap the selected one again to reverse it</div>{out}</div>'
 
 
 expiry = [gone, cet, syrup, pep]
-name, added = [gone, cet, syrup, pep], [pep, syrup, gone, cet]
+name = [gone, cet, syrup, pep]
 PAGES = [
-    ("1  The list", "The line above the cards is now a button", listed(expiry, "Soonest expiry first")),
-    ("2  Tap it", "Pick what to sort by, then which way round", listed(expiry, "Soonest expiry first") + sheet(0, 0)),
-    ("3  By name", "A to Z, or Z to A", listed(name[::-1], "Name, Z to A") + sheet(1, 1)),
-    ("4  By date added", "The newest package is on top", listed(added, "Newest first")),
+    ("1  Tap the line above the cards", "It says how the list is sorted now", listed(expiry, "Soonest expiry first") + sheet(0, 0)),
+    ("2  Tap Name", "A to Z. The list changes behind the menu", listed(name, "Name, A to Z") + sheet(1, 0)),
+    ("3  Tap Name again", "Z to A. One more tap goes back to A to Z", listed(name[::-1], "Name, Z to A") + sheet(1, 1)),
+    ("4  Close the menu", "Swipe it down or tap beside it", listed(name[::-1], "Name, Z to A")),
 ]
 EXTRA = '''<style>body{width:1880px}.sheet{grid-template-columns:repeat(4,412px)!important}.ph{height:760px!important;min-height:0!important}.up3{z-index:3}.sortby{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;padding:8px 12px 8px 14px;margin:2px 0 6px}
-.opt{display:flex;gap:16px;align-items:center;min-height:54px}.opt i{width:20px;height:20px;border-radius:50%;border:2px solid var(--dim);flex:none;box-sizing:border-box}.opt i.on{border:6px solid var(--ink)}.sheet0 .ct{margin-bottom:8px}
-.segs{display:flex;gap:3px;margin:2px 0 12px}.segs div{flex:1;display:flex;gap:8px;align-items:center;justify-content:center;height:44px;background:var(--high);border-radius:8px;font-size:14px;font-weight:600}.segs .on{background:var(--ink);color:var(--on);border-radius:22px}</style>'''
+.sheet0 .ct{margin-bottom:2px}.ord{display:flex;gap:14px;align-items:center;height:58px;padding:0 18px;background:var(--high);border-radius:6px;margin-top:3px;color:var(--dim);font-size:14px;font-weight:600}.ord .b{color:var(--ink)}.ord:nth-of-type(4){border-radius:20px 20px 6px 6px}.ord:last-child{border-radius:6px 6px 20px 20px}.ord.on{background:var(--ink);color:var(--on);border-radius:29px!important}.ord.on .b{color:var(--on)}</style>'''
 
 if __name__ == "__main__":
     status = f'<div class="status"><span>1:25</span><span>{ic("wifi", 17, "currentColor")}{ic("battery_full", 17, "currentColor")}</span></div>'

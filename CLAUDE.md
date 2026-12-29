@@ -126,7 +126,8 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   card never opens its other side; closing the keyboard with Back also leaves the search box; crop lines without an edge, thinner through the middle.
   `swipe-hint-mockup.png` (`mock_swipe_hint.py`): "Use A" (user, same day): a card opens and shuts by itself once, with a tip until the first swipe.
 - **Sorting the list** (user, 2026-12-29: "alphabetical A to z or like most recently added all of them in ascending and descending order"). Mockup
-  `sort-mockup.png` (`mock_sort.py`), **not approved yet**: expiry date, name or date added (`created_at`), each both ways.
+  `sort-mockup.png` (`mock_sort.py`), **not approved yet**: expiry date, name or date added (`created_at`), each both ways. "clicking on the order will change it from
+  ascending to descending" (user, same day): no buttons for the two ways; a tap on the selected order reverses it.
 - **0.5.0 one username for all the apps** (user, 2026-12-28: "Allow users to contibute data anonymously or with attribution … once a username is
   created, it can be used across all our other apps"). Mockup `docs/design/username-mockup.png` (`mock_username.py`), **approved** (2026-12-29:
   "Approved, build the username pages in MedicRx 0.5.0"). The service is live (app-common's `server/`, a Cloudflare Worker with the Firebase sign-in token; people are
