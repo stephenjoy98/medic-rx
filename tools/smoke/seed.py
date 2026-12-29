@@ -23,7 +23,7 @@ for i, (name, ingredient, strength, din, upc, size, left, unit, days, low) in en
     db.execute(
         "INSERT INTO packages (id, name, ingredients, din, upc, image, size, quantity_left, unit, expiry, lot, low_at, notes, created_at, updated_at,"
         " quiet_soon, quiet_expired, quiet_low) VALUES (?,?,?,?,?,NULL,?,?,?,?,?,?,?,?,?,0,0,0)",
-        (f"seed{i}", name, json.dumps([{"name": n, "strength": m} for n, m in zip(ingredient.split(" + "), strength.split(" + "))]), din, upc, size, left, unit, str(today + datetime.timedelta(days)), "K23A17" if din else "", low, "", now - 40 * DAY, now),
+        (f"seed{i}", name, json.dumps([{"name": n, "strength": m} for n, m in zip(ingredient.split(" + "), strength.split(" + "))]), din, upc, size, left, unit, str(today + datetime.timedelta(days)), "K23A17" if din else "", low, "", now - (40 - i) * DAY, now),
     )
 for ago, amount in ((1, 2), (4, 2), (9, 24)):
     db.execute("INSERT INTO uses (package_id, amount, at, kind) VALUES ('seed1', ?, ?, 'used')", (amount, now - ago * DAY))

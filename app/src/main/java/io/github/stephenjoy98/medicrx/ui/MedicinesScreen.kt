@@ -2,6 +2,8 @@ package io.github.stephenjoy98.medicrx.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
@@ -11,7 +13,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +25,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +40,7 @@ import io.github.stephenjoy98.common.haptics.*
 import io.github.stephenjoy98.common.settings.rememberResumeTick
 import io.github.stephenjoy98.common.theme.LocalExpressive
 import io.github.stephenjoy98.common.theme.effectsSpring
+import io.github.stephenjoy98.common.theme.fastSpatialSpring
 import io.github.stephenjoy98.common.theme.spatialSpring
 import io.github.stephenjoy98.common.ui.LocalDockInset
 import io.github.stephenjoy98.common.ui.SwipeSnackbarHost
@@ -42,6 +50,8 @@ import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.Meds
+import io.github.stephenjoy98.medicrx.store.Order
+import io.github.stephenjoy98.medicrx.store.SortBy
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -79,7 +89,7 @@ fun rememberToday(): LocalDate {
     return remember(tick) { LocalDate.now() }
 }
 
-/** The first page: every package, soonest expiry first. */
+/** The first page: every package, soonest expiry first unless another order is chosen. */
 @Composable
 fun MedicinesScreen(open: (Page) -> Unit) {
     val packages by Meds.packages.collectAsStateWithLifecycle()
@@ -91,12 +101,15 @@ fun MedicinesScreen(open: (Page) -> Unit) {
     val marks = remember(all, today, soonDays) { all.associate { it.id to Mark.of(it, today, soonDays) } }
     // The last one of its kind is gone: back to All rather than an empty list.
     LaunchedEffect(marks) { if (filter != null && marks.values.none { filter in it }) filter = null }
-    val shown = remember(all, query, filter, marks) { all.filter { matches(it, query.trim()) && (filter == null || filter in marks.getValue(it.id)) } }
+    val order by Prefs.order.collectAsStateWithLifecycle()
+    val sorted = remember(all, order) { order.sort(all) }
+    val shown = remember(sorted, query, filter, marks) { sorted.filter { matches(it, query.trim()) && (filter == null || filter in marks.getValue(it.id)) } }
     val outer = if (LocalExpressive.current) 24.dp else 16.dp
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     // The one card that's held open; opening another closes it.
     var held by remember { mutableStateOf<String?>(null) }
+    var sorting by rememberSaveable { mutableStateOf(false) }
     var using by rememberSaveable { mutableStateOf<String?>(null) }
     var discarding by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -127,9 +140,16 @@ fun MedicinesScreen(open: (Page) -> Unit) {
                         }
                     }
                     AnimatedVisibility(!swipeTried, exit = shrinkVertically(spatialSpring()) + fadeOut(effectsSpring())) { SwipeTip() }
-                    Text("Soonest expiry first", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        // Room below for the snow on the first card.
-                        modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp))
+                    // Room below for the snow on the first card.
+                    Row(
+                        Modifier.padding(top = 6.dp, bottom = 4.dp).clip(CircleShape).clickable(onClickLabel = "Sort by", role = Role.Button, onClick = tapped { sorting = true })
+                            .heightIn(min = 40.dp).padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MaterialIcon(R.drawable.ic_tune, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurface)
+                        Text(order.line, style = MaterialTheme.typography.labelLarge)
+                        MaterialIcon(R.drawable.ic_expand_more, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -176,7 +196,49 @@ fun MedicinesScreen(open: (Page) -> Unit) {
             }
         }
     }
+    if (sorting) SortSheet(order, { sorting = false }) { Prefs.setOrder(order.tapped(it)) }
     all.firstOrNull { it.id == discarding }?.let { p -> DiscardDialog(p) { discarding = null } }
+}
+
+/** What to sort the list by. It stays open, so that a second tap on the picked one can reverse it; the list changes behind it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SortSheet(order: Order, onDismiss: () -> Unit, onTap: (SortBy) -> Unit) =
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
+            Text("Sort by", style = MaterialTheme.typography.titleLarge)
+            Text("Tap the selected one again to reverse it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                for (by in SortBy.entries) {
+                    val on = by == order.by
+                    val back by animateColorAsState(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, effectsSpring(), label = "row")
+                    val front = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                    // The picked one is a pill, as in app-common's ConnectedButtonGroup.
+                    val top by animateDpAsState(if (on) 29.dp else if (by.ordinal == 0) 20.dp else 6.dp, fastSpatialSpring(), label = "top")
+                    val bottom by animateDpAsState(if (on) 29.dp else if (by == SortBy.entries.last()) 20.dp else 6.dp, fastSpatialSpring(), label = "bottom")
+                    Row(
+                        // A spring can dip below 0, which a corner can't be.
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(top.coerceAtLeast(0.dp), top.coerceAtLeast(0.dp), bottom.coerceAtLeast(0.dp), bottom.coerceAtLeast(0.dp))).background(back)
+                            .semantics { selected = on }.clickable(onClickLabel = if (on) "Reverse" else null, role = Role.Button, onClick = tapped(Haptic.SELECT) { onTap(by) })
+                            .heightIn(min = 58.dp).padding(horizontal = 18.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MaterialIcon(by.icon, null, Modifier.size(24.dp), if (on) front else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(by.label, Modifier.weight(1f).padding(horizontal = 14.dp), style = MaterialTheme.typography.bodyLarge, color = front)
+                        if (on) {
+                            Text(order.way, style = MaterialTheme.typography.labelLarge, color = front, modifier = Modifier.padding(end = 12.dp))
+                            MaterialIcon(if (order.reversed) R.drawable.ic_arrow_downward else R.drawable.ic_arrow_upward, null, Modifier.size(22.dp), front)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+private val SortBy.icon @DrawableRes get() = when (this) {
+    SortBy.EXPIRY -> R.drawable.ic_event
+    SortBy.NAME -> R.drawable.ic_text_fields
+    SortBy.ADDED -> R.drawable.ic_history
 }
 
 /** Says that cards can be swiped, until the first swipe or until it's closed. */

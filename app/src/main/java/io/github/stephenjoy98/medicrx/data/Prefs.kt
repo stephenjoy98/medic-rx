@@ -6,6 +6,7 @@ import io.github.stephenjoy98.medicrx.localization.DateFormat
 import io.github.stephenjoy98.medicrx.localization.Dates
 import io.github.stephenjoy98.medicrx.sharing.SharedSetting
 import io.github.stephenjoy98.medicrx.sharing.SharedSettings
+import io.github.stephenjoy98.medicrx.store.Order
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -54,6 +55,10 @@ object Prefs {
     private val _dateFormatTried = MutableStateFlow(false)
     /** Whether the date format's tile was opened: it's marked as new until then. The format itself is in [Dates]. */
     val dateFormatTried: StateFlow<Boolean> = _dateFormatTried
+
+    private val _order = MutableStateFlow(Order())
+    /** How the list of medicines is sorted. */
+    val order: StateFlow<Order> = _order
 
     private val _swipeTried = MutableStateFlow(false)
     /** Whether a card of the list has been swiped, or the tip about it closed. */
@@ -113,6 +118,7 @@ object Prefs {
         Dates.format = DateFormat.of(prefs.getString("date_format", null)) ?: DateFormat.ISO
         SharedSettings.init(prefs, SharedSetting("date_format", { DateFormat.of(it) != null }) { Dates.format = DateFormat.of(it) ?: DateFormat.ISO })
         _shareTried.value = prefs.getBoolean("same_in_all_apps_tried", false)
+        _order.value = Order.of(prefs.getString("order", null))
         _swipeTried.value = prefs.getBoolean("swipe_tried", false)
         _swipeShown.value = prefs.getBoolean("swipe_shown", false)
         _dateFormatTried.value = prefs.getBoolean("date_format_tried", false)
@@ -144,6 +150,7 @@ object Prefs {
     fun setReminderTime(v: String) { _reminderTime.value = v; prefs.edit().putString("reminder_time", v).apply() }
     fun setHideOnLock(v: Boolean) { _hideOnLock.value = v; prefs.edit().putBoolean("hide_on_lock", v).apply() }
     fun setDateFormat(v: DateFormat) { Dates.format = v; SharedSettings.choose("date_format", v.pattern) }
+    fun setOrder(v: Order) { _order.value = v; prefs.edit().putString("order", v.key).apply() }
     fun setSwipeTried() { if (!_swipeTried.value) { _swipeTried.value = true; prefs.edit().putBoolean("swipe_tried", true).apply() } }
     fun setSwipeShown() { if (!_swipeShown.value) { _swipeShown.value = true; prefs.edit().putBoolean("swipe_shown", true).apply() } }
     fun setShareTried() { _shareTried.value = true; prefs.edit().putBoolean("same_in_all_apps_tried", true).apply() }

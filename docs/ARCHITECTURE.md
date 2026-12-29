@@ -64,8 +64,15 @@ the difference.
 
 ## Swiping
 
-`SwipeCard` holds a card open at 104 dp on either side with one button; the swipe never acts by itself. Screen readers get the
-button as an action of the card.
+`SwipeCard` holds a card open at 104 dp on either side: it gets narrower and one button stands beside it. The swipe never acts by itself. Screen readers get the
+button as an action of the card. `Pull` (`PullTest`) is how far the card follows the finger: a bit less than the finger, much less once the button is in view, and
+one drag only ever opens one side. The snow of the first card lies over it and fades while it moves, as snow on a card that changes its width starts anew. Once
+(`swipe_shown`), and only with Android's animations on, a card opens and shuts by itself; the tip above the list stays until the first swipe (`swipe_tried`).
+
+## The list's order
+
+`store/Order` (`OrderTest`) sorts the packages by expiry, name or `created_at`, each both ways, and is kept as text in the setting `order`. Among equals the soonest
+expiry comes first in every order. `LeaveWithKeyboard` in `MedicinesScreen` takes the focus from the search box when its keyboard goes; app-common's `SearchField` will do so itself.
 
 ## Swapping the barcode service
 

@@ -468,17 +468,80 @@ swipe_card() {
 }
 
 # Suite medicines: a full list, filters, search, using some with undo, correcting, reminders, deleting; light theme.
+# Whether the card called $1 is above the one called $2.
+above() {
+    local a b
+    a=$(centre_of "$1"); b=$(centre_of "$2")
+    if [ -n "$a" ] && [ -n "$b" ] && [ "${a#* }" -lt "${b#* }" ]; then note "ok: \"$1\" is above \"$2\""
+    else note "FAILED: expected \"$1\" ($a) above \"$2\" ($b)"; FAILED=1; fi
+}
+
+# The order of the list: a tap picks one, another tap reverses it, and it's remembered.
+sorting() {
+    tap text "Soonest expiry first"
+    expect "Tap the selected one again to reverse it"
+    shot 22b-sort 1
+    tap text "Name"
+    expect "A to Z"
+    shot 22c-sort-name 1
+    tap text "Name"
+    expect "Z to A"
+    shot 22d-sort-name-reversed 1
+    back
+    expect "Name, Z to A"
+    above "Vitamin D" "Pepcid AC Maximum Strength"
+    shot 22e-list-by-name 1
+    adb shell am force-stop "$PKG"
+    adb shell am start -W -n "$PKG/.ui.MainActivity" --ez no_list true > /dev/null
+    expect "Name, Z to A"
+    tap text "Name, Z to A"
+    tap text "Date added"
+    expect "Newest first"
+    back
+    expect "Tap the selected one again to reverse it" not
+    above "Vitamin D" "Cough Syrup DM"
+    shot 22f-list-newest 1
+    tap text "Newest first"
+    tap text "Expiry date"
+    back
+    expect "Soonest expiry first"
+    above "Ibuprofen Extra Strength" "Cough Syrup DM"
+}
+
+# With Android's animations on (they're off for the rest), a card opens and shuts once by itself.
+shows_itself() {
+    adb shell settings put global animator_duration_scale 1
+    adb shell am force-stop "$PKG"
+    adb shell am start -W -n "$PKG/.ui.MainActivity" --ez no_list true > /dev/null
+    local i
+    for i in 1 2 3 4 5 6; do adb exec-out screencap -p > "$OUT/20-shows-itself-$i.png"; done
+    sleep 4
+    if adb shell "run-as $PKG sh -c 'cat shared_prefs/*.xml'" | grep -q 'swipe_shown" value="true"'; then note "ok: a card has shown itself"
+    else note "FAILED: no card has shown itself"; FAILED=1; fi
+    adb shell settings put global animator_duration_scale 0
+    adb shell am force-stop "$PKG"
+}
+
 suite_medicines() {
     seed
+    shows_itself
     # Not the real shared list: what people add to it must not change what this sees.
     adb shell am start -n "$PKG/.ui.MainActivity" --ez no_list true > /dev/null
     shot 20-list 3
     expect "Expired"
+    expect "Swipe a card to use some"
     # Held partly open to either side: Use, or Discard for what has expired. Tapping the card closes it.
     swipe_card "Cough Syrup DM" 200 620
     expect 'text="Use"'
     shot 20b-swiped-right 1
     tap text "Cough Syrup DM"
+    expect 'text="Use"' not
+    expect "Swipe a card to use some" not
+    # Closing it with a long drag mustn't open its other side.
+    swipe_card "Cough Syrup DM" 900 480
+    expect 'text="Use"'
+    swipe_card "Cold and Sinus" 900 480
+    swipe_card "Cold and Sinus" 200 1000
     expect 'text="Use"' not
     swipe_card "Cough Syrup DM" 900 480
     shot 20c-swiped-left 1
@@ -511,8 +574,16 @@ suite_medicines() {
     adb shell input text "famo"
     shot 22-search 2
     expect "Ibuprofen Extra Strength" not
+    # Back leaves the search box too: the keyboard mustn't come up again when the app does.
     back 1
+    adb shell input keyevent KEYCODE_HOME
+    sleep 2
+    adb shell am start -W -n "$PKG/.ui.MainActivity" > /dev/null
+    sleep 2
+    if adb shell dumpsys input_method | grep -q "mInputShown=true"; then note "FAILED: the keyboard came up again"; FAILED=1; else note "ok: the keyboard stays away"; fi
+    shot 22a-search-left 1
     tap desc "Clear"
+    sorting
     tap text "Pepcid AC Maximum Strength"
     shot 23-package 3
     tap text "I used some"
