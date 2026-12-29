@@ -31,7 +31,7 @@ internal fun packages(n: Int) = if (n == 1) "1 package" else "$n packages"
 @Composable
 fun MedicRxSignIn(snackbar: SnackbarHostState, onSignedIn: () -> Unit = {}) {
     val context = LocalContext.current
-    SignInRow(remember { FirebaseGate.isConfigured(context) }, "To back up your medicines and add to the shared list", snackbar, { Account.signIn(it) }) {
+    SignInRow(remember { FirebaseGate.isConfigured(context) }, "Back up, and add to the shared list", snackbar, { Account.signIn(it) }) {
         SyncWorker.runNow(context, changed = true)
         onSignedIn()
     }

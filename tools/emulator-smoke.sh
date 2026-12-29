@@ -138,13 +138,20 @@ PY
 
 # Like tap, but scrolls down (up to 5 times) until the element is on screen.
 tap_scrolling() {
-    local mode=$1 label=$2 attr
+    local mode=$1 label=$2 attr top
     [ "$mode" = text ] && attr=text || attr=content-desc
     for _ in 1 2 3 4 5; do
         adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
         if adb shell cat /sdcard/ui.xml | grep -q "$attr=\"$label\""; then
-            tap "$mode" "$label"
-            return
+            # Half under the dock, a tap would land on the dock: bring it up first.
+            top=$(adb shell cat /sdcard/ui.xml | grep -o "$attr=\"$label\"[^>]*bounds=\"\[[0-9]*,[0-9]*" | head -1 | sed 's/.*,//')
+            if [ "${top:-0}" -lt 2000 ]; then
+                tap "$mode" "$label"
+                return
+            fi
+            adb shell input swipe 540 1700 540 1200 300
+            sleep 1
+            continue
         fi
         adb shell input swipe 540 1700 540 700 300
         sleep 1
@@ -798,9 +805,9 @@ suite_shared() {
     tap_scrolling text "Suggest a change"
     expect "What changed?"
     expect "New name: Maximum Strength Pepcid AC Plus"
-    expect "1 person says so, you too"
     shot 85-suggest 2
     adb shell input swipe 540 1700 540 700 300
+    expect "1 person says so, you too"
     tap text "Mine too"
     shot 86-agreed 1
     doc_has $P '"stringValue": "Maximum Strength Pepcid AC Plus"'
@@ -857,7 +864,7 @@ suite_shared() {
     tap text "Name"
     adb shell input text "Cold%sand%ssinus"
     back
-    tap_scrolling text "How many"
+    tap_scrolling text "In the package"
     adb shell input text "40"
     back
     tap text "Save"
