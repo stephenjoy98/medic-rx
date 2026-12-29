@@ -3,6 +3,7 @@ package io.github.stephenjoy98.medicrx.crop
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Where a picture's middle may be when it's fitted in a frame, one direction at a time. Everything is in parts of the frame's side in that direction, from
@@ -28,4 +29,7 @@ internal object Centring {
 
     /** The smallest zoom, where 1 fills the frame: the whole picture is in view. */
     fun whole(w: Float, h: Float, frameW: Float, frameH: Float): Float = min(frameW / w, frameH / h) / fill(w, h, frameW, frameH)
+
+    /** The result's longer side: at most [wanted], and no more than the picture has in a frame of [frameW] x [frameH] when it's enlarged by [scale] there. */
+    fun longSide(wanted: Int, frameW: Float, frameH: Float, scale: Float): Int = min(wanted, (max(frameW, frameH) / scale).roundToInt()).coerceAtLeast(1)
 }

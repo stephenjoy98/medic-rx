@@ -48,4 +48,11 @@ class CentringTest {
         assertEquals(800 to 600, CropShape.Rectangle(4f, 3f).pixels(800))
         assertEquals(600 to 800, CropShape.Rectangle(3f, 4f).pixels(800))
     }
+
+    @Test fun `a small picture isn't enlarged`() {
+        // 300 pixels of the picture in the frame, or 3000.
+        assertEquals(300, Centring.longSide(800, 1f, 1f, 1f / 300))
+        assertEquals(800, Centring.longSide(800, 1f, 1f, 1f / 3000))
+        assertEquals(400, Centring.longSide(800, 4f, 3f, 4f / 400))
+    }
 }

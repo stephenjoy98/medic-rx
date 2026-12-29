@@ -77,7 +77,7 @@ private val CENTRED = Color(0xFF2FBF4F)
 private val NEAR = 13.dp
 
 /**
- * Shows [picture] in a frame of [shape] to pinch and drag. "Use it" gives [onUse] the part in the frame, its longer side [longSide] pixels, and buzzes when
+ * Shows [picture] in a frame of [shape] to pinch and drag. "Use it" gives [onUse] the part in the frame, its longer side at most [longSide] pixels and never enlarged, and buzzes when
  * [onUse] is through; [onUse] runs on a background thread, so it can save the picture right there. Then comes [onDone].
  *
  * Thin lines at each third and dashed ones through the middle help to line it up; they aren't in the result. Close to the middle the picture is pulled there,
@@ -164,7 +164,7 @@ fun PictureCropSheet(
                 FilledTonalButton(onClick = tapped(onClick = onDismiss), modifier = Modifier.weight(1f)) { Text(words.cancel) }
                 Button(enabled = !busy, modifier = Modifier.weight(1f), onClick = tapped {
                     busy = true
-                    val (outW, outH) = shape.pixels(longSide)
+                    val (outW, outH) = shape.pixels(Centring.longSide(longSide, shape.width, shape.height, scale(shape.width, shape.height)))
                     val k = scale(outW.toFloat(), outH.toFloat())
                     val place = Matrix().apply { postScale(k, k); postTranslate(corner(outW.toFloat(), w * k, offset.x), corner(outH.toFloat(), h * k, offset.y)) }
                     scope.launch {
