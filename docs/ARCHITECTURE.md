@@ -13,6 +13,8 @@ app/src/main/java/io/github/stephenjoy98/medicrx/
 │                   Kind (the drawn icons), PackageJson (a package as text, for the backup)
 ├── cloud/          FirebaseGate (is it set up?), Account (Google sign-in), Backup (Firestore), SyncWorker (by itself),
 │                   SharedList (the products everyone shares), ShareWorker (sends to it)
+├── crop/           PictureCropSheet (fits a picture in a square, circle or rectangle), Centring (its sums). Uses
+│                   nothing of MedicRx's own, so app-common can take it over
 ├── remind/         Reminders (what's due, notifications), ReminderWorker, LaterReceiver
 ├── data/           Prefs (settings)
 ├── update/         Self-update from GitHub releases
@@ -52,7 +54,7 @@ add it to `Page`, give it a key in `PLAIN`, and draw it in the `when`. Notificat
 ## Pictures
 
 `PictureSheet` offers the four ways. A photo (through `FileProvider`, `res/xml/files.xml`), one of the phone's pictures and one from
-the web (`FindPictureScreen`, a WebView on Google Images whose long press downloads the picture) all go through `CropSheet`. An icon is
+the web (`FindPictureScreen`, a WebView on Google Images whose long press downloads the picture) all go through `CropSheet`, which saves what `crop/PictureCropSheet` returns. An icon is
 a `Kind` drawn in a colour (`IconScreen`). All of them end as a JPEG in `cache/drafts/`, `Draft.picture`, so the database doesn't know
 the difference.
 

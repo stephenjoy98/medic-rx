@@ -4,6 +4,13 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.2] - 2026-12-29
+
+### Changed
+
+- Fitting a picture works as before, but is now a part of its own that my other apps can use too, also for circles and rectangles.
+- A small picture is saved at its own size instead of being enlarged.
+
 ## [0.4.1] - 2026-12-29
 
 ### Added
