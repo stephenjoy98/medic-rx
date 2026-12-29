@@ -295,8 +295,10 @@ private fun upright(frame: ImageProxy): Bitmap {
 private fun Finder(s: ScanState) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val step = s.step
     val w = minOf(maxWidth - 88.dp, 420.dp)
-    val h = minOf(if (step != ScanStep.DATE) w * 0.55f else w * 0.7f, maxHeight * 0.5f)
-    val top = maxHeight * 0.58f - h / 2
+    // Below the page's title (8 + 48 dp under the status bar) and the words above the frame, also when a long card leaves the camera little room.
+    val room = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 104.dp
+    val h = minOf(if (step != ScanStep.DATE) w * 0.55f else w * 0.7f, maxHeight * 0.5f, maxHeight - room - 16.dp).coerceAtLeast(88.dp)
+    val top = maxOf(maxHeight * 0.58f - h / 2, room)
     Canvas(Modifier.fillMaxSize()) {
         val box = Rect(Offset((size.width - w.toPx()) / 2, top.toPx()), androidx.compose.ui.geometry.Size(w.toPx(), h.toPx()))
         val path = Path().apply { addRoundRect(RoundRect(box, CornerRadius(26.dp.toPx()))) }
