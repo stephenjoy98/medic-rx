@@ -4,6 +4,16 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-29
+
+### Added
+
+- **A username**, made under your account. It's the same in all my apps once they have usernames, and you can change or delete it.
+- **Share with your name, or anonymously**: with a username, you choose each time you save a new package. It starts with anonymous,
+  and the page says what your name gives away: everyone who scans the product can see that you've had it.
+- **Who checked it**: when you scan something from the MedicRx list, up to three people who chose to be named are shown.
+- **What has your name on it**, in a list where you can take it off again.
+
 ## [0.4.2] - 2026-12-29
 
 ### Changed

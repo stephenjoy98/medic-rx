@@ -14,6 +14,8 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
   could be read two ways ("03/04/2028") is left for you to pick. Boxes that need a look are yellow.
 - **The MedicRx list**: products other people have checked against their box are filled in at once. Signed in, what you check
   helps the next person; one person can't change the list for everybody, a second has to agree.
+- **A username** (optional), one for all my apps. Put it on the products you check, or stay anonymous: you choose each time, and can take
+  it off again.
 - **Every code on the box**: for a product nobody has scanned yet, the other codes can give the expiry date and lot.
 - **New name, new box or a new version?** Suggest it on the package's page, and be told when others did.
 - **Look up by DIN** in Health Canada's Drug Product Database for every ingredient with its strength. A product can
@@ -48,6 +50,10 @@ Your medicines stay on your phone. These are the only things that leave it:
   picture only if you suggest one. Never the expiry date, lot, count, notes or your name. So that each person counts once, the
   list keeps a scrambled mark for each account and product. No app can read those marks, but whoever runs the project could, with
   effort, find out if a certain account added a certain product.
+- **Your username, if you make one**, and the barcode numbers of the products you put it on. They're kept by my own
+  [usernames service](https://github.com/stephenjoy98/app-common/tree/main/server), with your Google account's id scrambled, never your email or real name. Everyone who scans such
+  a product can see your username there. While you're signed in, the app asks the service if you have a username.
+- **The barcode number of a product from the list**, sent to the same service to see who put their name on it. Not who asks.
 - **Your backup, only if you sign in**: your packages with their history, notes and pictures, kept in this app's Google Firebase
   project under your account. Its [rules](firestore.rules) let nobody else's account read it. It isn't end-to-end encrypted, so whoever runs the
   project could technically see it. Signed out, nothing is backed up.

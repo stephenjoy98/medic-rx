@@ -40,6 +40,8 @@ import io.github.stephenjoy98.common.settings.tileShape
 import io.github.stephenjoy98.common.theme.LocalExpressive
 import io.github.stephenjoy98.medicrx.R
 import io.github.stephenjoy98.medicrx.cloud.Account
+import io.github.stephenjoy98.common.names.ShareAs
+import io.github.stephenjoy98.medicrx.cloud.Names
 import io.github.stephenjoy98.medicrx.cloud.ShareWorker
 import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.lookup.Answer
@@ -73,6 +75,9 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
     var confirmClose by rememberSaveable { mutableStateOf(false) }
     var picture by rememberSaveable { mutableStateOf(false) }
     val needs = d.needs
+    val username by Names.api.name.collectAsStateWithLifecycle()
+    // Chosen anew for every package, starting with what's set on the username's page.
+    var named by rememberSaveable(d.id) { mutableStateOf(Prefs.shareNamed.value) }
     // The place of the ingredient in the dialog; one past the last is a new one.
     var editIngredient by rememberSaveable { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -90,7 +95,10 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
             val p = d.toPackage()
             Meds.save(p, d.picture?.takeIf { it != d.editing?.let(Meds::picture) })
             // Only what's checked for the first time: later edits are about this package. The carton's number finds it too.
-            if (d.editing == null && Prefs.share.value) for (gtin in (listOf(d.upc) + d.codes).distinct()) ShareWorker.send(context, gtin, d.facts)
+            // The name goes on the product itself, not on its carton too; a correction is a suggestion, and those have no names.
+            if (d.editing == null && Prefs.share.value) for (gtin in (listOf(d.upc) + d.codes).distinct()) {
+                ShareWorker.send(context, gtin, d.facts, named = if (username == null || gtin != d.upc) null else named && d.corrected.isEmpty())
+            }
             if (Build.VERSION.SDK_INT >= 33 && !Prefs.askedNotifications) {
                 Prefs.askedNotifications = true
                 savedId = p.id
@@ -225,7 +233,17 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
             if (d.editing == null && account != null && Facts.shareable(d.upc)) {
                 val share by Prefs.share.collectAsStateWithLifecycle()
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(24.dp), border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    SettingRow(R.drawable.ic_group, "Help others who scan this", sharing(d.corrected), checked = share, onChecked = Prefs::setShare)
+                    Column {
+                        val name = username
+                        SettingRow(R.drawable.ic_group, "Help others who scan this", sharing(d.corrected, name != null), checked = share, onChecked = Prefs::setShare)
+                        if (name != null && share && d.corrected.isEmpty()) {
+                            ShareAs(name, named, { named = it }, Modifier.padding(horizontal = 16.dp))
+                            Text(
+                                if (named) "Everyone who scans it can see that @$name has had this medicine." else "Nobody sees that it was you.",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 16.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -251,10 +269,11 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
 }
 
 /** What sharing sends, or what happens with what the person put right ([changed]). */
-private fun sharing(changed: List<Fact>): String {
+/** What sharing does with the package; someone with a username is told about names below it instead. */
+private fun sharing(changed: List<Fact>, hasName: Boolean): String {
     val words = changed.map { it.words }
-    return if (words.isEmpty()) "Shares the name, ingredients, strength, size and DIN. Never the date, the count or who you are."
-    else "Your change to the ${if (words.size == 1) words[0] else words.dropLast(1).joinToString(", ") + " and " + words.last()} is suggested to others. The list takes it once a second person agrees."
+    return if (words.isEmpty()) "Shares the name, ingredients, strength, size and DIN. Never the date" + if (hasName) " or the count." else ", the count or who you are."
+    else "Your change to the ${if (words.size == 1) words[0] else words.dropLast(1).joinToString(", ") + " and " + words.last()} is suggested to others. The list takes it once a second person agrees." + if (hasName) " Suggestions never show your name." else ""
 }
 
 private const val NEEDED = "Needed to save"

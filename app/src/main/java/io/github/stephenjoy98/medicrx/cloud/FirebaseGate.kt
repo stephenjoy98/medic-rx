@@ -11,6 +11,9 @@ object FirebaseGate {
     /** Set by the emulator test, which runs against its own local Firebase; null for the one the app was built with. */
     var testApp: FirebaseApp? = null
 
+    /** Where the test's made-up usernames service is, with [testApp]. */
+    var testNames: String? = null
+
     private val app: FirebaseApp get() = testApp ?: FirebaseApp.getInstance()
     val auth: FirebaseAuth get() = FirebaseAuth.getInstance(app)
     val store: FirebaseFirestore get() = FirebaseFirestore.getInstance(app)
