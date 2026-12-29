@@ -62,7 +62,9 @@ import io.github.stephenjoy98.common.settings.openAppSettings
 import io.github.stephenjoy98.common.settings.rememberResumeTick
 import io.github.stephenjoy98.common.settings.tileShape
 import io.github.stephenjoy98.medicrx.R
+import io.github.stephenjoy98.medicrx.scan.Layout
 import io.github.stephenjoy98.medicrx.scan.Look
+import io.github.stephenjoy98.medicrx.scan.Print
 import io.github.stephenjoy98.medicrx.scan.ScanSession
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.scan.ScanState
@@ -75,14 +77,19 @@ class Readers {
     private val barcodes = BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(KINDS.keys.first(), *KINDS.keys.drop(1).toIntArray()).build())
     private val words = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
-    /** Reads [image] for the step the scan is at; [done] always comes, after which the image may go. */
-    fun read(context: Context, image: InputImage, done: () -> Unit) {
+    /** Reads [image] for the step the scan is at; [done] always comes, after which the image may go. [onWords] is for the smoke test. */
+    fun read(context: Context, image: InputImage, onWords: (String) -> Unit = {}, done: () -> Unit) {
         if (ScanSession.state.value.step == ScanStep.BARCODE) barcodes.process(image)
             .addOnSuccessListener { found -> for (b in found) KINDS[b.format]?.let { kind -> b.rawValue?.let { ScanSession.onBarcode(context, kind, it) } } }
             .addOnCompleteListener { done() }
         else words.process(image)
-            // Lines, not blocks: a line keeps "EXP" and its date together.
-            .addOnSuccessListener { t -> ScanSession.onText(context, t.textBlocks.flatMap { it.lines }.joinToString("\n") { it.text }) }
+            // Lines with their places: a stamped date is often a line of its own, away from its "EXP".
+            .addOnSuccessListener { t ->
+                val prints = t.textBlocks.flatMap { it.lines }.mapNotNull { l -> l.boundingBox?.let { b -> Print(l.text, b.left, b.top, b.right, b.bottom) } }
+                val text = Layout.text(prints)
+                onWords(text)
+                ScanSession.onText(context, text)
+            }
             .addOnCompleteListener { done() }
     }
 

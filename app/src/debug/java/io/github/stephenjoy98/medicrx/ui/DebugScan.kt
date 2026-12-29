@@ -37,7 +37,7 @@ object DebugScan {
         val readers = Readers()
         fun again(n: Int) {
             if (n == 0) { Log.i("DebugScan", "$name: ${ScanSession.state.value}"); readers.close() }
-            else readers.read(app, InputImage.fromBitmap(bitmap, 0)) { again(n - 1) }
+            else readers.read(app, InputImage.fromBitmap(bitmap, 0), { Log.i("DebugScan", "$name reads: ${it.replace("\n", " | ")}") }) { again(n - 1) }
         }
         again(3)
     }

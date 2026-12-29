@@ -15,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.3.0**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.3.1**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -77,6 +77,9 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   with "Delete the backup…" as in Pulse. The user made the Firebase project and the secret (2026-12-28). The app must build without it. What the backup
   has is read from the backup itself, not remembered on the phone. "Delete everything" leaves the backup alone; deleting one package doesn't.
   `firestore.rules` has to be published by the user, and real Google sign-in can only be tried on their phone.
+- **0.3.1** (user's Sleep-Eze box, 2026-12-28): `Layout` puts stamped values with their words by where they're printed, never by the order
+  ML Kit reads them in. The user's photos aren't in the repo; `tools/smoke/stamped.png` and `count.png` copy their layout. Thirds in the
+  crop square (user: "Add a grid pattern in the image picker to better align it").
 - **0.4.0 shared product list** (user, 2026-12-28: when one user scans a barcode and corrects the data, store it so others get it
   "directly from the file itself rather than searching" the internet, "like a caching server"). Asked first, then the internet.
   Product facts only (name, ingredient, strength, size, unit, DIN), never expiry, counts, lots, notes, or who added it: a list of who
