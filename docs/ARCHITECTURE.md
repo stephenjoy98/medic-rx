@@ -131,7 +131,7 @@ What's chosen under Localization is the same in all of the owner's apps on a pho
 copy: `date_format` with `date_format_at`, when it was chosen; no time means never chosen, so a default never overwrites a choice.
 `SharedSettings.pull` runs when the app comes to the front and before reminders are written. It finds the other apps by the action
 `io.github.stephenjoy98.SHARED_SETTINGS` on their provider, reads their choices and keeps the newest one it knows. Switching it on again takes what the
-others have. The provider is read-only and open to every app, as the signing keys are public: only harmless settings belong in it.
+others have, also when its own choice is newer. The provider is read-only and open to every app, as the signing keys are public: only harmless settings belong in it.
 Reading starts an app that isn't running, so never pull from the `Application`: each app would start all the others.
 
 To share another setting: one more `SharedSetting` in `Prefs.init`, chosen through `SharedSettings.choose`.
