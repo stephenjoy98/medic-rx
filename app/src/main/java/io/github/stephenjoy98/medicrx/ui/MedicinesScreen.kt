@@ -22,9 +22,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -120,9 +122,10 @@ fun MedicinesScreen(open: (Page) -> Unit) {
     // The tip goes once the swiped card is shut again: before that the list would move under the finger.
     var opened by remember { mutableStateOf(false) }
     LaunchedEffect(held) { if (held != null) opened = true else if (opened) Prefs.setSwipeTried() }
-    LeaveWithKeyboard()
+    val page = remember { FocusRequester() }
+    LeaveWithKeyboard(page)
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().focusRequester(page).focusTarget()) {
     LazyColumn(
         Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp + LocalDockInset.current),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -256,16 +259,16 @@ private fun SwipeTip() = Surface(shape = RoundedCornerShape(if (LocalExpressive.
 
 /**
  * Leaves the search box when its keyboard goes. Android's Back only hides the keyboard: the box keeps its blinking cursor, and the keyboard comes up again
- * whenever the app is opened.
+ * whenever the app is opened. The focus goes to the [page]: only clearing it isn't enough with a real keyboard, as Android then gives it to the first thing
+ * that can have it, which is the search box again.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LeaveWithKeyboard() {
-    val focus = LocalFocusManager.current
+private fun LeaveWithKeyboard(page: FocusRequester) {
     val keyboard = WindowInsets.isImeVisible
     var was by remember { mutableStateOf(false) }
     LaunchedEffect(keyboard) {
-        if (was && !keyboard) focus.clearFocus()
+        if (was && !keyboard) page.requestFocus()
         was = keyboard
     }
 }

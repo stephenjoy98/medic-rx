@@ -72,7 +72,7 @@ one drag only ever opens one side. The snow of the first card lies over it and f
 ## The list's order
 
 `store/Order` (`OrderTest`) sorts the packages by expiry, name or `created_at`, each both ways, and is kept as text in the setting `order`. Among equals the soonest
-expiry comes first in every order. `LeaveWithKeyboard` in `MedicinesScreen` takes the focus from the search box when its keyboard goes; app-common's `SearchField` will do so itself.
+expiry comes first in every order. `LeaveWithKeyboard` in `MedicinesScreen` gives the focus to the page when the search box's keyboard goes; app-common's `SearchField` will do so itself.
 
 ## Swapping the barcode service
 

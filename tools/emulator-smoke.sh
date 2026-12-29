@@ -527,8 +527,9 @@ suite_medicines() {
     shows_itself
     # Not the real shared list: what people add to it must not change what this sees.
     adb shell am start -n "$PKG/.ui.MainActivity" --ez no_list true > /dev/null
-    shot 20-list 3
+    # Waits for the list, as the app can take a while to start.
     expect "Expired"
+    shot 20-list 1
     expect "Swipe a card to use some"
     # Held partly open to either side: Use, or Discard for what has expired. Tapping the card closes it.
     swipe_card "Cough Syrup DM" 200 620
