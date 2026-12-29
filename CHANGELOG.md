@@ -14,6 +14,7 @@ Everything that changes in MedicRx, newest first. The format follows
 ### Fixed
 
 - **Stamped dates and lots are read** when they're printed away from "EXP" and "LOT", as on boxes where the stamp isn't level with the words.
+- **Stamps made of separate dots are read**, also a little askew or in the shade. The dots used to be too far apart for it.
 - **A big number with small words beside it is read as the count**, like "20" next to "coated caplets".
 - A date stamped next to "MFG" can no longer be taken for the expiry date when both are on the same box.
 

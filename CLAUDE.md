@@ -78,7 +78,9 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   has is read from the backup itself, not remembered on the phone. "Delete everything" leaves the backup alone; deleting one package doesn't.
   `firestore.rules` has to be published by the user, and real Google sign-in can only be tried on their phone.
 - **0.3.1** (user's Sleep-Eze box, 2026-12-28): `Layout` puts stamped values with their words by where they're printed, never by the order
-  ML Kit reads them in. The user's photos aren't in the repo; `tools/smoke/stamped.png` and `count.png` copy their layout. Thirds in the
+  ML Kit reads them in. The user's photos aren't in the repo; `tools/smoke/stamped.png` and `count.png` copy their layout. Dotted
+  stamps: ML Kit doesn't see them at all, so `Stamp` redraws them first. Try changes to it on `stamped.png` and `askew.png`: joining the
+  dots of a whole picture isn't enough, as two rows that nearly touch get mixed up. Thirds in the
   crop square (user: "Add a grid pattern in the image picker to better align it").
 - **0.4.0 shared product list** (user, 2026-12-28: when one user scans a barcode and corrects the data, store it so others get it
   "directly from the file itself rather than searching" the internet, "like a caching server"). Asked first, then the internet.

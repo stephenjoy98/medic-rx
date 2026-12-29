@@ -34,7 +34,10 @@ add it to `Page`, give it a key in `PLAIN`, and draw it in the `when`. Notificat
 2. `Codes.read` decides what a barcode is. **Only a `Code.Product` can be looked up.** Code 128 and Data Matrix are what
    pharmacies print too, so those count only when they follow GS1 to their last character and hold a valid GTIN. Everything else,
    and numbers GS1 leaves to shops, becomes `Code.Private`, which doesn't carry the number at all.
-3. `Layout.text` puts values stamped away from their words back with them, then `LabelText.read` finds the date. It must follow a word such as EXP, and be readable in one way only. Two frames in a row must
+3. When a word such as LOT or EXP has nothing beside it, there may be a stamp of separate dots, which ML Kit doesn't see. `Stamp`
+   (pure Kotlin) cuts out what's beside the words, sets it straight, joins the dots and draws its rows apart; ML Kit reads that
+   picture, and what it finds goes back to its place on the box. `Readers` in `ui/ScanScreen.kt` runs these steps off the main thread.
+   `Layout.text` puts values stamped away from their words back with them, then `LabelText.read` finds the date. It must follow a word such as EXP, and be readable in one way only. Two frames in a row must
    agree before `ScanSession` takes it. A date with only a month means its last day, as does day 00 in GS1.
    What may be a lot goes to `ScanState.lotAsk` and becomes the lot only through `onLot(true)`; left unanswered, the form shows it in
    yellow. `ScanState.missing` decides what the camera asks for next.

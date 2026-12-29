@@ -40,6 +40,15 @@ object Layout {
         return (lines + counts(all)).joinToString("\n")
     }
 
+    /** The words ("LOT:", "EXP:") in [prints] when one of them has no value: there may be a stamp that wasn't read ([Stamp]). */
+    fun unanswered(prints: List<Print>): List<Print> {
+        val all = prints.map { it.copy(text = it.text.trim().uppercase()) }
+        val headings = all.filter { HEADING.matches(it.text) }
+        val values = values(headings, all - headings.toSet())
+        // Words of the same column only, as the stamp is beside those.
+        return columns(headings).firstOrNull { c -> c.any { it !in values } }.orEmpty()
+    }
+
     private fun values(headings: List<Print>, others: List<Print>): Map<Print, Print> {
         val found = mutableMapOf<Print, Print>()
         for (column in columns(headings)) {

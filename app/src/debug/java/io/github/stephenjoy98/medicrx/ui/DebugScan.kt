@@ -34,11 +34,10 @@ object DebugScan {
         val name = intent.getStringExtra("scan_image") ?: return
         val bitmap = BitmapFactory.decodeFile(File(app.filesDir, name).path)
         if (bitmap == null) { Log.w("DebugScan", "No picture $name"); return }
-        if (intent.getBooleanExtra("ways", false)) { StampWays.log(name, bitmap); return }
         val readers = Readers()
         fun again(n: Int) {
             if (n == 0) { Log.i("DebugScan", "$name: ${ScanSession.state.value}"); readers.close() }
-            else readers.read(app, InputImage.fromBitmap(bitmap, 0), { Log.i("DebugScan", "$name reads: ${it.replace("\n", " | ")}") }) { again(n - 1) }
+            else readers.read(app, InputImage.fromBitmap(bitmap, 0), { bitmap }, { Log.i("DebugScan", "$name reads: ${it.replace("\n", " | ")}") }) { again(n - 1) }
         }
         again(3)
     }

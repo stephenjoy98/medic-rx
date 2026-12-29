@@ -1,5 +1,14 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import kotlin.math.roundToInt
+import kotlin.math.abs
+import io.github.stephenjoy98.medicrx.scan.Stamp
+import io.github.stephenjoy98.medicrx.scan.Grey
+import com.google.mlkit.vision.text.Text as Words
+import com.google.android.gms.tasks.Tasks
+import android.util.Log
+import android.graphics.Matrix
+import android.graphics.Bitmap
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -77,23 +86,64 @@ class Readers {
     private val barcodes = BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(KINDS.keys.first(), *KINDS.keys.drop(1).toIntArray()).build())
     private val words = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
-    /** Reads [image] for the step the scan is at; [done] always comes, after which the image may go. [onWords] is for the smoke test. */
-    fun read(context: Context, image: InputImage, onWords: (String) -> Unit = {}, done: () -> Unit) {
-        if (ScanSession.state.value.step == ScanStep.BARCODE) barcodes.process(image)
-            .addOnSuccessListener { found -> for (b in found) KINDS[b.format]?.let { kind -> b.rawValue?.let { ScanSession.onBarcode(context, kind, it) } } }
-            .addOnCompleteListener { done() }
-        else words.process(image)
-            // Lines with their places: a stamped date is often a line of its own, away from its "EXP".
-            .addOnSuccessListener { t ->
-                val prints = t.textBlocks.flatMap { it.lines }.mapNotNull { l -> l.boundingBox?.let { b -> Print(l.text, b.left, b.top, b.right, b.bottom) } }
-                val text = Layout.text(prints)
-                onWords(text)
-                ScanSession.onText(context, text)
-            }
-            .addOnCompleteListener { done() }
+    /** Preparing a stamp takes about a tenth of a second, too long for the screen to wait. */
+    private val worker = Executors.newSingleThreadExecutor()
+
+    /**
+     * Reads [image] for the step the scan is at; [done] always comes, after which the image may go. [upright] gives the same
+     * picture as a bitmap, only asked for when a stamp needs preparing. [onWords] is for the smoke test.
+     */
+    fun read(context: Context, image: InputImage, upright: () -> Bitmap, onWords: (String) -> Unit = {}, done: () -> Unit) {
+        if (ScanSession.state.value.step == ScanStep.BARCODE) {
+            barcodes.process(image)
+                .addOnSuccessListener { found -> for (b in found) KINDS[b.format]?.let { kind -> b.rawValue?.let { ScanSession.onBarcode(context, kind, it) } } }
+                .addOnCompleteListener { done() }
+            return
+        }
+        val main = ContextCompat.getMainExecutor(context)
+        worker.execute {
+            // Closed in the middle of it, the reader throws.
+            val text = runCatching { read(image, upright) }.onFailure { Log.d("Readers", "Not read: $it") }.getOrNull()
+            main.execute { if (text != null) { onWords(text); ScanSession.onText(context, text) }; done() }
+        }
     }
 
-    fun close() { barcodes.close(); words.close() }
+    /** The words in [image], and the lot and date beside them if they're stamped in dots, as text for [ScanSession.onText]. */
+    private fun read(image: InputImage, upright: () -> Bitmap): String {
+        fun lines(i: InputImage) = Tasks.await(words.process(i)).textBlocks.flatMap { it.lines }.filter { it.boundingBox != null }
+        // Lines with their places: a stamped date is often a line of its own, away from its "EXP".
+        fun Words.Line.print(scale: Float = 1f) = boundingBox!!.let { b -> Print(text, (b.left * scale).roundToInt(), (b.top * scale).roundToInt(), (b.right * scale).roundToInt(), (b.bottom * scale).roundToInt()) }
+        var found = lines(image).map { it.print() to it.angle }
+        val s = ScanSession.state.value
+        if (s.expiry != null && (s.lot != null || s.lotAsk != null)) return Layout.text(found.map { it.first })
+        val whole by lazy(upright)
+        // Dots and shade can hide even the words. In a smaller picture they're often found.
+        if (found.size < 3 && Layout.unanswered(found.map { it.first }).isEmpty()) {
+            val small = Bitmap.createScaledBitmap(whole, whole.width * 3 / 4, whole.height * 3 / 4, true)
+            val again = lines(InputImage.fromBitmap(small, 0)).map { it.print(4 / 3f) to it.angle }
+            if (Layout.unanswered(again.map { it.first }).isNotEmpty()) found = again
+        }
+        val prints = found.map { it.first }
+        val headings = Layout.unanswered(prints)
+        if (headings.isEmpty()) return Layout.text(prints)
+        val lean = found.filter { (p, _) -> headings.any { it.left == p.left && it.top == p.top } }.map { it.second }.average().toFloat()
+        val stamp = (if (abs(lean) < 30) Stamp.ready(grey(whole), headings, lean) else null) ?: return Layout.text(prints)
+        val pixels = IntArray(stamp.picture.v.size) { stamp.picture.v[it].let { v -> android.graphics.Color.rgb(v, v, v) } }
+        val drawn = Bitmap.createBitmap(pixels, stamp.picture.w, stamp.picture.h, Bitmap.Config.ARGB_8888)
+        val read = lines(InputImage.fromBitmap(drawn, 0)).groupBy { stamp.place(it.boundingBox!!.centerY()) }
+            .mapNotNull { (place, l) -> place?.copy(text = l.sortedBy { it.boundingBox!!.left }.joinToString(" ") { it.text }) }
+        // In place of what was made of the same dots before, often only some of them.
+        return Layout.text(prints.filter { p -> p in headings || read.none { it.left < p.right && p.left < it.right && p.middle in it.top..it.bottom } } + read)
+    }
+
+    private fun grey(b: Bitmap): Grey {
+        val p = IntArray(b.width * b.height)
+        b.getPixels(p, 0, b.width, 0, 0, b.width, b.height)
+        for (i in p.indices) p[i] = ((p[i] shr 16 and 255) * 3 + (p[i] shr 8 and 255) * 6 + (p[i] and 255)) / 10
+        return Grey(b.width, b.height, p)
+    }
+
+    fun close() { barcodes.close(); words.close(); worker.shutdown() }
 
     private companion object {
         val KINDS = mapOf(
@@ -215,7 +265,13 @@ private fun read(context: Context, readers: Readers, frame: ImageProxy) {
     val image = frame.image
     if (image == null) { frame.close(); return }
     // The scanner may just have been closed with a frame on its way.
-    runCatching { readers.read(context, InputImage.fromMediaImage(image, frame.imageInfo.rotationDegrees)) { frame.close() } }.onFailure { frame.close() }
+    runCatching { readers.read(context, InputImage.fromMediaImage(image, frame.imageInfo.rotationDegrees), { upright(frame) }) { frame.close() } }.onFailure { frame.close() }
+}
+
+/** [frame] as a bitmap, turned the way the phone is held. */
+private fun upright(frame: ImageProxy): Bitmap {
+    val b = frame.toBitmap(); val turn = frame.imageInfo.rotationDegrees
+    return if (turn == 0) b else Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(turn.toFloat()) }, true)
 }
 
 /** Dims all but the middle, and says what to point at. */

@@ -351,6 +351,17 @@ suite_scan() {
     shot 10f-stamped 2
     tap desc "Close"
 
+    # As a camera sees such a stamp: separate dots, askew, in the shade.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at askew
+    expect "LOT: 497090"
+    tap text "Yes, that's it"
+    expect "31 January 2028"
+    shot 10g-askew 2
+    tap desc "Close"
+
     tap desc "Scan a package"
     look_at pharmacy
     expect "This is a pharmacy label"
@@ -623,15 +634,6 @@ cloud_has() {
 
 # Suite backup: signing in, backing up, losing everything, restoring, deleting. All in a Firebase of the test's own.
 suite_backup() {
-    # Which way of joining a stamp's dots makes them readable.
-    local box try
-    for box in stamped askew; do
-        adb push "tools/smoke/$box.png" "/data/local/tmp/$box.png" > /dev/null
-        adb shell "cat /data/local/tmp/$box.png | run-as $PKG sh -c 'mkdir -p files; cat > files/$box.png'"
-        adb shell am start -W -n "$PKG/.ui.MainActivity" --es scan_image "$box.png" --ez ways true > /dev/null
-        for try in $(seq 80); do adb logcat -d -s StampWays | grep -q "$box.png: done" && break; sleep 2; done
-    done
-    adb logcat -d -s StampWays | cut -c32- | tee -a "$NOTES"
     local FIRESTORE='http://127.0.0.1:8080/v1/projects/demo-medicrx/databases/(default)' code
     curl -s -o /dev/null http://127.0.0.1:8080/ || { note "FAILED: the Firebase emulators aren't running, so the backup wasn't tested"; FAILED=1; return; }
     # Nothing left of an earlier try.
