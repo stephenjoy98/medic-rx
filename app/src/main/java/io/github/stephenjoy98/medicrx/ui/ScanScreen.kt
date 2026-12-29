@@ -75,6 +75,8 @@ import io.github.stephenjoy98.medicrx.scan.Layout
 import io.github.stephenjoy98.medicrx.scan.Look
 import io.github.stephenjoy98.medicrx.scan.Print
 import io.github.stephenjoy98.medicrx.scan.ScanSession
+import io.github.stephenjoy98.medicrx.cloud.SharedList
+import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.scan.ScanState
 import io.github.stephenjoy98.medicrx.scan.ScanStep
@@ -94,7 +96,7 @@ class Readers {
      * picture as a bitmap, only asked for when a stamp needs preparing. [onWords] is for the smoke test.
      */
     fun read(context: Context, image: InputImage, upright: () -> Bitmap, onWords: (String) -> Unit = {}, done: () -> Unit) {
-        if (ScanSession.state.value.step == ScanStep.BARCODE) {
+        if (ScanSession.state.value.step != ScanStep.DATE) {
             barcodes.process(image)
                 .addOnSuccessListener { found -> for (b in found) KINDS[b.format]?.let { kind -> b.rawValue?.let { ScanSession.onBarcode(context, kind, it) } } }
                 .addOnCompleteListener { done() }
@@ -149,13 +151,15 @@ class Readers {
         val KINDS = mapOf(
             Barcode.FORMAT_UPC_A to Symbology.UPC_A, Barcode.FORMAT_UPC_E to Symbology.UPC_E, Barcode.FORMAT_EAN_13 to Symbology.EAN_13,
             Barcode.FORMAT_EAN_8 to Symbology.EAN_8, Barcode.FORMAT_CODE_128 to Symbology.CODE_128, Barcode.FORMAT_DATA_MATRIX to Symbology.DATA_MATRIX,
+            // Only used on the page for all the codes on a box (ScanSession says which when).
+            Barcode.FORMAT_QR_CODE to Symbology.QR, Barcode.FORMAT_ITF to Symbology.ITF,
         )
     }
 }
 
-/** The camera, with what it found in a card below it. [onForm] goes on to the page where it's checked. */
+/** The camera, with what it found in a card below it. [onForm] goes on to the page where it's checked; [onOne] gets the number when only that was asked for. */
 @Composable
-fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit) {
+fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit, onOne: (String) -> Unit = {}) {
     val context = LocalContext.current
     val state by ScanSession.state.collectAsStateWithLifecycle()
     val resumes = rememberResumeTick()
@@ -168,6 +172,9 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit) {
     var pickDate by rememberSaveable { mutableStateOf(false) }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var light by remember { mutableStateOf(false) }
+
+    val one = if (state.step == ScanStep.ONE) state.gtin else null
+    LaunchedEffect(one) { if (one != null) onOne(one) }
 
     /** Everything that's known goes on to the form. */
     fun check() { Drafts.current.value = ScanSession.draft(); onForm() }
@@ -187,7 +194,9 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit) {
                 CompositionLocalProvider(LocalContentColor provides if (allowed) Color.White else MaterialTheme.colorScheme.onSurface) {
                     TipIconButton(R.drawable.ic_close, "Close", onClose)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        if (allowed) Text(if (state.step == ScanStep.BARCODE) "1 of 2 · Barcode" else "2 of 2 · The rest of the box", style = MaterialTheme.typography.labelLarge,
+                        if (allowed) Text(when (state.step) {
+                            ScanStep.BARCODE -> "1 of 2 · Barcode"; ScanStep.CODES -> "All the codes"; ScanStep.ONE -> "The new barcode"; ScanStep.DATE -> "2 of 2 · The rest of the box"
+                        }, style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 14.dp, vertical = 7.dp))
                     }
                     if (allowed && camera?.cameraInfo?.hasFlashUnit() == true) TipIconButton(
@@ -200,7 +209,14 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit) {
         Surface(shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 16.dp)) {
                 when {
+                    state.step == ScanStep.ONE -> {
+                        Title(if (state.privateLabel) "That isn't a product's barcode" else "Looking for a barcode")
+                        Quiet(if (state.privateLabel) "It wasn't kept. Look for the one shops scan." else "The one on the new box, that shops scan.")
+                        if (state.privateLabel) Button(onClick = tapped { ScanSession.rescan() }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) { Text("Scan again") }
+                        FilledTonalButton(onClick = tapped(onClick = onClose), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Type it instead") }
+                    }
                     state.privateLabel -> PrivateCard(onDin = { ScanSession.onDin(it); ScanSession.toDate() }, onRead = ScanSession::toDate, onType = { typeAll() })
+                    state.step == ScanStep.CODES -> CodesCard(state, onType = { typeAll() })
                     state.step == ScanStep.DATE && state.lotAsk != null -> LotCard(state)
                     state.step == ScanStep.DATE -> BoxCard(state, onPick = { pickDate = true }, onCheck = { check() })
                     else -> BarcodeCard(state, onNext = { if (state.expiry != null) check() else ScanSession.toDate() }, onType = { typeAll() }, onDin = { typeDin = true })
@@ -279,8 +295,10 @@ private fun upright(frame: ImageProxy): Bitmap {
 private fun Finder(s: ScanState) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val step = s.step
     val w = minOf(maxWidth - 88.dp, 420.dp)
-    val h = minOf(if (step == ScanStep.BARCODE) w * 0.55f else w * 0.7f, maxHeight * 0.5f)
-    val top = maxHeight * 0.58f - h / 2
+    // Below the page's title (8 + 48 dp under the status bar) and the words above the frame, also when a long card leaves the camera little room.
+    val room = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 104.dp
+    val h = minOf(if (step != ScanStep.DATE) w * 0.55f else w * 0.7f, maxHeight * 0.5f, maxHeight - room - 16.dp).coerceAtLeast(88.dp)
+    val top = maxOf(maxHeight * 0.58f - h / 2, room)
     Canvas(Modifier.fillMaxSize()) {
         val box = Rect(Offset((size.width - w.toPx()) / 2, top.toPx()), androidx.compose.ui.geometry.Size(w.toPx(), h.toPx()))
         val path = Path().apply { addRoundRect(RoundRect(box, CornerRadius(26.dp.toPx()))) }
@@ -294,7 +312,8 @@ private fun Finder(s: ScanState) = BoxWithConstraints(Modifier.fillMaxSize()) {
     }
     Text(
         when {
-            step == ScanStep.BARCODE -> "Point at the barcode on the box"
+            step == ScanStep.BARCODE || step == ScanStep.ONE -> "Point at the barcode on the box"
+            step == ScanStep.CODES -> "Turn the box: show every side"
             s.lotAsk != null -> "Hold on, one question"
             s.missing.size == Look.entries.size -> "Point at any of these, in any order"
             else -> s.missing.firstOrNull()?.hint ?: "That's everything"
@@ -335,9 +354,26 @@ private fun BarcodeCard(s: ScanState, onNext: () -> Unit, onType: () -> Unit, on
         MedImage(s.picture ?: s.known?.let(io.github.stephenjoy98.medicrx.store.Meds::picture), Modifier.size(60.dp).clip(RoundedCornerShape(16.dp)), targetPx = 200)
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(s.name ?: if (s.lookingUp) "Looking it up…" else "Barcode read", style = MaterialTheme.typography.titleMedium, maxLines = 3)
-            Text("UPC ${s.gtin}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val facts = s.listed?.facts?.let { f -> (f.parts.map { it.toString() }.joinToString(" + ").ifEmpty { null } to f.size?.let { Amounts.show(it, f.unit) }).toList().filterNotNull() }.orEmpty()
+            Text((facts + "UPC ${s.gtin}").joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (s.lookingUp) { IndeterminateHaptics(); CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp) } else Tick()
+    }
+    val first = s.first && s.known == null && !s.lookingUp
+    if (first) {
+        val context = LocalContext.current
+        val share by Prefs.share.collectAsStateWithLifecycle()
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Text("You're the first to scan this one.", style = MaterialTheme.typography.titleSmall)
+                Quiet("The other codes on the box can hold the expiry date, the lot and more. Scan them all and there's less to type" + (if (share && SharedList.canAdd(context)) ", for you and the next person." else "."))
+                // Without a name there's something to say about that too.
+                if (s.name == null && s.productNote != null) Quiet(s.productNote, Modifier.padding(top = 8.dp))
+            }
+        }
+        Button(onClick = tapped { ScanSession.toCodes() }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) { Label("Scan the other codes", R.drawable.ic_qr_code_scanner) }
+        Two("Type it in", R.drawable.ic_edit_note, onType, if (s.expiry != null) "Check it" else "Skip to the date", null, false, onNext)
+        return
     }
     val note = when {
         s.known != null -> "You have one of these already. This is saved as another package, with its own expiry date."
@@ -349,6 +385,26 @@ private fun BarcodeCard(s: ScanState, onNext: () -> Unit, onType: () -> Unit, on
     // No need to wait for the name: it lands on the next pages when it comes.
     Button(onClick = tapped(onClick = onNext), modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) { Text(if (s.expiry != null) "Check it" else "Next: the rest of the box") }
     Two("Type it in", R.drawable.ic_edit_note, onType, "Scan again", R.drawable.ic_refresh, false, ScanSession::rescan)
+}
+
+/** Every code found on the box, and what each held. */
+@Composable
+private fun CodesCard(s: ScanState, onType: () -> Unit) {
+    Title(if (s.codes.size == 1) "1 code found" else "${s.codes.size} codes found")
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        s.codes.forEachIndexed { i, c ->
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = tileShape(i, s.codes.size, 24.dp), modifier = Modifier.fillMaxWidth()) {
+                val icon = when { c.key.startsWith("site:") -> R.drawable.ic_language; c.title == "Carton barcode" -> R.drawable.ic_inventory_2; c.key.startsWith("private:") -> R.drawable.ic_lock; else -> R.drawable.ic_qr_code_scanner }
+                if (c.ask != null) SettingRow(icon, c.title, c.held, checked = c.taken, onChecked = { ScanSession.onAnother(c, it) })
+                else Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SettingRow(icon, c.title, c.held) }
+                    if (c.useful) { Tick(); Spacer(Modifier.width(14.dp)) }
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Two("Type it in", R.drawable.ic_edit_note, onType, "Done", null, true) { ScanSession.toDate() }
 }
 
 @Composable
@@ -366,7 +422,9 @@ private fun BoxCard(s: ScanState, onPick: () -> Unit, onCheck: () -> Unit) {
         },
         {
             val twin = s.twin
-            if (s.size == null && twin != null) Found(R.drawable.ic_inventory_2, Amounts.show(twin.size, twin.unit), "From your other package")
+            val listed = s.listed?.facts
+            if (s.size == null && twin == null && listed?.size != null) Found(R.drawable.ic_inventory_2, Amounts.show(listed.size, listed.unit), "From the MedicRx list")
+            else if (s.size == null && twin != null) Found(R.drawable.ic_inventory_2, Amounts.show(twin.size, twin.unit), "From your other package")
             else if (s.size == null) Wanted(R.drawable.ic_inventory_2, "How many are in it", "On the front, like “80 tablets”")
             else Found(R.drawable.ic_inventory_2, Amounts.show(s.size.first, s.size.second), "In the package")
         },
@@ -375,6 +433,7 @@ private fun BoxCard(s: ScanState, onPick: () -> Unit, onCheck: () -> Unit) {
             else Found(R.drawable.ic_health_and_safety, "DIN ${s.din}", when {
                 s.lookingUpDin -> "Asking Health Canada…"
                 s.drug != null -> (listOf(s.drug.brand) + s.drug.ingredients).joinToString(" · ")
+                s.dinNote == null && s.din == s.listed?.facts?.din -> "From the MedicRx list"
                 s.dinNote == null && s.known?.din == s.din -> "From your other package"
                 else -> s.dinNote
             }, busy = s.lookingUpDin, ok = s.dinNote == null)

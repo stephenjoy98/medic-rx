@@ -76,6 +76,8 @@ private val FEATURES = listOf(
     R.drawable.ic_notifications to "Reminds you 30, 60 or 90 days before a package expires, once it has expired, and when it's time for a refill, at the time you choose",
     R.drawable.ic_rule to "Shows everything it found, and where from, for you to check before anything is saved; what needs a look is yellow",
     R.drawable.ic_health_and_safety to "Lists every ingredient with its strength, looked up by DIN in Health Canada's Drug Product Database",
+    R.drawable.ic_group to "Fills in products other people have checked, and shares what you check if you sign in: never dates, counts or who you are",
+    R.drawable.ic_autorenew to "Tells you when a product has a new name, box or version, and lets you suggest one",
     R.drawable.ic_medication to "Keeps several packages of the same medicine apart, each with its own expiry date and count",
     R.drawable.ic_backup to "Backs up to your Google account if you sign in, automatically or by hand, and restores on a new phone; only you can see it",
     R.drawable.ic_lock to "Keeps pharmacy labels private: their barcodes are never looked up, saved or sent",
@@ -164,7 +166,7 @@ fun AboutScreen(onBack: () -> Unit, open: (Page) -> Unit) {
             AppsSection(Modifier.fillMaxWidth())
             // Privacy line, then the credit: the same order and look in every app.
             Text(
-                "Your medicines stay on your phone, and in your own backup if you sign in. Only a product's barcode number or DIN is looked up.",
+                "Your medicines stay on your phone, and in your own backup if you sign in. Only a product's barcode number or DIN is looked up, and product details are shared only if you say so.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

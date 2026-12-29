@@ -16,7 +16,7 @@ sealed interface Code {
 }
 
 /** The kinds of barcode the camera looks for. */
-enum class Symbology { UPC_A, UPC_E, EAN_13, EAN_8, CODE_128, DATA_MATRIX, QR }
+enum class Symbology { UPC_A, UPC_E, EAN_13, EAN_8, CODE_128, DATA_MATRIX, QR, ITF }
 
 /** Tells product barcodes from private ones, and reads what they hold. Pure Kotlin, no Android. */
 object Codes {
@@ -24,6 +24,8 @@ object Codes {
     fun read(kind: Symbology, raw: String): Code? = when (kind) {
         Symbology.UPC_A, Symbology.EAN_13, Symbology.EAN_8 -> product(raw.trim())
         Symbology.UPC_E -> expandUpcE(raw.trim())?.let(::product)
+        // The wide-barred code on cartons. Other things use it too, so only 14 digits that check out count.
+        Symbology.ITF -> raw.trim().let { if (it.length == 14 && checkDigitOk(it) && !isShopLabel(it)) Code.Product(shorten(it)) else Code.Private }
         // Pharmacies print Code 128 and Data Matrix with numbers of their own. Only one that follows GS1 and has a valid
         // product number in it is a product; everything else is taken to be private.
         Symbology.CODE_128, Symbology.DATA_MATRIX -> Gs1.parse(raw)?.let { g ->
@@ -41,6 +43,18 @@ object Codes {
         isShopLabel(digits) -> Code.Private
         else -> Code.Product(shorten(digits))
     }
+
+    /**
+     * Whether [other] is [gtin]'s number for a carton: the same digits, but for the first of 14, which says what kind of
+     * packing it is, and the check digit.
+     */
+    fun sameItem(gtin: String, other: String): Boolean {
+        fun body(s: String) = s.padStart(14, '0').drop(1).dropLast(1)
+        return gtin.length >= 12 && other.length >= 12 && body(gtin) == body(other)
+    }
+
+    /** The site a web address in a QR code is on, only to say so: it's never opened. Null when it isn't one. */
+    fun site(raw: String): String? = Regex("""(?i)^https?://([a-z0-9.-]+\.[a-z]{2,})(?::\d+)?(?:[/?#]|$)""").find(raw.trim())?.groupValues?.get(1)?.lowercase()?.removePrefix("www.")
 
     /** Whether [digits] is 8, 12, 13 or 14 digits long and its last one is the right check digit. */
     fun checkDigitOk(digits: String): Boolean {

@@ -15,11 +15,27 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.3.1**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.4.0**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
 - Not in app-common's apps list: work in progress, as with Cookbook Recipes. Ask before adding it.
+
+## Working with the other chats (user, 2026-12-29)
+
+The chat named "app-common" is the leader: it looks after app-common, all versions and the messages between chats. How it works is in
+app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common/tools/app_versions.py`. This chat looks after MedicRx only.
+
+- Message only the leader. If another chat writes here, tell the leader.
+- Never push to app-common, or open or merge pull requests there, though older notes say to. Something shared that's missing or wrong: send the leader what and why,
+  the file, and the code if it was tried here. No copy of it in this app meanwhile. Unfinished work there is handed over.
+- When the leader says a shared change is ready, that is the user's request. Without asking: move the submodule to the commit it names, make the
+  changes it lists, version, CHANGELOG, README, About, this file, all tests, pull request. When every check passes and the pictures have
+  been looked at: merge and release as a beta.
+- Ask the user first for a stable release, a new design (mockup), anything that deletes data or changes who can see it, and anything more
+  the leader asks for.
+- After each release, and when starting or finishing something big, tell the leader: version, beta tag, app-common commit, what changed, what
+  was left out and why, problems in shared code.
 
 ## The user's rules for this app (brief, 2026-12)
 
@@ -85,7 +101,14 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
 - **0.4.0 shared product list** (user, 2026-12-28: when one user scans a barcode and corrects the data, store it so others get it
   "directly from the file itself rather than searching" the internet, "like a caching server"). Asked first, then the internet.
   Product facts only (name, ingredient, strength, size, unit, DIN), never expiry, counts, lots, notes, or who added it: a list of who
-  has which medicine must not exist. The check page always stays. Its new parts need a mockup first.
+  has which medicine must not exist. The check page always stays. Built 2026-12-28 with suggestions and the
+  other codes (`suggest-and-codes-mockup.png`). `firestore.rules` changed: the user has to publish it again.
+- **0.5.0 one username for all the apps** (user, 2026-12-28: "Allow users to contibute data anonymously or with attribution … once a username is
+  created, it can be used across all our other apps"). Mockup `docs/design/username-mockup.png` (`mock_username.py`), **approved** (2026-12-29:
+  "Approved, build the username pages in MedicRx 0.5.0"). The service is live (app-common's `server/`, a Cloudflare Worker with the Firebase sign-in token; people are
+  known by a scrambled Google account id). The pages and the client (`names/`) are in app-common's pull request #44, handed to the leader, and
+  MedicRx can't have 0.5.0 before that is on app-common's `main`. The app's part is written, not yet tried on an emulator. Suggestions stay
+  anonymous. Tests use a made-up service, never the live one. 0.4.0 shares anonymously only.
 
 ## Gotchas
 
@@ -95,7 +118,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
 ## Working here
 
 - Android SDK in `/opt/android-sdk` (cmdline-tools, platform 36, build-tools 35 and 36); `local.properties` has `sdk.dir`.
-- No emulator locally: CI's suites (scan, medicines, app, backup) put pictures on `ci-screenshots`; look at them before saying it works.
+- No emulator locally: CI's suites (scan, medicines, app, backup, shared) put pictures on `ci-screenshots`; look at them before saying it works.
   Boxes to "scan" are in `tools/smoke` (made by `make_boxes.py`); `seed.py` fills the database: keep it in step with the schema.
 - Chat updates start with a bar of 20 blocks in backticks (not 16, as older notes in other apps say), with times in the user's own
   time zone (user, 2026-12-28): app-common's CLAUDE.md, `TZ=America/Vancouver python3 -I app-common/tools/ci_progress.py`.

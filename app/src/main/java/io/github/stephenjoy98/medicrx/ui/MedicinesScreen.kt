@@ -64,7 +64,7 @@ enum class Mark(@DrawableRes val icon: Int, val label: String, private val dark:
 
 /** Whether every word of [query] is somewhere in [p]'s name, ingredient, numbers or notes. */
 fun matches(p: MedPackage, query: String): Boolean {
-    val hay = listOf(p.name, p.din, p.upc, p.lot, p.notes, *p.ingredients.toTypedArray()).joinToString("\n").lowercase()
+    val hay = listOf(p.name, p.otherNames, p.din, p.upc, p.codes, p.lot, p.notes, *p.ingredients.toTypedArray()).joinToString("\n").lowercase()
     return query.lowercase().split(Regex("\\s+")).all { it in hay }
 }
 

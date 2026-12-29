@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.util.Log
 import com.google.mlkit.vision.common.InputImage
+import io.github.stephenjoy98.medicrx.cloud.SharedList
 import io.github.stephenjoy98.medicrx.cloud.TestFirebase
 import io.github.stephenjoy98.medicrx.lookup.HealthCanada
 import io.github.stephenjoy98.medicrx.remind.Reminders
@@ -21,6 +22,7 @@ import java.io.File
  * `--ez remind true` runs the daily check now, and `--es drug_api <url>` asks tools/fake_health_canada.py instead of Health Canada;
  * `--es image_search <url>` searches pictures there instead of on Google, and
  * `--es releases <url>` looks for updates there instead of on GitHub, and
+ * `--ez no_list true` leaves the shared product list out, and
  * `--ez sign_in true` signs in to the test's own Firebase (see [TestFirebase]).
  */
 object DebugScan {
@@ -28,6 +30,7 @@ object DebugScan {
         val app = context.applicationContext
         if (intent.getBooleanExtra("remind", false)) CoroutineScope(Dispatchers.IO).launch { Reminders.checkAll(app) }
         if (intent.getBooleanExtra("sign_in", false)) CoroutineScope(Dispatchers.IO).launch { runCatching { TestFirebase.signIn() }.onFailure { Log.w("DebugScan", "sign-in: $it") } }
+        if (intent.getBooleanExtra("no_list", false)) SharedList.off = true
         intent.getStringExtra("drug_api")?.let { HealthCanada.api = it }
         intent.getStringExtra("image_search")?.let { ImageSearch.api = it }
         intent.getStringExtra("releases")?.let { Updater.releases = it }

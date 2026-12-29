@@ -12,6 +12,10 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
   asks before it takes a number for the lot. A GS1 Data Matrix gives the expiry date and lot by itself.
 - **Check before saving**: each value says where it came from. Nothing is saved until you tap Save, and an expiry date that
   could be read two ways ("03/04/2028") is left for you to pick. Boxes that need a look are yellow.
+- **The MedicRx list**: products other people have checked against their box are filled in at once. Signed in, what you check
+  helps the next person; one person can't change the list for everybody, a second has to agree.
+- **Every code on the box**: for a product nobody has scanned yet, the other codes can give the expiry date and lot.
+- **New name, new box or a new version?** Suggest it on the package's page, and be told when others did.
 - **Look up by DIN** in Health Canada's Drug Product Database for every ingredient with its strength. A product can
   have one, several or none, like needles.
 - **Soonest expiry first**, with marks for expired, expiring soon (30, 60 or 90 days) and running low. Search and filter.
@@ -28,24 +32,28 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
   kind of action: the same look as the owner's other apps.
 - Updates itself from GitHub releases (stable, new features only, or beta).
 
-Planned: a shared list of products, so a barcode someone has checked is filled in for everyone.
-
 ## Privacy
 
 Your medicines stay on your phone. These are the only things that leave it:
 
-- **A product's barcode number**, sent to [UPCitemdb](https://www.upcitemdb.com) for its name, size and picture. The picture is
+- **A product's barcode number**, sent to the MedicRx list (this app's Google Firebase project) when you scan it and when you open
+  its package, to see what others found and if it changed. No sign-in is needed for that.
+- **The same number**, sent to [UPCitemdb](https://www.upcitemdb.com) for its name, size and picture if the list doesn't have it. The picture is
   downloaded from the shop's site that has it.
 - **A DIN**, sent to [Health Canada](https://health-products.canada.ca/api/documentation/dpd-documentation-en.html) for the
   ingredient and strength.
 - **A product's name and package size**, sent to Google, only when you open "Find on Google Images" to choose a picture. It opens Google's
   own page, which can see and keep what any visit to it can.
+- **Product details you checked, only if you sign in and "Help others" is on**: name, ingredients, strength, size and DIN, and a
+  picture only if you suggest one. Never the expiry date, lot, count, notes or your name. So that each person counts once, the
+  list keeps a scrambled mark for each account and product. No app can read those marks, but whoever runs the project could, with
+  effort, find out if a certain account added a certain product.
 - **Your backup, only if you sign in**: your packages with their history, notes and pictures, kept in this app's Google Firebase
   project under your account. Its [rules](firestore.rules) let nobody else's account read it. It isn't end-to-end encrypted, so whoever runs the
   project could technically see it. Signed out, nothing is backed up.
 - Checks for updates, and the list of my other apps, from GitHub.
 
-Settings → Scanning and lookup turns the first two off. **A pharmacy's label is never looked up, saved or sent**: a barcode that
+Settings → Scanning and lookup turns the lookups off. **A pharmacy's label is never looked up, saved or sent**: a barcode that
 isn't surely a product's is dropped as soon as it's read, and the app asks for the DIN instead. While scanning, the
 camera's pictures are read on the phone and not kept.
 
@@ -64,7 +72,7 @@ cd medic-rx
 
 JDK 17 and the Android SDK (platform 36). No API keys are needed.
 
-Sign-in and backup need a Firebase project of your own; without one the app builds and says so on the Backup page. Add an
+Sign-in, backup and the shared list need a Firebase project of your own; without one the app builds and says so on the Backup page. Add an
 Android app `io.github.stephenjoy98.medicrx` with your signing key's SHA-1, turn on Authentication → Google, create a Firestore
 database, publish [`firestore.rules`](firestore.rules), and save the downloaded `google-services.json` in `app/` (git ignores
 it) or, for CI, as the repository secret `GOOGLE_SERVICES_JSON`.

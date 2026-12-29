@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stephenjoy98.medicrx.BuildConfig
 import io.github.stephenjoy98.common.changelog.Changelog
+import io.github.stephenjoy98.medicrx.cloud.ShareWorker
 import io.github.stephenjoy98.medicrx.cloud.SyncWorker
 import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.common.changelog.Release
@@ -67,6 +68,7 @@ import io.github.stephenjoy98.medicrx.update.UpdateWorker
 import io.github.stephenjoy98.medicrx.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** The pages above the list of medicines. */
@@ -77,6 +79,11 @@ sealed interface Page {
     /** Two ways to a picture for the package in [Drafts.current]. */
     data object Icon : Page
     data object FindPicture : Page
+    /** Telling the shared list that package [id]'s product changed: first what changed, then the change itself. */
+    data class Suggest(val id: String) : Page
+    data object Change : Page
+    /** The camera, for one barcode number. */
+    data object OneCode : Page
     /** One package; [gone] also asks whether to delete it (from "It's gone" on a notification). */
     data class Package(val id: String, val gone: Boolean = false) : Page
     data object Settings : Page
@@ -94,6 +101,7 @@ sealed interface Page {
 
     /** Its name in a saved page stack, and in what notifications open. */
     fun key(): String = when (this) {
+        is Suggest -> "suggest:$id"
         is Package -> (if (gone) "gone:" else "package:") + id
         else -> PLAIN.entries.first { it.value == this }.key
     }
@@ -101,7 +109,7 @@ sealed interface Page {
     companion object {
         private val PLAIN by lazy {
             mapOf(
-                "scan" to Scan, "form" to Form, "icon" to Icon, "find-picture" to FindPicture, "settings" to Settings, "account" to Account, "backup" to Backup, "look" to Look, "reminders" to Reminders, "lookup" to Lookup,
+                "scan" to Scan, "form" to Form, "icon" to Icon, "find-picture" to FindPicture, "change" to Change, "one-code" to OneCode, "settings" to Settings, "account" to Account, "backup" to Backup, "look" to Look, "reminders" to Reminders, "lookup" to Lookup,
                 "permissions" to Permissions, "data" to Data, "about" to About, "changelog" to Changelog, "features" to Features, "updates" to Updates,
             )
         }
@@ -109,6 +117,8 @@ sealed interface Page {
         fun fromKey(key: String): Page? = when {
             key.startsWith("package:") -> Package(key.removePrefix("package:"))
             key.startsWith("gone:") -> Package(key.removePrefix("gone:"), gone = true)
+            key.startsWith("suggest:") -> Suggest(key.removePrefix("suggest:"))
+            key in listOf("change", "one-code") && Changes.current.value == null -> null
             // Android may have ended the app since: the draft went with it.
             key in listOf("form", "icon", "find-picture") && Drafts.current.value == null -> null
             else -> PLAIN[key]
@@ -166,6 +176,7 @@ class MainActivity : ComponentActivity() {
         UpdateWorker.runNow(this)
         Reminders.catchUp(this)
         SyncWorker.runNow(this)
+        ShareWorker.runNow(this)
     }
 
     override fun onStop() {
@@ -273,6 +284,12 @@ private fun App(requested: String?, onHandled: () -> Unit) {
                             )
                             Page.Icon -> IconScreen { if (stack.lastOrNull() == Page.Icon) pop() }
                             Page.FindPicture -> FindPictureScreen { if (stack.lastOrNull() == Page.FindPicture) pop() }
+                            is Page.Suggest -> SuggestScreen(page.id, { if (stack.lastOrNull() == page) pop() }, ::open)
+                            Page.Change -> ChangeScreen({ if (stack.lastOrNull() == Page.Change) pop() }, { ScanSession.one(); open(Page.OneCode) })
+                            Page.OneCode -> ScanScreen(onClose = { if (stack.lastOrNull() == Page.OneCode) pop() }, onForm = {}, onOne = { n ->
+                                Changes.current.update { it?.copy(barcode = n) }
+                                if (stack.lastOrNull() == Page.OneCode) pop()
+                            })
                             is Page.Package -> PackageScreen(page.id, page.gone, { if (stack.lastOrNull() == page) pop() }, ::open)
                             Page.Settings -> SettingsScreen(::pop, ::open)
                             Page.Account -> AccountScreen(::pop, ::open)

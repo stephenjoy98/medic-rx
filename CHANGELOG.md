@@ -4,6 +4,25 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-28
+
+### Added
+
+- **The MedicRx list**: scan something another person has checked, and its name, ingredients, strength, size and DIN are filled in
+  at once. You still check it before saving.
+- **Help others who scan the same**: signed in, the product details you checked go to the list when you save. Never the expiry
+  date, lot, count, notes or who you are. The switch is at the bottom of the page where you check a package.
+- **Scan every code on the box**: the first to scan a product can show its other codes too. They can hold the expiry date and
+  the lot, and a carton's barcode then finds the same product.
+- **Suggest a change** on a package's page: a new name, a new look with a picture, a new version, or a wrong detail. The list takes it
+  once a second person agrees.
+- **Told when a product changed**: its page shows the new name or box, and you choose to use it or keep the old one. Searching
+  finds it by either name.
+
+### Changed
+
+- UPCitemdb is only asked when the list doesn't have the product.
+
 ## [0.3.1] - 2026-12-28
 
 ### Added

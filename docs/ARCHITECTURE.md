@@ -8,10 +8,11 @@ app/src/main/java/io/github/stephenjoy98/medicrx/
 ├── MedicRxApp.kt   Application: starts the settings, the store and the background jobs
 ├── scan/           Codes (barcodes, GS1, what's private), LabelText (print → date, lot, DIN), Layout (which
 │                   value belongs to which word, by where it's printed), ScanSession (one scan)
-├── lookup/         ProductLookup (barcode services, swappable), UpcItemDb, HealthCanada, Titles
+├── lookup/         ProductLookup (barcode services, swappable), UpcItemDb, HealthCanada, Titles, Facts (what the shared list may know)
 ├── store/          MedPackage and Use (Room entities), Meds (database, pictures), Pictures (resizing, loading),
 │                   Kind (the drawn icons), PackageJson (a package as text, for the backup)
-├── cloud/          FirebaseGate (is it set up?), Account (Google sign-in), Backup (Firestore), SyncWorker (by itself)
+├── cloud/          FirebaseGate (is it set up?), Account (Google sign-in), Backup (Firestore), SyncWorker (by itself),
+│                   SharedList (the products everyone shares), ShareWorker (sends to it)
 ├── remind/         Reminders (what's due, notifications), ReminderWorker, LaterReceiver
 ├── data/           Prefs (settings)
 ├── update/         Self-update from GitHub releases
@@ -41,7 +42,10 @@ add it to `Page`, give it a key in `PLAIN`, and draw it in the `when`. Notificat
    agree before `ScanSession` takes it. A date with only a month means its last day, as does day 00 in GS1.
    What may be a lot goes to `ScanState.lotAsk` and becomes the lot only through `onLot(true)`; left unanswered, the form shows it in
    yellow. `ScanState.missing` decides what the camera asks for next.
-4. `ScanSession` first looks among the packages already here, then asks `Lookups.products` and `HealthCanada`.
+4. `ScanSession` first looks among the packages already here, then asks `SharedList`, and `Lookups.products` and `HealthCanada` only for what that doesn't have. A list that can't be
+   reached is passed over without a word.
+   For a product the list doesn't have, `ScanStep.CODES` reads every other code on the box. Only a code with the same number, or a carton's
+   number for it (`Codes.sameItem`), may give the date and lot; any other number is used only if the person says so.
 5. `ScanSession.draft()` makes a `Draft` that says where each value is from; `FormScreen` shows it. `Draft.needs` are the boxes shown in yellow, and
    `Draft.canSave` is false without an expiry date. Only Save calls `Meds.save`.
 
@@ -88,6 +92,19 @@ Packages deleted here are remembered (`Prefs.pendingDeletes`) and deleted there 
 newer in the cloud only comes here by restoring, and `Meds.deleteAll` doesn't touch the cloud. `SyncWorker` runs at the chosen frequency, 20 s
 after a change, and when the app opens. Reading is always from the server, as Firestore's cache may be empty without a connection.
 
+## The shared list
+
+`products/{gtin}` in the same Firestore has product facts only (`Facts`): `name`, `parts`, `size`, `din`, `pic`, `next` (the barcode of a newer
+version), `n` people who checked it, and `s`, how many agreed on each changed fact. `ideas/` below it has what's suggested, and `by/` an empty
+document for each person who counted, named after a SHA-256 of the account and the barcode.
+
+- Anyone may read one product by its number; nobody may list them, or read `by/`. Adding needs an account.
+- A fact changes only when a suggestion has two people or more, and more than the last one had. `firestore.rules` enforces all of this, not
+  the app; `tools/rules_test.mjs` checks the rules on the local emulator.
+- `ShareWorker` keeps what's to be sent in `files/share` until there's a connection. Signing out empties it.
+- `SuggestScreens.kt` has the pages for suggestions and `ChangedCard`, which offers a change on a package's page. What was answered is remembered in
+  `Prefs.settle`.
+
 ## Reminders
 
 `ReminderWorker` runs daily at the chosen time; opening the app catches up if the phone put it off. Low stock is also checked
@@ -105,8 +122,8 @@ on the lock screen.
 ## Tests
 
 `./gradlew testDebugUnitTest` covers barcodes, print, the services' answers, marks and reminders. CI
-(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs four smoke test suites on emulators (scan, medicines, app, backup) and
+(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs five smoke test suites on emulators (scan, medicines, app, backup, shared) and
 puts their pictures on the `ci-screenshots` branch. The smoke test asks UPCitemdb about one ordinary
-product, and `tools/fake_health_canada.py` in place of Health Canada, Google Images and GitHub's releases, whose first answer there is an error on purpose. The backup suite uses
-Firebase's local emulators with the real `firestore.rules`, never the real project: sign-in with a real Google account can only be tried by hand.
+product, and `tools/fake_health_canada.py` in place of Health Canada, Google Images and GitHub's releases, whose first answer there is an error on purpose. The backup and shared suites use
+Firebase's local emulators with the real `firestore.rules`, never the real project, and the others leave the shared list out (`no_list`): sign-in with a real Google account can only be tried by hand.
 `tools/check_firebase.py` checks in CI that the secret fits this app, without printing any of it.
