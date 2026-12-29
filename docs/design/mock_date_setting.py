@@ -1,4 +1,4 @@
-"""Draws docs/design/date-setting-mockup.png: Settings > Look and feel > Date format, and the longest format in the list.
+"""Draws docs/design/date-setting-mockup.png: Settings > Localization > Date format, and the longest format in the list.
 
     python3 docs/design/mock_date_setting.py <package/round> && NODE_PATH=$(npm root -g) node docs/design/mock.js build/mock.html docs/design/date-setting-mockup.png
 """
@@ -7,15 +7,17 @@ import os
 from mock import *
 
 FORMATS = ["2028-01-31", "31 January, 2028", "2028, January 31", "Jan 31, 2028", "31 Jan, 2028", "2028, Jan 31"]
-switch = '<div class="sw"><i></i></div>'
-seg = "".join(f'<div class="{"on" if on else ""}">{t}</div>' for t, on in (("Light", 0), ("Dark", 1), ("System", 0)))
-look = lambda chosen, new: bar("Look and feel", "arrow_back", "") + tiles([
-    f'<div class="own"><div class="b">Theme</div><div class="segs">{seg}</div></div>',
-    row(ic("palette"), "Colours from wallpaper", "Android's Material You colours", switch),
-    row(ic("auto_awesome"), "Material expressive", "Rounder shapes, livelier motion", switch)]) + head("Dates") + tiles([
-    row(ic("event"), "Date format", chosen, '<span class="new">NEW</span>' if new else "")]).replace('class="tiles"', f'class="tiles {"lit" if new else ""}"')
+go = lambda icon, title, sub, end="": row(ic(icon), title, sub, end)
+NEW = '<span class="new">NEW</span>'
+settings = '<h1>Settings</h1>' + "".join(f'<div class="gap">{tiles(g)}</div>' for g in (
+    [go("account_circle", "Sign in with Google", "Backup, and the shared product list")],
+    [go("palette", "Look and feel", "Dark, colours from wallpaper")],
+    [go("language", "Localization", "Dates as 2028-01-31", NEW), go("notifications", "Reminders", "Expiry 60 days before, low stock"), go("qr_code_scanner", "Scanning and lookup", "Barcodes, Health Canada, what's sent")],
+    [go("lock", "Permissions", "All allowed"), go("storage", "Your data", "5 packages, only on this phone")],
+    [go("system_update", "Updates", "Up to date"), go("info", "About", "MedicRx 0.4.3")])) + dock(1)
+local = bar("Localization", "arrow_back", "") + '<div class="lit">' + tiles([row(ic("event"), "Date format", FORMATS[0], NEW)]) + "</div>"
 radios = "".join(f'<div class="opt"><i class="{"on" if i == 0 else ""}"></i><div><div class="b">{f}</div>{"<div class=s>Year, month, day. The usual one</div>" if i == 0 else ""}</div></div>' for i, f in enumerate(FORMATS))
-dialog = look(FORMATS[0], True) + f'<div class="scrim up3"></div><div class="dlg"><div class="ct">Date format</div>{radios}<div class="cancel">Cancel</div></div>'
+dialog = local + f'<div class="scrim up3"></div><div class="dlg"><div class="ct">Date format</div>{radios}<div class="cancel">Cancel</div></div>'
 
 
 def under(pic, name, sub, left, size, unit, state):
@@ -29,10 +31,10 @@ longest = library([
     under(IBU(), "Ibuprofen", "200 mg tablets", 8, 100, "tablets", '<span class="s">31 August, 2027</span> ' + tag("inventory_2", "Low", "blue")),
     under(PEPCID(), "Maximum Strength Pepcid AC", "Famotidine 20 mg", 62, 80, "tablets", date("30 September, 2028"))], 4)
 
-PAGES = [("1  Settings › Look and feel", "A tile of its own, for every date in the app", look(FORMATS[0], True)), ("2  Tap it", "2028-01-31 unless you choose another", dialog),
-         ("3  A long format in the list", "It goes below the count, so nothing is cut off", longest)]
-EXTRA = '''<style>.sheet{grid-template-columns:repeat(3,412px)!important}.own{padding:16px;width:100%}.segs{display:flex;gap:3px;margin-top:12px}.segs div{flex:1;text-align:center;padding:10px 0;background:var(--high);border-radius:8px;font-size:14px}.segs .on{background:var(--ink);color:var(--on);border-radius:20px}
-.sw{width:46px;height:28px;border-radius:14px;background:var(--ink);position:relative;flex:none}.sw i{position:absolute;right:4px;top:4px;width:20px;height:20px;border-radius:50%;background:var(--on)}.new{background:var(--ink);color:var(--on);border-radius:10px;font-size:11px;font-weight:700;padding:3px 8px}.lit{outline:0}.lit>*{background:#3A3D42!important}
+PAGES = [("1  Settings", "Localization is a section of its own", settings), ("2  Localization", "The date format now; languages and units can join it", local), ("3  Tap Date format", "2028-01-31 unless you choose another", dialog),
+         ("4  A long format in the list", "It goes below the count, so nothing is cut off", longest)]
+EXTRA = '''<style>.sheet{grid-template-columns:repeat(4,412px)!important}.own{padding:16px;width:100%}.segs{display:flex;gap:3px;margin-top:12px}.segs div{flex:1;text-align:center;padding:10px 0;background:var(--high);border-radius:8px;font-size:14px}.segs .on{background:var(--ink);color:var(--on);border-radius:20px}
+.sw{width:46px;height:28px;border-radius:14px;background:var(--ink);position:relative;flex:none}.sw i{position:absolute;right:4px;top:4px;width:20px;height:20px;border-radius:50%;background:var(--on)}.new{background:var(--ink);color:var(--on);border-radius:10px;font-size:11px;font-weight:700;padding:3px 8px}.gap{margin-bottom:12px}.lit .tiles>*{background:#3A3D42!important}
 .up3{z-index:3}.dlg{position:absolute;left:16px;right:16px;top:190px;background:var(--high);border-radius:28px;padding:24px;z-index:4}.dlg .ct{margin-bottom:12px}.opt{display:flex;gap:16px;align-items:center;min-height:52px}.opt i{width:20px;height:20px;border-radius:50%;border:2px solid var(--dim);flex:none;box-sizing:border-box}.opt i.on{border:6px solid var(--ink)}.cancel{text-align:right;font-weight:600;font-size:14px;margin-top:10px}
 .below{margin-top:7px;display:flex;align-items:center;gap:8px}</style>'''
 
