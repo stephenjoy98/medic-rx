@@ -18,6 +18,7 @@ import androidx.work.WorkerParameters
 import io.github.stephenjoy98.medicrx.R
 import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.localization.Dates
+import io.github.stephenjoy98.medicrx.sharing.SharedSettings
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.Meds
@@ -193,6 +194,8 @@ object Reminders {
 /** The daily check. */
 class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        // A reminder writes a date, so in the format my other apps have by now.
+        SharedSettings.pull(applicationContext)
         Reminders.checkAll(applicationContext)
         Reminders.schedule(applicationContext)
         return Result.success()

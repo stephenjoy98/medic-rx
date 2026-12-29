@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import io.github.stephenjoy98.medicrx.localization.DateFormat
 import io.github.stephenjoy98.medicrx.localization.Dates
+import io.github.stephenjoy98.medicrx.sharing.SharedSetting
+import io.github.stephenjoy98.medicrx.sharing.SharedSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -53,6 +55,10 @@ object Prefs {
     /** Whether the date format's tile was opened: it's marked as new until then. The format itself is in [Dates]. */
     val dateFormatTried: StateFlow<Boolean> = _dateFormatTried
 
+    private val _shareTried = MutableStateFlow(false)
+    /** Whether "Same in all my apps" was ever switched: it's marked as new until then. The switch itself is in [SharedSettings]. */
+    val shareTried: StateFlow<Boolean> = _shareTried
+
     private val _lookUp = MutableStateFlow(true)
     /** Whether barcodes and DINs may be looked up on the internet at all. */
     val lookUp: StateFlow<Boolean> = _lookUp
@@ -97,6 +103,8 @@ object Prefs {
         _reminderTime.value = prefs.getString("reminder_time", null) ?: "09:00"
         _hideOnLock.value = prefs.getBoolean("hide_on_lock", true)
         Dates.format = DateFormat.of(prefs.getString("date_format", null)) ?: DateFormat.ISO
+        SharedSettings.init(prefs, SharedSetting("date_format", { DateFormat.of(it) != null }) { Dates.format = DateFormat.of(it) ?: DateFormat.ISO })
+        _shareTried.value = prefs.getBoolean("same_in_all_apps_tried", false)
         _dateFormatTried.value = prefs.getBoolean("date_format_tried", false)
         _lookUp.value = prefs.getBoolean("look_up", true)
         _share.value = prefs.getBoolean("share", true)
@@ -125,8 +133,8 @@ object Prefs {
     fun setUsualLow(v: String) { _usualLow.value = v; prefs.edit().putString("usual_low", v).apply() }
     fun setReminderTime(v: String) { _reminderTime.value = v; prefs.edit().putString("reminder_time", v).apply() }
     fun setHideOnLock(v: Boolean) { _hideOnLock.value = v; prefs.edit().putBoolean("hide_on_lock", v).apply() }
-    /** Kept with when it was chosen, so that my other apps can tell which choice is the newest once they share it. No time = never chosen. */
-    fun setDateFormat(v: DateFormat) { Dates.format = v; prefs.edit().putString("date_format", v.pattern).putLong("date_format_at", System.currentTimeMillis()).apply() }
+    fun setDateFormat(v: DateFormat) { Dates.format = v; SharedSettings.choose("date_format", v.pattern) }
+    fun setShareTried() { _shareTried.value = true; prefs.edit().putBoolean("same_in_all_apps_tried", true).apply() }
     fun setDateFormatTried() { _dateFormatTried.value = true; prefs.edit().putBoolean("date_format_tried", true).apply() }
     fun setLookUp(v: Boolean) { _lookUp.value = v; prefs.edit().putBoolean("look_up", v).apply() }
 

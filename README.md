@@ -28,7 +28,8 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
 - **Backup** (optional): sign in with Google and your packages, history and pictures are backed up, by hand or by
   themselves, and can be restored on a new phone.
 - **Type it in** without the camera, with notes.
-- **Dates your way**: 2028-01-31, or one of five others in Settings → Localization.
+- **Dates your way**: 2028-01-31, or one of five others in Settings → Localization. My other apps on the same phone take over your choice, as
+  soon as they can do this too; one switch turns that off.
 - Light and dark themes, colours from your wallpaper, Material expressive, a winter theme, and a different vibration for each
   kind of action: the same look as the owner's other apps.
 - Updates itself from GitHub releases (stable, new features only, or beta).
@@ -52,6 +53,7 @@ Your medicines stay on your phone. These are the only things that leave it:
 - **Your backup, only if you sign in**: your packages with their history, notes and pictures, kept in this app's Google Firebase
   project under your account. Its [rules](firestore.rules) let nobody else's account read it. It isn't end-to-end encrypted, so whoever runs the
   project could technically see it. Signed out, nothing is backed up.
+- Any app on the phone can read which date format you chose, unless "Same in all my apps" is off. It stays on the phone.
 - Checks for updates, and the list of my other apps, from GitHub.
 
 Settings → Scanning and lookup turns the lookups off. **A pharmacy's label is never looked up, saved or sent**: a barcode that
