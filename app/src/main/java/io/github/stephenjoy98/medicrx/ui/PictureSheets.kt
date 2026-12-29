@@ -13,6 +13,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -118,9 +121,12 @@ fun PictureSheet(draft: Draft, onDismiss: () -> Unit, open: (Page) -> Unit) {
 
 private const val SQUARE = 800
 
+/** The lines through the middle of a centred picture: the same green in both themes, as it's on a picture. */
+private val CENTRED = androidx.compose.ui.graphics.Color(0xFF2FBF4F)
+
 /**
  * Shows [picture] in a square to pinch and drag; "Use it" makes the square the draft's picture (or whatever [take] does with it), then calls [onUsed]. It can be
- * made smaller than the square too, on white, so all of a long box fits.
+ * made smaller than the square too, on white, so all of a long box fits. Close to the middle it's pulled there ([Centring]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -135,12 +141,16 @@ fun CropSheet(picture: Bitmap, source: String?, onDismiss: () -> Unit, take: (Fi
     var zoom by remember(picture) { mutableFloatStateOf(1f) }
     // In parts of the square's side, so it stays right whatever size the square has.
     var offset by remember(picture) { mutableStateOf(Offset.Zero) }
+    // Where the finger has it, which isn't the same while the picture is pulled to the middle.
+    var held by remember(picture) { mutableStateOf(Offset.Zero) }
 
     fun scale(box: Float) = max(box / w, box / h) * zoom
-    fun clamp(o: Offset): Offset {
-        val x = max(0f, (w * scale(1f) - 1f) / 2)
-        val y = max(0f, (h * scale(1f) - 1f) / 2)
-        return Offset(o.x.coerceIn(-x, x), o.y.coerceIn(-y, y))
+    /** The finger moved the picture to [to]; close to the middle it's pulled there: a tick when it's centred one way, a firmer click once it's centred both ways. */
+    fun move(to: Offset) {
+        held = Offset(Centring.held(to.x, w * scale(1f)), Centring.held(to.y, h * scale(1f)))
+        val next = Offset(Centring.shown(held.x), Centring.shown(held.y))
+        if ((next.x == 0f && offset.x != 0f) || (next.y == 0f && offset.y != 0f)) Haptics.play(context, if (next == Offset.Zero) Haptic.DROP else Haptic.SELECT)
+        offset = next
     }
     fun left(box: Float) = box / 2 - w * scale(box) / 2 + offset.x * box
     fun top(box: Float) = box / 2 - h * scale(box) / 2 + offset.y * box
@@ -152,10 +162,11 @@ fun CropSheet(picture: Bitmap, source: String?, onDismiss: () -> Unit, take: (Fi
             Text("Pinch and drag to fit it in the square", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             androidx.compose.foundation.Canvas(
                 Modifier.align(Alignment.CenterHorizontally).padding(vertical = 16.dp).widthIn(max = 330.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp))
+                    .pointerInput(picture) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false); held = offset } }
                     .pointerInput(picture) {
                         detectTransformGestures { _, pan, by, _ ->
                             zoom = (zoom * by).coerceIn(whole, 6f)
-                            offset = clamp(offset + pan / size.width.toFloat())
+                            move(held + pan / size.width.toFloat())
                         }
                     },
             ) {
@@ -167,6 +178,14 @@ fun CropSheet(picture: Bitmap, source: String?, onDismiss: () -> Unit, take: (Fi
                     val at = size.width * i / 3
                     drawLine(colour, Offset(at, 0f), Offset(at, size.height), wide.toPx())
                     drawLine(colour, Offset(0f, at), Offset(size.width, at), wide.toPx())
+                }
+                // And dashes through the middle, each green once the picture is centred that way.
+                val dashes = PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 7.5.dp.toPx()))
+                val middle = size.width / 2
+                for ((centred, from, to) in listOf(Triple(offset.x == 0f, Offset(middle, 0f), Offset(middle, size.height)), Triple(offset.y == 0f, Offset(0f, middle), Offset(size.width, middle)))) {
+                    val wide = if (centred) 3.dp else 1.5.dp
+                    drawLine(androidx.compose.ui.graphics.Color.Black.copy(alpha = .35f), from, to, (wide + 1.5.dp).toPx(), pathEffect = dashes)
+                    drawLine(if (centred) CENTRED else androidx.compose.ui.graphics.Color.White.copy(alpha = .9f), from, to, wide.toPx(), pathEffect = dashes)
                 }
             }
             if (source != null) Text("From $source", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 14.dp))

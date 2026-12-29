@@ -427,8 +427,14 @@ suite_scan() {
     shot 19c-found 4
     adb shell input swipe 540 1000 540 1000 1500
     expect "Use this picture?"
-    adb shell input swipe 540 1500 640 1500 300
+    # Centred when it opens; dragged off the middle; brought back to about the middle, where it's pulled in.
     shot 19d-fit 1
+    adb shell input swipe 540 1500 680 1500 300
+    shot 19d2-off-centre 1
+    # A slow drag, so the bit lost before it counts as one is always about the same.
+    adb shell input swipe 680 1500 525 1500 1200
+    shot 19d3-pulled-in 1
+    felt DROP
     tap text "Use it"
     shot 19e-found-used 3
     expect "New package"
