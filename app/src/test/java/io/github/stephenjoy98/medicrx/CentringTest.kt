@@ -8,7 +8,7 @@ import org.junit.Test
 class CentringTest {
     @Test fun `close to the middle is the middle, on both sides`() {
         assertEquals(0f, Centring.shown(0.02f), 0f)
-        assertEquals(0f, Centring.shown(-0.03f), 0f)
+        assertEquals(0f, Centring.shown(-0.04f), 0f)
         assertEquals(0.05f, Centring.shown(0.05f), 0f)
         assertEquals(-0.05f, Centring.shown(-0.05f), 0f)
     }

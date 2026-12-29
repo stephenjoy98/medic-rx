@@ -7,8 +7,8 @@ import kotlin.math.abs
  * middle: 0 is centred, 0.5 is on the edge.
  */
 internal object Centring {
-    /** This close to the middle the picture is pulled there: about 10 dp on a phone. */
-    const val NEAR = 0.03f
+    /** This close to the middle the picture is pulled there: about 13 dp on a phone. */
+    const val NEAR = 0.04f
 
     /**
      * How far the middle can go either way with a picture of [size]. A bigger picture never leaves a gap at an edge, a smaller one never sticks out.
