@@ -51,6 +51,10 @@ object Prefs {
     /** Whether barcodes and DINs may be looked up on the internet at all. */
     val lookUp: StateFlow<Boolean> = _lookUp
 
+    private val _share = MutableStateFlow(true)
+    /** Whether product details checked against the box go to the shared list; nothing does without signing in. */
+    val share: StateFlow<Boolean> = _share
+
     // Backup (see cloud/Backup).
     private val _autoBackup = MutableStateFlow(true)
     val autoBackup: StateFlow<Boolean> = _autoBackup
@@ -87,6 +91,7 @@ object Prefs {
         _reminderTime.value = prefs.getString("reminder_time", null) ?: "09:00"
         _hideOnLock.value = prefs.getBoolean("hide_on_lock", true)
         _lookUp.value = prefs.getBoolean("look_up", true)
+        _share.value = prefs.getBoolean("share", true)
         _autoBackup.value = prefs.getBoolean("auto_backup", true)
         _backupEveryHours.value = prefs.getInt("backup_every_hours", 24)
         _backupPictures.value = prefs.getBoolean("backup_pictures", true)
@@ -113,6 +118,12 @@ object Prefs {
     fun setReminderTime(v: String) { _reminderTime.value = v; prefs.edit().putString("reminder_time", v).apply() }
     fun setHideOnLock(v: Boolean) { _hideOnLock.value = v; prefs.edit().putBoolean("hide_on_lock", v).apply() }
     fun setLookUp(v: Boolean) { _lookUp.value = v; prefs.edit().putBoolean("look_up", v).apply() }
+
+    fun setShare(v: Boolean) { _share.value = v; prefs.edit().putBoolean("share", v).apply() }
+
+    /** Changes in the shared list that were answered on this phone, so each is only shown until then. */
+    fun isSettled(change: String) = change in prefs.getStringSet("settled", null).orEmpty()
+    @Synchronized fun settle(change: String) { prefs.edit().putStringSet("settled", prefs.getStringSet("settled", null).orEmpty() + change).apply() }
 
     fun setAutoBackup(v: Boolean) { _autoBackup.value = v; prefs.edit().putBoolean("auto_backup", v).apply() }
     fun setBackupEveryHours(v: Int) { _backupEveryHours.value = v; prefs.edit().putInt("backup_every_hours", v).apply() }

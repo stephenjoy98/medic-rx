@@ -49,6 +49,7 @@ object Account {
         FirebaseGate.auth.signOut()
         // The next person to sign in may be someone else, whose backup this isn't.
         Prefs.setBackupDone(0, 0, 0)
+        ShareWorker.clear(context)
         forgetAccountPicture(context)
         runCatching { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }
     }

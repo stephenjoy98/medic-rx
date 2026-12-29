@@ -49,10 +49,11 @@ import kotlin.math.roundToInt
 /** A new file for a draft's picture; Meds copies it when the package is saved, and the folder is emptied at the next start. */
 fun draftFile(context: Context, name: String): File = File(File(context.cacheDir, "drafts").apply { mkdirs() }, "$name-${System.nanoTime()}.jpg")
 
-/** "Picture of …": the ways to give the draft a picture, or take it away. [open] goes to the pages for icons and Google Images. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** A photo from the camera or from the phone's own: [crop] is one that was taken or chosen, ready to be fitted with [CropSheet]. */
+class Photos(val crop: Bitmap?, val problem: String?, val take: () -> Unit, val choose: () -> Unit, val forget: () -> Unit)
+
 @Composable
-fun PictureSheet(draft: Draft, onDismiss: () -> Unit, open: (Page) -> Unit) {
+fun rememberPhotos(): Photos {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var crop by remember { mutableStateOf<Bitmap?>(null) }
@@ -82,6 +83,17 @@ fun PictureSheet(draft: Draft, onDismiss: () -> Unit, open: (Page) -> Unit) {
     }
     // An app that names the camera permission needs it even to open the phone's own camera app.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) shoot() else problem = "The camera is off for MedicRx, in Android's settings" }
+    return Photos(crop, problem, take = {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) shoot() else ask.launch(Manifest.permission.CAMERA)
+    }, choose = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, forget = { crop = null })
+}
+
+/** "Picture of …": the ways to give the draft a picture, or take it away. [open] goes to the pages for icons and Google Images. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PictureSheet(draft: Draft, onDismiss: () -> Unit, open: (Page) -> Unit) {
+    val from = rememberPhotos()
+    val problem = from.problem
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
@@ -89,12 +101,10 @@ fun PictureSheet(draft: Draft, onDismiss: () -> Unit, open: (Page) -> Unit) {
             Text(problem ?: "Only for you to tell packages apart in the list", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp, bottom = 14.dp),
                 color = if (problem == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
             val rows = buildList<@Composable () -> Unit> {
-                add { SettingRow(R.drawable.ic_photo_camera, "Take a photo", "Of your own box", chevron = true, onClick = {
-                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) shoot() else ask.launch(Manifest.permission.CAMERA)
-                }) }
+                add { SettingRow(R.drawable.ic_photo_camera, "Take a photo", "Of your own box", chevron = true, onClick = from.take) }
                 add { SettingRow(R.drawable.ic_image_search, "Find on Google Images", if (draft.name.isBlank()) "Type its name first" else "Press and hold a picture to use it", enabled = draft.name.isNotBlank(),
                     chevron = true, onClick = if (draft.name.isBlank()) null else ({ onDismiss(); open(Page.FindPicture) })) }
-                add { SettingRow(R.drawable.ic_photo_library, "Choose from your photos", chevron = true, onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) }
+                add { SettingRow(R.drawable.ic_photo_library, "Choose from your photos", chevron = true, onClick = from.choose) }
                 add { SettingRow(R.drawable.ic_palette, "Use an icon", "12 kinds, in any colour", chevron = true, onClick = { onDismiss(); open(Page.Icon) }) }
                 if (draft.picture != null) add { SettingRow(R.drawable.ic_delete, "Remove the picture", onClick = { Drafts.edit { copy(picture = null) }; onDismiss() }) }
             }
@@ -103,18 +113,18 @@ fun PictureSheet(draft: Draft, onDismiss: () -> Unit, open: (Page) -> Unit) {
             }
         }
     }
-    crop?.let { bmp -> CropSheet(bmp, null, onDismiss = { crop = null }) { crop = null; onDismiss() } }
+    from.crop?.let { bmp -> CropSheet(bmp, null, onDismiss = from.forget) { from.forget(); onDismiss() } }
 }
 
 private const val SQUARE = 800
 
 /**
- * Shows [picture] in a square to pinch and drag; "Use it" makes the square the draft's picture, then calls [onUsed]. It can be
+ * Shows [picture] in a square to pinch and drag; "Use it" makes the square the draft's picture (or whatever [take] does with it), then calls [onUsed]. It can be
  * made smaller than the square too, on white, so all of a long box fits.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CropSheet(picture: Bitmap, source: String?, onDismiss: () -> Unit, onUsed: () -> Unit) {
+fun CropSheet(picture: Bitmap, source: String?, onDismiss: () -> Unit, take: (File) -> Unit = { f -> Drafts.edit { copy(picture = f) } }, onUsed: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val image = remember(picture) { picture.asImageBitmap() }
@@ -171,7 +181,7 @@ fun CropSheet(picture: Bitmap, source: String?, onDismiss: () -> Unit, onUsed: (
                             Canvas(out).apply { drawColor(android.graphics.Color.WHITE); drawBitmap(picture, m, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)) }
                             draftFile(context, "square").also { f -> f.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 90, it) }; out.recycle() }
                         }
-                        Drafts.edit { copy(picture = f) }
+                        take(f)
                         Haptics.play(context, Haptic.CONFIRM)
                         onUsed()
                     }

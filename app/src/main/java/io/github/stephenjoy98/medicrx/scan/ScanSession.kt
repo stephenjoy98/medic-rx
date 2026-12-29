@@ -3,9 +3,12 @@ package io.github.stephenjoy98.medicrx.scan
 import android.content.Context
 import io.github.stephenjoy98.common.haptics.Haptic
 import io.github.stephenjoy98.common.haptics.Haptics
+import io.github.stephenjoy98.medicrx.cloud.Listed
+import io.github.stephenjoy98.medicrx.cloud.SharedList
 import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.lookup.Answer
 import io.github.stephenjoy98.medicrx.lookup.DrugInfo
+import io.github.stephenjoy98.medicrx.lookup.Facts
 import io.github.stephenjoy98.medicrx.lookup.HealthCanada
 import io.github.stephenjoy98.medicrx.lookup.Lookups
 import io.github.stephenjoy98.medicrx.lookup.ProductInfo
@@ -31,7 +34,17 @@ import java.net.URL
 import java.time.LocalDate
 
 /** Which side of the package the camera looks for. */
-enum class ScanStep { BARCODE, DATE }
+enum class ScanStep {
+    BARCODE,
+    /** Every other code on the box, for a product the shared list doesn't have yet. */
+    CODES,
+    DATE,
+    /** Only a barcode number, for a page that wants one: nothing is looked up. */
+    ONE,
+}
+
+/** A code found on the box and what it held. [ask] is a product number that may be this product's: only [taken] if the person says so. */
+data class BoxCode(val key: String, val title: String, val held: String, val useful: Boolean, val ask: String? = null, val taken: Boolean = false)
 
 /** What the camera looks for once the barcode is read, and what to point it at. */
 enum class Look(val hint: String) {
@@ -47,6 +60,12 @@ data class ScanState(
     /** The newest package here with the same number; its checked details are used before asking anyone. */
     val known: MedPackage? = null,
     val product: ProductInfo? = null,
+    val listed: Listed? = null,
+    /** The shared list was asked and doesn't have it. */
+    val first: Boolean = false,
+    val codes: List<BoxCode> = emptyList(),
+    /** Other numbers this product has. */
+    val otherGtins: Set<String> = emptySet(),
     val picture: File? = null,
     val lookingUp: Boolean = false,
     /** Why the barcode's name isn't here: not known, no connection, or looking up is off. */
@@ -68,13 +87,13 @@ data class ScanState(
     val size: Pair<Double, String>? = null,
 ) {
     /** The earlier package, if it has the same barcode: then it's the same size too. A DIN is the medicine, not the package. */
-    val twin: MedPackage? get() = known?.takeIf { gtin != null && it.upc == gtin }
+    val twin: MedPackage? get() = known?.takeIf { gtin != null && it.hasCode(gtin) }
 
     /** What's still to be read off the box, in the order it's asked for. */
     val missing: List<Look> get() = Look.entries.filter {
-        when (it) { Look.EXPIRY -> expiry == null; Look.SIZE -> size == null && twin == null; Look.DIN -> din == null; Look.LOT -> lot == null }
+        when (it) { Look.EXPIRY -> expiry == null; Look.SIZE -> size == null && twin == null && listed?.facts?.size == null; Look.DIN -> din == null; Look.LOT -> lot == null }
     }
-    val name: String? get() = known?.name ?: product?.title ?: drug?.brand
+    val name: String? get() = known?.name ?: listed?.facts?.name ?: product?.title ?: drug?.brand
 }
 
 /** One go at scanning a package, from its barcode to the draft that's checked. */
@@ -95,12 +114,16 @@ object ScanSession {
     /** A barcode the camera sees. The first good one is taken; the rest are ignored until [reset] or [rescan]. */
     fun onBarcode(context: Context, kind: Symbology, raw: String) {
         val s = state.value
-        if (s.step != ScanStep.BARCODE || s.gtin != null || s.privateLabel) return
+        if (s.step == ScanStep.CODES) return onCode(context, kind, raw)
+        if (s.step != ScanStep.BARCODE && s.step != ScanStep.ONE) return
+        // On most boxes a QR code is a website, and a carton's code isn't the one to look up.
+        if (kind == Symbology.QR || kind == Symbology.ITF || s.gtin != null || s.privateLabel) return
         when (val code = Codes.read(kind, raw)) {
             null -> {}
             Code.Private -> { state.update { it.copy(privateLabel = true) }; Haptics.play(context, Haptic.WARNING) }
             is Code.Product -> {
                 Haptics.play(context, Haptic.CONFIRM)
+                if (s.step == ScanStep.ONE) { state.update { it.copy(gtin = code.gtin) }; return }
                 val known = Meds.known(code.gtin).firstOrNull()
                 state.update { it.copy(gtin = code.gtin, known = known, expiry = code.expiry, expiryText = null, lot = code.lot, lotFromBarcode = code.lot != null, din = it.din ?: known?.din?.ifEmpty { null }) }
                 if (known == null) lookUp(context.applicationContext, code.gtin)
@@ -108,13 +131,71 @@ object ScanSession {
         }
     }
 
+    /** Another code on the same box: its date and lot are used if it's for this product, and it's said what it held. */
+    private fun onCode(context: Context, kind: Symbology, raw: String) {
+        val s = state.value
+        val gtin = s.gtin ?: return
+        val label = when (kind) { Symbology.DATA_MATRIX -> "Data Matrix"; Symbology.QR -> "QR code"; Symbology.CODE_128 -> "Long barcode"; Symbology.ITF -> "Carton barcode"; else -> "Barcode" }
+        val found = when (val code = Codes.read(kind, raw)) {
+            null -> return
+            // A private code's content isn't kept, not even to know it again, so there's one line for each kind.
+            Code.Private -> Codes.site(raw).takeIf { kind == Symbology.QR }?.let { BoxCode("site:$it", "QR code: a website", "$it · not opened, nothing to use in it", false) }
+                ?: BoxCode("private:$kind", label, "Not a product's number, so it isn't kept", false)
+            is Code.Product -> {
+                val dated = listOfNotNull(code.expiry?.let { "Expiry " + it.format(DAY) }, code.lot?.let { "Lot $it" }).joinToString(" · ")
+                when {
+                    code.gtin == gtin && dated.isEmpty() -> return
+                    code.gtin == gtin || Codes.sameItem(gtin, code.gtin) -> {
+                        state.update {
+                            it.copy(
+                                expiry = it.expiry ?: code.expiry, lot = it.lot ?: code.lot, lotFromBarcode = it.lotFromBarcode || (it.lot == null && code.lot != null),
+                                otherGtins = if (code.gtin == gtin) it.otherGtins else it.otherGtins + code.gtin,
+                            )
+                        }
+                        BoxCode(code.gtin + kind + dated, if (code.gtin == gtin) label else "Carton barcode", dated.ifEmpty { "The same product, so it's found by this one too" }, true)
+                    }
+                    // Another product's box may be in the picture, so its date isn't used either.
+                    else -> BoxCode(code.gtin, "$label ${code.gtin}", "Another number. Switch it on if it's on this same box.", false, ask = code.gtin)
+                }
+            }
+        }
+        if (s.codes.any { it.key == found.key }) return
+        state.update { it.copy(codes = it.codes + found) }
+        Haptics.play(context, if (found.useful) Haptic.CONFIRM else Haptic.TAP)
+    }
+
+    /** The person says a code with another number is ([on]) or isn't on this box. */
+    fun onAnother(code: BoxCode, on: Boolean) = state.update { s ->
+        val n = code.ask ?: return@update s
+        s.copy(codes = s.codes.map { if (it.key == code.key) it.copy(taken = on) else it }, otherGtins = if (on) s.otherGtins + n else s.otherGtins - n)
+    }
+
+    /** On to every other code on the box. */
+    fun toCodes() = state.update {
+        val main = BoxCode("main", "Barcode ${it.gtin}", listOfNotNull("Which product it is", it.expiry?.let { d -> "Expiry " + d.format(DAY) }, it.lot?.let { l -> "Lot $l" }).joinToString(" · "), true)
+        it.copy(step = ScanStep.CODES, codes = it.codes.ifEmpty { listOf(main) })
+    }
+
+    /** For a page that only wants a barcode's number. */
+    fun one() { reset(); state.update { it.copy(step = ScanStep.ONE) } }
+
     /** Back to looking for a barcode. */
-    fun rescan() = reset()
+    fun rescan() { if (state.value.step == ScanStep.ONE) one() else reset() }
 
     private fun lookUp(context: Context, gtin: String) {
         if (!Prefs.lookUp.value) { state.update { it.copy(productNote = "Looking up is off in Settings. Type its name on the next page.") }; return }
         state.update { it.copy(lookingUp = true) }
         scope.launch {
+            if (Facts.shareable(gtin) && SharedList.canAsk(context)) when (val a = SharedList.ask(gtin)) {
+                is Answer.Found -> {
+                    val l = a.value
+                    state.update { it.copy(lookingUp = false, listed = l, din = it.din ?: l.facts.din.ifEmpty { null }, productNote = "From the MedicRx list. ${l.checkedBy} checked it against their box.") }
+                    l.picture?.let { p -> keep(context, p)?.let { f -> state.update { it.copy(picture = f) } } }
+                    return@launch
+                }
+                Answer.Unknown -> state.update { it.copy(first = true) }
+                is Answer.Failed -> {}
+            }
             val answer = Lookups.products.byGtin(gtin)
             state.update {
                 when (answer) {
@@ -125,6 +206,12 @@ object ScanSession {
             }
             if (answer is Answer.Found) fetchPicture(context, answer.value.images)?.let { f -> state.update { it.copy(picture = f) } }
         }
+    }
+
+    /** The list's picture as a file for the draft. */
+    private suspend fun keep(context: Context, jpeg: ByteArray): File? = withContext(Dispatchers.IO) {
+        val f = File(File(context.cacheDir, "drafts").apply { mkdirs() }, "listed-${System.nanoTime()}.jpg")
+        runCatching { if (Pictures.saveJpeg({ ByteArrayInputStream(jpeg) }, f, maxSide = 800)) f else null }.getOrNull()
     }
 
     /** The first of the product's pictures that can be had; they're on shops' sites, where some are gone. */
@@ -198,24 +285,27 @@ object ScanSession {
         val from = mutableMapOf<From, String>()
         fun <T> pick(field: From, vararg options: Pair<T?, String>): T? = options.firstOrNull { it.first != null }?.also { from[field] = it.second }?.first
         fun String?.some() = this?.ifBlank { null }
-        val name = pick(From.NAME, k?.name to EARLIER, s.product?.title to BARCODE, s.drug?.brand.some() to CANADA)
-        val ingredients = pick(From.INGREDIENTS, s.drug?.ingredients?.ifEmpty { null } to CANADA, k?.ingredients?.ifEmpty { null } to EARLIER)
+        val name = pick(From.NAME, k?.name to EARLIER, s.listed?.facts?.name to LIST, s.product?.title to BARCODE, s.drug?.brand.some() to CANADA)
+        val ingredients = pick(From.INGREDIENTS, s.drug?.ingredients?.ifEmpty { null } to CANADA, k?.ingredients?.ifEmpty { null } to EARLIER, s.listed?.facts?.parts?.ifEmpty { null } to LIST)
         val twin = s.twin
-        val size = pick(From.SIZE, s.size?.first to BOX, twin?.size to EARLIER, s.product?.size to BARCODE)
+        val size = pick(From.SIZE, s.size?.first to BOX, twin?.size to EARLIER, s.listed?.facts?.size to LIST, s.product?.size to BARCODE)
+        if (s.din != null && s.din == s.listed?.facts?.din) from[From.DIN] = LIST
         if (s.expiry != null) from[From.EXPIRY] = s.expiryText?.let { "Read from the box: $it" } ?: BARCODE
         val shown = size?.let(Amounts::show).orEmpty()
         return Draft(
             scanned = true, name = name.orEmpty(), ingredients = ingredients.orEmpty(), din = s.din.orEmpty(),
             upc = s.gtin.orEmpty(), lot = s.lot ?: s.lotAsk?.first.orEmpty(), lotAsk = s.lotAsk?.second, expiry = s.expiry, size = shown, left = shown,
-            unit = s.size?.second ?: twin?.unit ?: s.product?.unit ?: k?.unit ?: Amounts.UNITS.first(),
+            unit = s.size?.second ?: twin?.unit ?: s.listed?.facts?.unit?.ifEmpty { null } ?: s.product?.unit ?: k?.unit ?: Amounts.UNITS.first(),
             lowAt = twin?.let { Amounts.show(it.lowAt) } ?: Prefs.usualLow.value,
             picture = s.picture ?: k?.let(Meds::picture),
-            askDin = s.din != null && s.drug == null && ingredients == null && Prefs.lookUp.value, from = from,
+            askDin = s.din != null && s.drug == null && ingredients == null && Prefs.lookUp.value, from = from, listed = s.listed, codes = s.otherGtins.toList(),
         )
     }
 
     private const val BOX = "Read from the box"
     private const val BARCODE = "From the barcode"
+    private const val LIST = "MedicRx list"
+    private val DAY = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy")
     private const val CANADA = "Health Canada"
     private const val EARLIER = "From your other package"
     private const val MAX_PICTURE = 6_000_000

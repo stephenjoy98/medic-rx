@@ -6,7 +6,7 @@
 #
 #   tools/emulator-smoke.sh <debug.apk> <version> [output dir] [suite]
 #
-# suite = scan, medicines, app, backup or all (default). backup needs Firebase's own emulators on this computer:
+# suite = scan, medicines, app, backup, shared or all (default). backup and shared need Firebase's own emulators on this computer:
 #   npx firebase-tools emulators:start --only auth,firestore --project demo-medicrx
 # CI runs the suites at the same time, each on its own emulator (app-common docs/CI.md); screenshot names don't
 # overlap, so they can share one folder.
@@ -245,7 +245,7 @@ suite_scan() {
     shot 01-empty 4
     # Its first answer is an error, so the DIN is only filled in if the form asks again.
     fake_services
-    adb shell am start -n "$PKG/.ui.MainActivity" --es drug_api http://10.0.2.2:8092 > /dev/null
+    adb shell am start -n "$PKG/.ui.MainActivity" --es drug_api http://10.0.2.2:8092 --ez no_list true > /dev/null
     sleep 1
     tap desc "Scan a package"
     shot 02-scan 4
@@ -444,6 +444,8 @@ swipe_card() {
 # Suite medicines: a full list, filters, search, using some with undo, correcting, reminders, deleting; light theme.
 suite_medicines() {
     seed
+    # Not the real shared list: what people add to it must not change what this sees.
+    adb shell am start -n "$PKG/.ui.MainActivity" --ez no_list true > /dev/null
     shot 20-list 3
     expect "Expired"
     # Held partly open to either side: Use, or Discard for what has expired. Tapping the card closes it.
@@ -715,11 +717,175 @@ suite_backup() {
     expect "Sign in with Google"
 }
 
+# Writes the document $1 with the fields $2 (Firestore's JSON) as the test database's owner, whom no rules hold back.
+put_doc() { curl -s -o /dev/null -X PATCH -H "Authorization: Bearer owner" -H "Content-Type: application/json" "$FIRESTORE/documents/$1" -d "{\"fields\": $2}"; }
+
+# Waits (up to 40 s, as sending waits for Android's scheduler) until the document $1 contains $2.
+doc_has() {
+    local try got
+    for try in $(seq 20); do
+        got=$(curl -s -H "Authorization: Bearer owner" "$FIRESTORE/documents/$1" | tr -d '\n')
+        case "$got" in *"$2"*) note "ok: $1 has $2"; return ;; esac
+        sleep 2
+    done
+    note "FAILED: $1 hasn't $2: $(echo "$got" | tr -s ' ' | cut -c1-900)"; FAILED=1
+}
+
+# Suite shared: the shared product list, in a Firebase of the test's own: found in it, corrected, first to scan, suggesting, agreeing.
+suite_shared() {
+    local FIRESTORE='http://127.0.0.1:8080/v1/projects/demo-medicrx/databases/(default)' code other
+    local P=products/062600388926 facts
+    curl -s -o /dev/null http://127.0.0.1:8080/ || { note "FAILED: the Firebase emulators aren't running, so the shared list wasn't tested"; FAILED=1; return; }
+    curl -s -o /dev/null -X DELETE 'http://127.0.0.1:8080/emulator/v1/projects/demo-medicrx/databases/(default)/documents'
+    facts='"parts":{"stringValue":"[{\"name\":\"Famotidine\",\"strength\":\"20 mg\"}]"},"size":{"stringValue":"80 tablets"},"din":{"stringValue":"02273357"},"n":{"integerValue":"4"}'
+    put_doc $P "{\"name\":{\"stringValue\":\"Maximum Strength Pepcid AC\"},$facts,\"s\":{\"mapValue\":{}}}"
+    fake_services
+    adb shell am force-stop "$PKG"
+    adb shell "run-as $PKG sh -c 'mkdir -p files; touch files/test-firebase'"
+    adb shell am start -W -n "$PKG/.ui.MainActivity" --es drug_api http://10.0.2.2:8092 > /dev/null
+
+    # Asking needs no account.
+    tap desc "Scan a package"
+    look_at barcode
+    expect "4 people checked it against their box"
+    expect "Famotidine 20 mg · 80 tablets"
+    shot 80-from-the-list 2
+    tap desc "Close"
+    adb shell am start -n "$PKG/.ui.MainActivity" --ez sign_in true > /dev/null
+    sleep 3
+
+    # A name put right is only suggested.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at date
+    tap text "Yes, that's it"
+    tap text "Check it"
+    expect "MedicRx list"
+    shot 81-check 2
+    adb shell input swipe 540 1700 540 700 300
+    tap_scrolling text "Help others who scan this"
+    expect "Your change to" not
+    # That tap turned it off; on again.
+    tap text "Help others who scan this"
+    shot 82-help 2
+    adb shell input swipe 540 700 540 1700 300
+    adb shell input swipe 540 700 540 1700 300
+    tap text "Maximum Strength Pepcid AC"
+    adb shell input keyevent KEYCODE_MOVE_END
+    adb shell input text "%sNew"
+    back
+    expect "You changed this"
+    shot 83-corrected 1
+    adb shell input swipe 540 1700 540 500 300
+    adb shell input swipe 540 1700 540 500 300
+    expect "Your change to the name is suggested to others"
+    shot 84-suggested 1
+    tap text "Save"
+    expect "Expires 30 September 2028"
+    doc_has $P/ideas "Maximum Strength Pepcid AC New"
+    doc_has $P '"stringValue": "Maximum Strength Pepcid AC"'
+    doc_has $P '"integerValue": "4"'
+    # Nothing of the package itself, and nobody's name.
+    other=$(curl -s -H "Authorization: Bearer owner" "$FIRESTORE/documents/$P"; curl -s -H "Authorization: Bearer owner" "$FIRESTORE/documents/$P/ideas")
+    if echo "$other" | grep -q "K23A17\|2028\|tester"; then note "FAILED: the list has the lot, the date or the person"; FAILED=1; else note "ok: no lot, date or person in the list"; fi
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$FIRESTORE/documents/products")
+    if [ "$code" = 403 ]; then note "ok: nobody can list the products"; else note "FAILED: listing the products answered $code"; FAILED=1; fi
+
+    # Someone else's suggestion, agreed with: that makes two.
+    other=$(printf 'name|maximumstrengthpepcidacplus' | sha256sum | cut -c1-32)
+    put_doc "$P/ideas/$other" '{"f":{"stringValue":"name"},"v":{"stringValue":"Maximum Strength Pepcid AC Plus"},"n":{"integerValue":"1"}}'
+    tap_scrolling text "Suggest a change"
+    expect "What changed?"
+    expect "New name: Maximum Strength Pepcid AC Plus"
+    expect "1 person says so, you too"
+    shot 85-suggest 2
+    adb shell input swipe 540 1700 540 700 300
+    tap text "Mine too"
+    shot 86-agreed 1
+    doc_has $P '"stringValue": "Maximum Strength Pepcid AC Plus"'
+    # Back on the package: the list's new name is offered, not taken over by itself.
+    back
+    back
+    tap text "Maximum Strength Pepcid AC New"
+    expect "Now called Maximum Strength Pepcid AC Plus"
+    shot 87-now-called 2
+    tap text "Use the new one"
+    expect "Also called Maximum Strength Pepcid AC New"
+    expect "Now called" not
+    shot 88-renamed 2
+
+    # A suggestion of one's own.
+    tap_scrolling text "Suggest a change"
+    tap text "It has a new name"
+    tap text "New name"
+    adb shell input text "Pepcid%sNow"
+    back
+    shot 89-new-name 2
+    adb shell input swipe 540 1700 540 900 300
+    tap text "The barcode is the same"
+    expect "The new barcode"
+    shot 90-new-barcode 1
+    tap text "The barcode is the same"
+    adb shell input swipe 540 900 540 1700 300
+    tap text "Send"
+    expect "Suggested. The list takes it"
+    shot 91-sent 1
+    doc_has $P/ideas "Pepcid Now"
+    tap text "A detail is wrong"
+    shot 92-detail 2
+    tap desc "Close"
+    back
+    expect "Pepcid Now"
+    back
+
+    # The first to scan one: every other code on the box, then it's in the list, under its carton's number too.
+    tap desc "Scan a package"
+    look_at first
+    expect "You're the first to scan this one."
+    shot 93-first 4
+    tap text "Scan the other codes"
+    look_at codes
+    expect "4 codes found"
+    expect "Expiry 30 September 2028 · Lot K23A17"
+    expect "example.ca · not opened"
+    expect "found by this one too"
+    shot 94-codes 2
+    tap text "Done"
+    expect "30 September 2028"
+    tap text "Check it"
+    tap text "Name"
+    adb shell input text "Cold%sand%ssinus"
+    back
+    tap_scrolling text "How many"
+    adb shell input text "40"
+    back
+    tap text "Save"
+    expect "Expires 30 September 2028"
+    doc_has products/099999123456 "Cold and sinus"
+    doc_has products/10099999123453 "40 tablets"
+    back
+    tap text "Search name, ingredient or DIN"
+    adb shell input text "AC%sNew"
+    expect "Pepcid Now"
+    shot 95-found-by-old-name 1
+    back
+    tap desc "Clear"
+
+    tap desc "Settings"
+    tap text "Scanning and lookup"
+    expect "Help others who scan the same"
+    shot 96-settings 2
+    adb shell input swipe 540 1700 540 700 300
+    shot 97-settings-lower 1
+}
+
 case "$SUITE" in
     scan) suite_scan ;;
     medicines) suite_medicines ;;
     app) suite_app ;;
     backup) suite_backup ;;
+    shared) suite_shared ;;
     all) suite_app; suite_scan; suite_medicines ;;
     *) note "Unknown suite: $SUITE"; exit 2 ;;
 esac

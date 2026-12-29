@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,7 +31,9 @@ import io.github.stephenjoy98.common.settings.TiledCard
 import io.github.stephenjoy98.common.theme.spatialSpring
 import io.github.stephenjoy98.common.ui.SwipeSnackbarHost
 import io.github.stephenjoy98.medicrx.R
+import io.github.stephenjoy98.medicrx.cloud.SharedList
 import io.github.stephenjoy98.medicrx.data.Prefs
+import io.github.stephenjoy98.medicrx.lookup.Facts
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.Meds
@@ -86,6 +89,9 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
     val p = all.firstOrNull { it.id == id }
     if (p == null) { LaunchedEffect(Unit) { onBack() }; return }
     val uses by remember(id) { Meds.dao.uses(id) }.collectAsStateWithLifecycle(emptyList())
+    val context = LocalContext.current
+    val lookUp by Prefs.lookUp.collectAsStateWithLifecycle()
+    val listOn = remember(lookUp) { SharedList.canAsk(context) }
     val soonDays by Prefs.soonDays.collectAsStateWithLifecycle()
     val today = rememberToday()
     val scope = rememberCoroutineScope()
@@ -137,6 +143,7 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
                 MedImage(Meds.picture(p), Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)), targetPx = 240)
                 Column(Modifier.padding(start = 16.dp)) {
                     Text(p.name, style = MaterialTheme.typography.titleLarge)
+                    p.otherNames.lines().filter { it.isNotBlank() }.joinToString(", ").ifEmpty { null }?.let { Text("Also called $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     substance(p).ifEmpty { null }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
@@ -149,6 +156,7 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
                     }
                 }
             }
+            ChangedCard(p)
             TiledCard(Modifier.padding(horizontal = 12.dp)) {
                 Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Ring(p, Mark.LOW in marks)
@@ -170,6 +178,9 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
                 val numbers = listOf("DIN" to p.din, "Lot" to p.lot).filter { it.second.isNotEmpty() }.joinToString(" · ") { "${it.first} ${it.second}" }
                 val upc = p.upc.takeIf { it.isNotEmpty() }?.let { "UPC $it" }
                 if (numbers.isNotEmpty() || upc != null) tile { SettingRow(R.drawable.ic_tag, numbers.ifEmpty { upc!! }, upc.takeIf { numbers.isNotEmpty() }) }
+                if (Facts.shareable(p.upc) && listOn) tile {
+                    SettingRow(R.drawable.ic_edit_note, "Suggest a change", "New name, picture or version", onClick = { open(Page.Suggest(p.id)) }, chevron = true)
+                }
                 if (p.notes.isNotEmpty()) tile { SettingRow(R.drawable.ic_notes, "Notes", p.notes) }
             }
             val others = all.filter { it.sameProduct(p) }

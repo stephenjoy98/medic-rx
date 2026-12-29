@@ -1,6 +1,9 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import io.github.stephenjoy98.medicrx.cloud.Listed
 import io.github.stephenjoy98.medicrx.data.Prefs
+import io.github.stephenjoy98.medicrx.lookup.Fact
+import io.github.stephenjoy98.medicrx.lookup.Facts
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.store.Ingredient
 import io.github.stephenjoy98.medicrx.store.MedPackage
@@ -12,7 +15,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 /** The fields that say under them where their value came from. */
-enum class From { NAME, INGREDIENTS, EXPIRY, SIZE }
+enum class From { NAME, INGREDIENTS, EXPIRY, SIZE, DIN }
 
 /** Boxes on the form that want the person's attention, and so are yellow. */
 enum class Need { NAME, EXPIRY, SIZE, LEFT, DIN, LOT }
@@ -40,12 +43,22 @@ data class Draft(
     val askDin: Boolean = false,
     val from: Map<From, String> = emptyMap(),
     val changed: Boolean = false,
+    /** What the shared list says about it, to see what the person put right. */
+    val listed: Listed? = null,
+    /** The other barcodes on the box that are this product's too. */
+    val codes: List<String> = emptyList(),
 ) {
     val sizeValue get() = Amounts.read(size)?.takeIf { it > 0 }
     val leftValue get() = Amounts.read(left)
     val lowValue get() = if (lowAt.isBlank()) 0.0 else Amounts.read(lowAt)
     val tooMany get() = (leftValue ?: 0.0) > (sizeValue ?: Double.MAX_VALUE)
     val dinOk get() = din.isEmpty() || (din.length == 8 && din.all { it in '0'..'9' })
+
+    /** What may go to the shared list: about the product, nothing about this package. */
+    val facts get() = Facts(name, ingredients, sizeValue, unit, din)
+
+    /** What's different here from the shared list. */
+    val corrected: List<Fact> get() = listed?.let { l -> facts.texts().filter { (f, v) -> l.texts[f]?.let { Facts.plain(f, it) == Facts.plain(f, v) } != true }.keys.toList() }.orEmpty()
 
     val needs: Set<Need> get() = buildSet {
         if (name.isBlank()) add(Need.NAME)
@@ -67,7 +80,7 @@ data class Draft(
         val p = MedPackage(
             id = id, name = name.trim(), ingredients = ingredients, din = din, upc = upc.trim(),
             image = if (picture == null) null else old?.image, size = checkNotNull(sizeValue), left = checkNotNull(leftValue), unit = unit, expiry = date, lot = lot.trim(),
-            lowAt = checkNotNull(lowValue), notes = notes.trim(), createdAt = old?.createdAt ?: now, updatedAt = now,
+            lowAt = checkNotNull(lowValue), notes = notes.trim(), codes = codes.filter { it != upc.trim() }.distinct().joinToString(" "), otherNames = old?.otherNames.orEmpty(), createdAt = old?.createdAt ?: now, updatedAt = now,
         )
         // A new date is told about anew; the same one isn't told twice. The same goes for the low level.
         return if (old == null) p else p.copy(
@@ -80,7 +93,7 @@ data class Draft(
         fun of(p: MedPackage) = Draft(
             id = p.id, editing = p, name = p.name, ingredients = p.ingredients, din = p.din, upc = p.upc, lot = p.lot,
             notes = p.notes, expiry = p.expiryDate, size = Amounts.show(p.size), unit = p.unit, left = Amounts.show(p.left),
-            lowAt = Amounts.show(p.lowAt), leftTouched = true, picture = Meds.picture(p),
+            lowAt = Amounts.show(p.lowAt), leftTouched = true, picture = Meds.picture(p), codes = p.codes.split(' ').filter { it.isNotEmpty() },
         )
     }
 }

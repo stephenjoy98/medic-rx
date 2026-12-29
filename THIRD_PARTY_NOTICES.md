@@ -9,7 +9,7 @@ MedicRx is licensed under GPL-3.0-or-later (see LICENSE and NOTICE). It includes
 | AndroidX: Core, Activity, Lifecycle, CameraX, Room, WorkManager, ExifInterface, Compose (UI, Foundation, Material 3) | Apache-2.0 | App framework, camera, database, interface |
 | Kotlin standard library, kotlinx.coroutines | Apache-2.0 | Language runtime |
 | ML Kit [barcode scanning](https://developers.google.com/ml-kit/vision/barcode-scanning) and [text recognition](https://developers.google.com/ml-kit/vision/text-recognition/v2) (bundled models) | [ML Kit Terms of Service](https://developers.google.com/ml-kit/terms) | Reading barcodes and print, on the phone |
-| [Firebase](https://firebase.google.com) Authentication and Cloud Firestore SDKs | Apache-2.0 (SDK); [Firebase Terms of Service](https://firebase.google.com/terms) | Sign-in and backup, only when signed in |
+| [Firebase](https://firebase.google.com) Authentication and Cloud Firestore SDKs | Apache-2.0 (SDK); [Firebase Terms of Service](https://firebase.google.com/terms) | Sign-in, backup and the shared product list |
 | AndroidX Credentials, [Google Identity](https://developers.google.com/identity) (googleid), Google Play services auth | Apache-2.0 (Credentials); [Android SDK Licence](https://developer.android.com/studio/terms) | Google's sign-in sheet |
 | [Guava](https://github.com/google/guava) 32.1.3 | Apache-2.0 | Needed by Firestore and CameraX |
 | [JoyPixels](https://www.joypixels.com) emoji artwork (Canadian flag, from the `emoji-assets` package) | [JoyPixels Free License](https://www.joypixels.com/licenses/free) | Flag on the About page |

@@ -33,6 +33,7 @@ import io.github.stephenjoy98.medicrx.remind.Reminders
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.store.Meds
 import io.github.stephenjoy98.medicrx.cloud.Account
+import io.github.stephenjoy98.medicrx.cloud.FirebaseGate
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 
@@ -162,17 +163,38 @@ fun RemindersScreen(onBack: () -> Unit) = SettingsPage("Reminders", onBack) {
 /** What's asked of whom when something is scanned. */
 @Composable
 fun LookupScreen(onBack: () -> Unit) = SettingsPage("Scanning and lookup", onBack) {
+    val context = LocalContext.current
     val on by Prefs.lookUp.collectAsStateWithLifecycle()
+    val share by Prefs.share.collectAsStateWithLifecycle()
+    val signedIn = Account.user.collectAsStateWithLifecycle().value != null
+    val list = remember { FirebaseGate.isConfigured(context) }
     SettingsGroup(null) {
         tile { SettingRow(R.drawable.ic_travel_explore, "Look up what's scanned", "When it's off, nothing is looked up unless you open Google Images yourself", checked = on, onChecked = Prefs::setLookUp) }
     }
+    if (list) SettingsGroup("Shared product list") {
+        tile {
+            SettingRow(
+                R.drawable.ic_group, "Help others who scan the same",
+                if (signedIn) "When you save, the product details you checked go to the MedicRx list. Pictures only when you suggest one." else "Needs you to be signed in, under Account. Then the product details you check go to the MedicRx list when you save.",
+                checked = share && signedIn, onChecked = Prefs::setShare, enabled = signedIn,
+            )
+        }
+        tile { SettingRow(R.drawable.ic_lock, "What the list never has", "Expiry dates, lots, counts, notes, pharmacy labels, or who added a product") }
+    }
+    if (on) SettingsGroup("Asked in this order") {
+        tile { SettingRow(R.drawable.ic_medication, "1. Your own packages", "Without the internet") }
+        if (list) tile { SettingRow(R.drawable.ic_storage, "2. The MedicRx list", "What others checked against their box") }
+        tile { SettingRow(R.drawable.ic_qr_code_scanner, "${if (list) 3 else 2}. UPCitemdb", if (list) "Only when the list doesn't have it" else "Name, size and picture") }
+        tile { SettingRow(R.drawable.ic_health_and_safety, "Health Canada, by DIN", "Ingredient and strength") }
+    }
     SettingsGroup("What's sent") {
-        tile { SettingRow(R.drawable.ic_qr_code_scanner, "A product's barcode number", "To UPCitemdb, for its name, size and picture. The picture comes from a shop's site.") }
+        tile { SettingRow(R.drawable.ic_qr_code_scanner, "A product's barcode number", (if (list) "To the MedicRx list, also when you open a package, to see if its name or picture changed. If that doesn't have it: " else "") + "To UPCitemdb, for its name, size and picture. The picture comes from a shop's site.") }
         tile { SettingRow(R.drawable.ic_health_and_safety, "A DIN", "To Health Canada, for the ingredients and strengths") }
         tile { SettingRow(R.drawable.ic_image_search, "A product's name and size", "To Google, only when you open Find on Google Images to choose a picture") }
         tile { SettingRow(R.drawable.ic_lock, "Never sent to them", "Pharmacy labels, your own pictures, lots, expiry dates, counts and notes") }
     }
-    Footnote("While scanning, the camera's pictures are read on your phone and not kept. A barcode you already have is filled in from your own packages, without asking anyone.")
+    Footnote("While scanning, the camera's pictures are read on your phone and not kept. A barcode you already have is filled in from your own packages, without asking anyone." +
+        (if (list) " So each person counts once, the list keeps a scrambled mark for each account and product. Nobody using the app can read those marks." else ""))
 }
 
 /** What's kept, and a way to delete all of it. */

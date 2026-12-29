@@ -12,6 +12,7 @@ object PackageJson {
         .put("id", p.id).put("name", p.name).put("ingredients", JSONArray(IngredientConverter().write(p.ingredients)))
         .put("din", p.din).put("upc", p.upc).putOpt("image", p.image)
         .put("size", p.size).put("left", p.left).put("unit", p.unit).put("expiry", p.expiry).put("lot", p.lot)
+        .put("codes", p.codes).put("otherNames", p.otherNames)
         .put("lowAt", p.lowAt).put("notes", p.notes).put("createdAt", p.createdAt).put("updatedAt", p.updatedAt)
         .put("uses", JSONArray(uses.map { JSONObject().put("amount", it.amount).put("at", it.at).put("kind", it.kind) }))
         .toString()
@@ -26,6 +27,7 @@ object PackageJson {
             size = o.getDouble("size"), left = o.getDouble("left"), unit = o.getString("unit"), expiry = o.getString("expiry"),
             lot = o.optString("lot"), lowAt = o.optDouble("lowAt", 0.0), notes = o.optString("notes"),
             createdAt = o.getLong("createdAt"), updatedAt = o.getLong("updatedAt"),
+            codes = o.optString("codes"), otherNames = o.optString("otherNames"),
         )
         p.expiryDate // Throws if it isn't a date, here rather than in the list.
         val uses = o.optJSONArray("uses") ?: JSONArray()

@@ -39,8 +39,12 @@ import io.github.stephenjoy98.common.settings.SettingRow
 import io.github.stephenjoy98.common.settings.tileShape
 import io.github.stephenjoy98.common.theme.LocalExpressive
 import io.github.stephenjoy98.medicrx.R
+import io.github.stephenjoy98.medicrx.cloud.Account
+import io.github.stephenjoy98.medicrx.cloud.ShareWorker
 import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.lookup.Answer
+import io.github.stephenjoy98.medicrx.lookup.Fact
+import io.github.stephenjoy98.medicrx.lookup.Facts
 import io.github.stephenjoy98.medicrx.lookup.HealthCanada
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.store.Ingredient
@@ -85,6 +89,8 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
         scope.launch {
             val p = d.toPackage()
             Meds.save(p, d.picture?.takeIf { it != d.editing?.let(Meds::picture) })
+            // Only what's checked for the first time: later edits are about this package. The carton's number finds it too.
+            if (d.editing == null && Prefs.share.value) for (gtin in (listOf(d.upc) + d.codes).distinct()) ShareWorker.send(context, gtin, d.facts)
             if (Build.VERSION.SDK_INT >= 33 && !Prefs.askedNotifications) {
                 Prefs.askedNotifications = true
                 savedId = p.id
@@ -176,7 +182,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
                         contentAlignment = Alignment.Center,
                     ) { MaterialIcon(R.drawable.ic_edit, "Change the picture", Modifier.size(13.dp), MaterialTheme.colorScheme.onPrimary) }
                 }
-                Field("Name", d.name, { v -> Drafts.edit(From.NAME) { copy(name = v) } }, Modifier.weight(1f), note = if (Need.NAME in needs) NEEDED else d.from[From.NAME],
+                Field("Name", d.name, { v -> Drafts.edit(From.NAME) { copy(name = v) } }, Modifier.weight(1f), note = if (Need.NAME in needs) NEEDED else d.from[From.NAME] ?: "You changed this".takeIf { Fact.NAME in d.corrected },
                     attention = Need.NAME in needs, words = true)
             }
             Ingredients(d.ingredients, d.from[From.INGREDIENTS], onEdit = { editIngredient = it }) { i ->
@@ -198,9 +204,9 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
                     problem = "A number".takeIf { d.lowValue == null })
             })
             Field(
-                "DIN", d.din, { v -> dinNote = null; Drafts.edit { copy(din = v.filter { it in '0'..'9' }.take(8)) } }, Modifier.fillMaxWidth(), icon = R.drawable.ic_tag,
+                "DIN", d.din, { v -> dinNote = null; Drafts.edit(From.DIN) { copy(din = v.filter { it in '0'..'9' }.take(8)) } }, Modifier.fillMaxWidth(), icon = R.drawable.ic_tag,
                 hint = "8 digits, on the box", number = true, attention = Need.DIN in needs,
-                note = if (Need.DIN in needs) "A DIN has 8 digits" else if (asking) "Asking Health Canada…" else dinNote ?: "Health Canada's number: fills in all the ingredients",
+                note = if (Need.DIN in needs) "A DIN has 8 digits" else if (asking) "Asking Health Canada…" else dinNote ?: d.from[From.DIN] ?: "Health Canada's number: fills in all the ingredients",
                 end = {
                     val on by Prefs.lookUp.collectAsStateWithLifecycle()
                     if (asking) { IndeterminateHaptics(); CircularProgressIndicator(Modifier.padding(end = 14.dp).size(22.dp), strokeWidth = 2.dp) }
@@ -215,6 +221,13 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
                     end = if (ask) ({ TipIconButton(R.drawable.ic_check, "The lot is right", { Drafts.edit { copy(lotAsk = null) } }, kind = Haptic.CONFIRM) }) else null)
             })
             Field("Notes", d.notes, { v -> Drafts.edit { copy(notes = v) } }, Modifier.fillMaxWidth(), hint = "Where it's kept, who it's for…", lines = 4)
+            val account by Account.user.collectAsStateWithLifecycle()
+            if (d.editing == null && account != null && Facts.shareable(d.upc)) {
+                val share by Prefs.share.collectAsStateWithLifecycle()
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(24.dp), border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    SettingRow(R.drawable.ic_group, "Help others who scan this", sharing(d.corrected), checked = share, onChecked = Prefs::setShare)
+                }
+            }
         }
     }
 
@@ -237,12 +250,19 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
     )
 }
 
+/** What sharing sends, or what happens with what the person put right ([changed]). */
+private fun sharing(changed: List<Fact>): String {
+    val words = changed.map { it.words }
+    return if (words.isEmpty()) "Shares the name, ingredients, strength, size and DIN. Never the date, the count or who you are."
+    else "Your change to the ${if (words.size == 1) words[0] else words.dropLast(1).joinToString(", ") + " and " + words.last()} is suggested to others. The list takes it once a second person agrees."
+}
+
 private const val NEEDED = "Needed to save"
 private const val CANADA = "Health Canada"
 
 /** What's in it: one, several or none, each with its strength. A tap changes one, the cross takes it off. */
 @Composable
-private fun Ingredients(list: List<Ingredient>, from: String?, onEdit: (Int) -> Unit, onRemove: (Int) -> Unit) = Column {
+internal fun Ingredients(list: List<Ingredient>, from: String?, onEdit: (Int) -> Unit, onRemove: (Int) -> Unit) = Column {
     Text(
         if (list.isEmpty()) "Ingredients" else "Ingredients · ${list.size}", style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp),
@@ -266,7 +286,7 @@ private fun Ingredients(list: List<Ingredient>, from: String?, onEdit: (Int) -> 
 }
 
 @Composable
-private fun IngredientDialog(old: Ingredient?, onDismiss: () -> Unit, onSave: (Ingredient) -> Unit) {
+internal fun IngredientDialog(old: Ingredient?, onDismiss: () -> Unit, onSave: (Ingredient) -> Unit) {
     var name by rememberSaveable { mutableStateOf(old?.name.orEmpty()) }
     var strength by rememberSaveable { mutableStateOf(old?.strength.orEmpty()) }
     WideAlertDialog(
@@ -284,7 +304,7 @@ private fun IngredientDialog(old: Ingredient?, onDismiss: () -> Unit, onSave: (I
 
 /** Two fields side by side. */
 @Composable
-private fun Pair(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) =
+internal fun Pair(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) =
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { first(Modifier.weight(1f)); second(Modifier.weight(1f)) }
 
 /** One text field in the form's style; [problem] takes the place of [note] and turns it red, [attention] makes it yellow all over. */
@@ -318,7 +338,7 @@ fun PressField(
 }
 
 @Composable
-private fun UnitField(unit: String, modifier: Modifier, onPick: (String) -> Unit) {
+internal fun UnitField(unit: String, modifier: Modifier, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         PressField("Unit", unit, Modifier.fillMaxWidth(), null, R.drawable.ic_expand_more) { open = true }

@@ -2,11 +2,86 @@ rules_version = '2';
 
 // Security rules for MedicRx. Paste into Firebase console > Firestore Database > Rules,
 // or deploy with: firebase deploy --only firestore:rules
-// Each person's backup (everything under users/{uid}) can only be read and written by them.
+// tools/rules_test.mjs tests them.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Each person's backup (everything under users/{uid}) can only be read and written by them.
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // The shared product list. products/{barcode number} has facts about a product, each as text:
+    //   name, parts (ingredients as JSON), size ("80 tablets"), din, and pic (a small picture) and next (the barcode of
+    //   what replaced it) once two people said so; n = how many people checked it; s = for each fact changed since, how
+    //   many people agreed; idea = the suggestion taken last.
+    // ideas/{hash of the value} is a suggested change: f = which fact, v = the new value, n = how many people say so.
+    // by/{mark} makes each person count once. It's empty, and its name is a hash of the account and the barcode, so
+    // nobody can list who has which medicine.
+    match /products/{gtin} {
+      function mark() { return hashing.sha256(request.auth.uid + '|' + gtin).toHexString().lower(); }
+      function text(v, max) { return v is string && v.size() <= max; }
+      function fact(f, v) {
+        return (f == 'name' && text(v, 120) && v.size() >= 2)
+          || (f == 'parts' && text(v, 3000))
+          || (f == 'size' && text(v, 32) && v.matches('[0-9]{1,6}([.][0-9]{1,2})? [^ ].*'))
+          || (f == 'din' && text(v, 8) && v.matches('[0-9]{8}'))
+          || (f == 'next' && text(v, 14) && v.matches('[0-9]{8,14}') && v != gtin)
+          || (f == 'pic' && v is bytes && v.size() <= 80000);
+      }
+      function optional(d, f) { return !(f in d) || fact(f, d[f]); }
+
+      // Anyone can ask about one barcode; nobody can list them all.
+      allow get: if true;
+      allow create: if request.auth != null && gtin.matches('[0-9]{8,14}')
+        && request.resource.data.keys().hasOnly(['name', 'parts', 'size', 'din', 'n', 's'])
+        && request.resource.data.keys().hasAll(['name', 'n', 's'])
+        && request.resource.data.n == 1 && request.resource.data.s == {}
+        && fact('name', request.resource.data.name)
+        && optional(request.resource.data, 'parts') && optional(request.resource.data, 'size') && optional(request.resource.data, 'din')
+        && !exists(/databases/$(database)/documents/products/$(gtin)/by/$(mark()))
+        && existsAfter(/databases/$(database)/documents/products/$(gtin)/by/$(mark()));
+      allow update: if request.auth != null && (checked() || taken());
+
+      // One more person checked it, and nothing else changes.
+      function checked() {
+        return request.resource.data.diff(resource.data).affectedKeys() == ['n'].toSet()
+          && request.resource.data.n == resource.data.n + 1
+          && !exists(/databases/$(database)/documents/products/$(gtin)/by/$(mark()))
+          && existsAfter(/databases/$(database)/documents/products/$(gtin)/by/$(mark()));
+      }
+      // A suggestion takes the place of a fact once two people agree, or more than agreed on what's there now.
+      function taken() {
+        let i = getAfter(/databases/$(database)/documents/products/$(gtin)/ideas/$(request.resource.data.idea)).data;
+        return i.n >= 2 && i.n > resource.data.s.get(i.f, 1)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([i.f, 's', 'idea'])
+          && request.resource.data[i.f] == i.v
+          && request.resource.data.s.diff(resource.data.s).affectedKeys().hasOnly([i.f])
+          && request.resource.data.s[i.f] == i.n;
+      }
+
+      match /by/{id} {
+        allow get: if request.auth != null && id == mark();
+        allow create: if request.auth != null && id == mark() && request.resource.data.size() == 0;
+      }
+
+      match /ideas/{idea} {
+        allow get: if true;
+        allow list: if request.query.limit <= 30;
+        allow create: if request.auth != null && exists(/databases/$(database)/documents/products/$(gtin))
+          && request.resource.data.keys().hasOnly(['f', 'v', 'n']) && request.resource.data.n == 1
+          && fact(request.resource.data.f, request.resource.data.v) && first();
+        allow update: if request.auth != null && request.resource.data.diff(resource.data).affectedKeys() == ['n'].toSet()
+          && request.resource.data.n == resource.data.n + 1 && first();
+
+        function first() {
+          return !exists(/databases/$(database)/documents/products/$(gtin)/ideas/$(idea)/by/$(mark()))
+            && existsAfter(/databases/$(database)/documents/products/$(gtin)/ideas/$(idea)/by/$(mark()));
+        }
+        match /by/{id} {
+          allow get: if request.auth != null && id == mark();
+          allow create: if request.auth != null && id == mark() && request.resource.data.size() == 0;
+        }
+      }
     }
   }
 }

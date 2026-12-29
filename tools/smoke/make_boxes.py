@@ -1,13 +1,15 @@
 """Draws the made-up boxes the emulator smoke test reads in place of a camera (tools/emulator-smoke.sh).
 
-    pip install python-barcode pillow
+    pip install python-barcode pillow segno ppf.datamatrix
     python3 tools/smoke/make_boxes.py
 """
 import pathlib
 
 import barcode
+import segno
 from barcode.writer import ImageWriter
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from ppf.datamatrix import DataMatrix
 
 HERE = pathlib.Path(__file__).parent
 
@@ -91,3 +93,21 @@ d.text((300, 412), "safety sealed / indicateur d'effraction", "#35B6FF", light(3
 img.save(HERE / "count.png", optimize=True)
 
 box("pharmacy", [("Test Pharmacy", 56), ("Rx 1234567", 48)], ("code128", "RX1234567-02"))
+
+# A product nobody has scanned yet (a made-up number), then every code on its box: a GS1 Data Matrix with the date and lot,
+# the carton's own barcode, and a website.
+box("first", [("Cold and sinus", 56)], ("upca", "09999912345"))
+NEW = barcode.get("upca", "09999912345").get_fullcode()
+img = Image.new("RGB", (1080, 900), "white")
+matrix = DataMatrix(f"\x1d0100{NEW}17280930" + "10K23A17").matrix
+d = ImageDraw.Draw(img)
+for y, row in enumerate(matrix):
+    for x, on in enumerate(row):
+        if on:
+            d.rectangle([90 + x * 12, 60 + y * 12, 101 + x * 12, 71 + y * 12], fill="black")
+qr = pathlib.Path("/tmp/qr.png")
+segno.make("https://www.example.ca/cold?from=box").save(qr, scale=9, border=4)
+img.paste(Image.open(qr).convert("RGB"), (600, 40))
+carton = barcode.get("itf", "1" + "0" + NEW[:-1] + str(-sum(int(c) * (3 if i % 2 == 0 else 1) for i, c in enumerate("10" + NEW[:-1])) % 10), writer=ImageWriter()).render({"module_width": 0.25, "module_height": 14, "write_text": False, "quiet_zone": 8})
+img.paste(carton.convert("RGB"), ((1080 - carton.width) // 2, 500))
+img.save(HERE / "codes.png", optimize=True)

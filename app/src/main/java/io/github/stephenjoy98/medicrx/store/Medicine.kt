@@ -58,7 +58,17 @@ data class MedPackage(
     @ColumnInfo(name = "quiet_soon") val quietSoon: Long = 0,
     @ColumnInfo(name = "quiet_expired") val quietExpired: Long = 0,
     @ColumnInfo(name = "quiet_low") val quietLow: Long = 0,
+    /** Other barcode numbers of the same product (its carton's, a newer box's), with spaces between them. */
+    @ColumnInfo(defaultValue = "") val codes: String = "",
+    /** Names it had before, or has elsewhere, one on each line: searching finds it by them too. */
+    @ColumnInfo(name = "other_names", defaultValue = "") val otherNames: String = "",
 ) {
+    /** Whether a scan of [gtin] means this product. */
+    fun hasCode(gtin: String) = gtin.isNotEmpty() && (gtin == upc || gtin in codes.split(' '))
+
+    /** Named [new] from now on, still found by its old name. */
+    fun renamed(new: String) = if (new == name) this else copy(name = new, otherNames = (otherNames.lines() + name).filter { it.isNotBlank() && it != new }.distinct().joinToString("\n"))
+
     val expiryDate: LocalDate get() = LocalDate.parse(expiry)
 
     /** Days until its last good day: 0 on that day, negative once expired. */
@@ -73,7 +83,7 @@ data class MedPackage(
 
     /** Whether [other] is another package of the same product. */
     fun sameProduct(other: MedPackage) = id != other.id &&
-        ((upc.isNotEmpty() && upc == other.upc) || (din.isNotEmpty() && din == other.din && size == other.size))
+        (other.hasCode(upc) || hasCode(other.upc) || (din.isNotEmpty() && din == other.din && size == other.size))
 }
 
 /** A reminder that came and isn't to come again. */
