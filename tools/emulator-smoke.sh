@@ -583,6 +583,15 @@ suite_medicines() {
     sleep 2
     if adb shell dumpsys input_method | grep -q "mInputShown=true"; then note "FAILED: the keyboard came up again"; FAILED=1; else note "ok: the keyboard stays away"; fi
     shot 22a-search-left 1
+    # A tap brings the keyboard back, and typing goes on where it was.
+    tap text "famo"
+    sleep 2
+    if adb shell dumpsys input_method | grep -q "mInputShown=true"; then note "ok: a tap brings the keyboard back"; else note "FAILED: no keyboard after a tap"; FAILED=1; fi
+    adb shell input keyevent KEYCODE_MOVE_END
+    adb shell input text "tid"
+    expect 'text="famotid"'
+    shot 22a2-search-again 1
+    back 1
     tap desc "Clear"
     sorting
     tap text "Pepcid AC Maximum Strength"
