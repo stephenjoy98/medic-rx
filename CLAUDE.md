@@ -106,6 +106,9 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
 - **0.4.1 centring a picture** (user, 2026-12-29: "Have a line in the center too … snap towards the center … change the line color to Green if the
   image is properly centered … similar to how Instagram", then "Use a dotted or dashed line for the center lines" and "Add a haptic feedback when the image is centered": `SELECT` one way, `DROP` both). Mockup
   `docs/design/center-lines-mockup.png` (`mock_center.py`). It's the picture's own middle that's centred, not the package in it.
+  The picker is its own package, `crop/` (`PictureCropSheet`, `CropShape`, `Centring`): square, circle or any rectangle (user: "keep it separate as we will need to
+  include different crop styles too", mockup `crop-shapes-mockup.png`, "The mockups look greate", 2026-12-29). Nothing of MedicRx's own in it: once
+  the user has approved it on their phone, the leader moves it to app-common.
 - **0.5.0 one username for all the apps** (user, 2026-12-28: "Allow users to contibute data anonymously or with attribution … once a username is
   created, it can be used across all our other apps"). Mockup `docs/design/username-mockup.png` (`mock_username.py`), **approved** (2026-12-29:
   "Approved, build the username pages in MedicRx 0.5.0"). The service is live (app-common's `server/`, a Cloudflare Worker with the Firebase sign-in token; people are
