@@ -7,7 +7,6 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Logs what ML Kit reads in a stamp of separate dots after each of many ways to join them, to see which one works. */
@@ -31,56 +30,48 @@ object StampWays {
 
     private fun Bitmap.sized(x: Float, y: Float) = Bitmap.createScaledBitmap(this, (width * x).roundToInt(), (height * y).roundToInt(), true)
 
-    /** The rows of print moved [gap] apart, by where there's (nearly) no ink between them. */
-    private fun apart(g: Gray, gap: Int): Bitmap {
-        val paper = g.v.sorted()[g.v.size * 3 / 4]
-        val ink = FloatArray(g.h) { y -> (0 until g.w).sumOf { max(0f, paper - g.at(it, y) - 40).toDouble() }.toFloat() }
-        val rows = mutableListOf<IntRange>()
-        var start = -1
-        for (y in 0..g.h) { val on = y < g.h && ink[y] > ink.max() * 0.12f; if (on && start < 0) start = y; if (!on && start >= 0) { if (y - start > 8) rows += start until y; start = -1 } }
-        val h = max(1, rows.sumOf { it.last - it.first + 1 + 2 * gap })
-        val out = FloatArray(g.w * h) { paper }
-        var at = 0
-        for (r in rows) { at += gap; for (y in r) { for (x in 0 until g.w) out[at * g.w + x] = g.at(x, y); at++ }; at += gap }
-        return Gray(g.w, h, out).bitmap()
+    /** The paper made evenly white: every pixel by the lightest near it, so shade goes and thin grey words get darker. */
+    private fun even(g: Gray): Gray {
+        // Looked for in a small copy, as the lightest of a wide area takes long.
+        val k = 8
+        val small = Gray(g.w / k + 1, g.h / k + 1, FloatArray((g.w / k + 1) * (g.h / k + 1)) { i -> val x = i % (g.w / k + 1) * k; val y = i / (g.w / k + 1) * k; (0 until k).maxOf { g.at(x + it, y + it) } }).lightest(4).blur(4)
+        val raw = g.map { x, y -> (g.at(x, y) / max(20f, small.at(x / k, y / k))).coerceAtMost(1f) }
+        val dark = raw.v.sorted()[raw.v.size / 200]
+        return raw.map { x, y -> ((raw.at(x, y) - dark) / max(0.1f, 0.92f - dark)).coerceIn(0f, 1f) * 255 }
     }
 
-    fun log(name: String, whole: Bitmap) {
+    fun log(name: String, original: Bitmap) {
         val reader = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        reader.process(InputImage.fromBitmap(whole, 0)).addOnSuccessListener { t ->
-            val heads = t.textBlocks.flatMap { it.lines }.filter { Regex("(?i)(LOT|EXP).*").matches(it.text) }.mapNotNull { it.boundingBox }
-            if (heads.isEmpty()) { Log.i("StampWays", "$name: no words"); return@addOnSuccessListener }
-            val h = heads.maxOf { it.height() }
-            val x0 = max(0, heads.maxOf { it.right } + h / 4); val y0 = max(0, heads.minOf { it.top } - 2 * h)
-            val x1 = min(whole.width, x0 + 14 * h); val y1 = min(whole.height, heads.maxOf { it.bottom } + 2 * h)
-            val crop = Bitmap.createBitmap(whole, x0, y0, x1 - x0, y1 - y0)
-            val g = gray(crop)
-            Log.i("StampWays", "$name: words ${h}px high, crop ${crop.width}x${crop.height}")
-            val ways = buildList<Pair<String, () -> Bitmap>> {
-                add("crop" to { crop })
-                for (s in listOf(0.75f, 0.5f, 0.35f, 0.25f)) { add("whole x$s" to { whole.sized(s, s) }); add("crop x$s" to { crop.sized(s, s) }) }
-                for (r in listOf(1, 2, 3, 4, 6)) {
-                    add("blur $r" to { g.blur(r).bitmap() })
-                    add("dark $r" to { g.darkest(r).bitmap() })
-                    add("close $r" to { g.darkest(r).lightest(r).bitmap() })
-                    add("close $r blur 2" to { g.darkest(r).lightest(r).blur(2).bitmap() })
-                    add("close $r blur 2 x0.5" to { g.darkest(r).lightest(r).blur(2).bitmap().sized(0.5f, 0.5f) })
-                    add("close $r narrow" to { g.darkest(r).lightest(r).blur(2).bitmap().sized(0.45f, 0.65f) })
-                    add("close $r apart" to { apart(g.darkest(r).lightest(r).blur(1), h) })
-                    add("close $r apart narrow" to { apart(g.darkest(r).lightest(r).blur(1), h).sized(0.65f, 1f) })
-                    add("close $r apart x0.5" to { apart(g.darkest(r).lightest(r).blur(1), h).sized(0.5f, 0.5f) })
+        val tries = buildList<Pair<String, () -> Bitmap>> {
+            for (zoom in listOf(1f, 0.75f, 0.5f)) {
+                val b = original.sized(zoom, zoom); val g = gray(b); val e = even(g)
+                fun way(n: String, make: () -> Bitmap) = add("at $zoom, $n" to make)
+                way("as it is") { b }
+                way("even") { e.bitmap() }
+                for (s in listOf(0.75f, 0.6f, 0.5f, 0.4f, 0.33f, 0.25f)) { way("x$s") { b.sized(s, s) }; way("even x$s") { e.bitmap().sized(s, s) } }
+                for (r in 1..4) {
+                    way("close $r") { g.darkest(r).lightest(r).bitmap() }
+                    way("even close $r") { e.darkest(r).lightest(r).bitmap() }
+                    way("even close $r blur 1") { e.darkest(r).lightest(r).blur(1).bitmap() }
+                    way("even close $r x0.5") { e.darkest(r).lightest(r).blur(1).bitmap().sized(0.5f, 0.5f) }
+                    way("even close $r narrow") { e.darkest(r).lightest(r).blur(1).bitmap().sized(0.6f, 0.8f) }
                 }
+                way("even x0.5 close 1") { gray(e.bitmap().sized(0.5f, 0.5f)).darkest(1).lightest(1).bitmap() }
+                way("even x0.5 close 2") { gray(e.bitmap().sized(0.5f, 0.5f)).darkest(2).lightest(2).bitmap() }
             }
-            fun next(i: Int) {
-                if (i == ways.size) { Log.i("StampWays", "$name: done"); reader.close(); return }
-                val b = runCatching { ways[i].second() }.getOrNull()?.takeIf { it.width >= 32 && it.height >= 32 }
-                if (b == null) return next(i + 1)
-                reader.process(InputImage.fromBitmap(b, 0)).addOnCompleteListener { r ->
-                    Log.i("StampWays", "$name: ${ways[i].first}: ${if (r.isSuccessful) r.result.text.replace("\n", " | ") else r.exception.toString()}")
-                    next(i + 1)
-                }
-            }
-            next(0)
         }
+        fun next(i: Int) {
+            if (i == tries.size) { Log.i("StampWays", "$name: done"); reader.close(); return }
+            val began = System.nanoTime()
+            val b = tries[i].second()
+            val made = (System.nanoTime() - began) / 1_000_000
+            reader.process(InputImage.fromBitmap(b, 0)).addOnCompleteListener { r ->
+                val text = if (r.isSuccessful) r.result.text.replace("\n", " | ") else r.exception.toString()
+                val marks = (if ("497090" in text) "L" else "-") + (if (Regex("2028 ?-? ?JA").containsMatchIn(text)) "D" else "-") + (if ("LOT" in text && "EXP" in text) "W" else "-")
+                Log.i("StampWays", "$name: $marks ${tries[i].first} (${made} ms): $text")
+                next(i + 1)
+            }
+        }
+        next(0)
     }
 }

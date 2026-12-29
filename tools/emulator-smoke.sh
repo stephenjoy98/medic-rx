@@ -629,7 +629,7 @@ suite_backup() {
         adb push "tools/smoke/$box.png" "/data/local/tmp/$box.png" > /dev/null
         adb shell "cat /data/local/tmp/$box.png | run-as $PKG sh -c 'mkdir -p files; cat > files/$box.png'"
         adb shell am start -W -n "$PKG/.ui.MainActivity" --es scan_image "$box.png" --ez ways true > /dev/null
-        for try in $(seq 45); do adb logcat -d -s StampWays | grep -q "$box.png: done" && break; sleep 2; done
+        for try in $(seq 80); do adb logcat -d -s StampWays | grep -q "$box.png: done" && break; sleep 2; done
     done
     adb logcat -d -s StampWays | cut -c32- | tee -a "$NOTES"
     local FIRESTORE='http://127.0.0.1:8080/v1/projects/demo-medicrx/databases/(default)' code
