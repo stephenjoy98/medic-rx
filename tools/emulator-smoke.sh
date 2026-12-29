@@ -689,10 +689,14 @@ taps_after_back() {
     local wait xy
     adb shell settings put global animator_duration_scale 1
     adb shell am force-stop "$PKG"
+    # Without the snow: uiautomator waits for a page to be still, and falling snow never is.
+    adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs; echo \"<map><boolean name=\\\"on\\\" value=\\\"false\\\" /></map>\" > shared_prefs/app_common_snow.xml'"
+    note "snow: $(adb shell "run-as $PKG sh -c 'cat shared_prefs/app_common_snow.xml'")"
     adb shell am start -W -n "$PKG/.ui.MainActivity" --ez no_list true > /dev/null
     tap desc "Settings"
     for wait in 0.05 0.2 0.35 0.5; do
         tap text "Reminders"
+        sleep 1
         xy=$(centre_of "90 days")
         [ -n "$xy" ] || { note "FAILED: no 90 days to tap where it was"; FAILED=1; break; }
         # Where "90 days" was, Settings has Localization. In one call, as each adb takes a while.
@@ -702,8 +706,31 @@ taps_after_back() {
         if [ -n "$(centre_of "Date format")" ]; then note "a tap $wait s after Back opened Localization"; back; else note "a tap $wait s after Back opened nothing"; fi
         expect "Expiry 60 days before, low stock"
     done
+    # The same with a swipe from the edge, letting go of it as a finger does.
+    tap text "Reminders"
+    sleep 1
+    xy=$(centre_of "90 days")
+    # shellcheck disable=SC2086
+    adb shell "input swipe 2 1300 600 1300 200; sleep 0.3; input tap $xy"
+    sleep 1
+    if [ -n "$(centre_of "Date format")" ]; then note "a tap 0.3 s after a swipe back opened Localization"; back; else note "a tap 0.3 s after a swipe back opened nothing"; fi
+    expect "Expiry 60 days before, low stock"
+    # A swipe back that's taken back: the page stays, and still takes taps.
+    tap text "Reminders"
+    sleep 1
+    adb shell "input motionevent DOWN 2 1300; for x in 80 200 350 500; do input motionevent MOVE \$x 1300; done; for x in 350 200 80 10; do input motionevent MOVE \$x 1300; done; input motionevent UP 10 1300"
+    sleep 1
+    expect "How long before"
+    tap text "90 days"
+    back
+    expect "Expiry 90 days before, low stock"
+    tap text "Reminders"
+    tap text "60 days"
+    back
+    expect "Expiry 60 days before, low stock"
     adb shell settings put global animator_duration_scale 0
     adb shell am force-stop "$PKG"
+    adb shell "run-as $PKG rm -f shared_prefs/app_common_snow.xml"
     adb shell am start -W -n "$PKG/.ui.MainActivity" --ez no_list true > /dev/null
     tap desc "Settings"
 }
