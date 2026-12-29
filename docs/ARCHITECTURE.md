@@ -12,7 +12,7 @@ app/src/main/java/io/github/stephenjoy98/medicrx/
 ├── store/          MedPackage and Use (Room entities), Meds (database, pictures), Pictures (resizing, loading),
 │                   Kind (the drawn icons), PackageJson (a package as text, for the backup)
 ├── cloud/          FirebaseGate (is it set up?), Account (Google sign-in), Backup (Firestore), SyncWorker (by itself),
-│                   SharedList (the products everyone shares), ShareWorker (sends to it), Names (the username)
+│                   SharedList (the products everyone shares), ShareWorker (sends to it)
 ├── crop/           PictureCropSheet (fits a picture in a square, circle or rectangle), Centring (its sums). Uses
 │                   nothing of MedicRx's own, so app-common can take it over
 ├── remind/         Reminders (what's due, notifications), ReminderWorker, LaterReceiver
@@ -107,17 +107,6 @@ document for each person who counted, named after a SHA-256 of the account and t
 - `SuggestScreens.kt` has the pages for suggestions and `ChangedCard`, which offers a change on a package's page. What was answered is remembered in
   `Prefs.settle`.
 
-## Usernames
-
-One name for all the apps, kept by app-common's `server/` (a Cloudflare Worker), as each app has a Firebase project of its own. The client
-and the pages are app-common's `names/`; `cloud/Names` gives it the Firebase sign-in token.
-
-- The shared list never has a name in it. A credit is a separate thing in the service: app, barcode, person.
-- `ShareWorker` puts the name on last, and only when `SharedList.check` counted the person: a correction is a suggestion, and those are anonymous.
-- Sharing anonymously takes the name off a product that had it. The service is asked what the name is on, so it never hears about
-  a product shared anonymously.
-- Signing out forgets the name and the choice, so the next person starts anonymous.
-
 ## Reminders
 
 `ReminderWorker` runs daily at the chosen time; opening the app catches up if the phone put it off. Low stock is also checked
@@ -135,8 +124,8 @@ on the lock screen.
 ## Tests
 
 `./gradlew testDebugUnitTest` covers barcodes, print, the services' answers, marks and reminders. CI
-(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs six smoke test suites on emulators (scan, medicines, app, backup, shared, names) and
+(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs five smoke test suites on emulators (scan, medicines, app, backup, shared) and
 puts their pictures on the `ci-screenshots` branch. The smoke test asks UPCitemdb about one ordinary
-product, and `tools/fake_health_canada.py` in place of Health Canada, Google Images and GitHub's releases, whose first answer there is an error on purpose. It also stands in for the usernames service (`TestFirebase` sets the address), so no test writes to the real one. The backup, shared and names suites use
+product, and `tools/fake_health_canada.py` in place of Health Canada, Google Images and GitHub's releases, whose first answer there is an error on purpose. The backup and shared suites use
 Firebase's local emulators with the real `firestore.rules`, never the real project, and the others leave the shared list out (`no_list`): sign-in with a real Google account can only be tried by hand.
 `tools/check_firebase.py` checks in CI that the secret fits this app, without printing any of it.

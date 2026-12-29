@@ -34,68 +34,9 @@ RELEASE = {
 }
 
 
-# The usernames service (app-common's server/), as far as the app asks: @maplefox is somebody else, whose name is on the Pepcid.
-me = {"name": None}
-mine = []
-TAKEN = "maplefox"
-PEPCID = "062600388926"
-
-
 class Handler(BaseHTTPRequestHandler):
-    def names(self, method):
-        """Answers /v1/…; False for anything else."""
-        path = urlparse(self.path).path.split("/")[1:]
-        if path[0] != "v1":
-            return False
-        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        code, answer = 404, {"error": "not found"}
-        signed_in = self.headers.get("Authorization", "").startswith("Bearer ")
-        if path[1] == "credits" and method == "GET":
-            on = ([TAKEN] if path[3] == PEPCID else []) + ([me["name"]] if me["name"] and path[3] in mine else [])
-            code, answer = 200, {"names": on, "many": len(on)}
-        elif not signed_in:
-            code, answer = 401, {"error": "sign in"}
-        elif path[1] == "names":
-            taken = path[2].lower() == TAKEN
-            code, answer = 200, {"free": False, "why": "taken"} if taken else {"free": True}
-        elif path[1] == "me":
-            code = 200
-            if method == "PUT":
-                name = json.loads(body)["name"]
-                if name.lower() == TAKEN:
-                    code = 409
-                else:
-                    me["name"] = name
-            elif method == "DELETE":
-                me["name"] = None
-                mine.clear()
-            answer = me if code == 200 else {"error": "taken"}
-        elif path[1] == "mine" and len(path) == 2:
-            code, answer = 200, {"items": mine[::-1]}
-        elif path[1] == "mine":
-            if path[2] in mine:
-                mine.remove(path[2])
-            if method == "PUT":
-                mine.append(path[2])
-            code, answer = 200, {"on": method == "PUT"}
-        out = json.dumps(answer).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(out)))
-        self.end_headers()
-        self.wfile.write(out)
-        return True
-
-    def do_PUT(self):
-        self.names("PUT") or self.send_error(404)
-
-    def do_DELETE(self):
-        self.names("DELETE") or self.send_error(404)
-
     def do_GET(self):
         global asked
-        if self.names("GET"):
-            return
         url = urlparse(self.path)
         q = parse_qs(url.query)
         if url.path in ("/images", "/box.png"):

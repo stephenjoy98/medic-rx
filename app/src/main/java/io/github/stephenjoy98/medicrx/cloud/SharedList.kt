@@ -100,14 +100,13 @@ object SharedList {
 
     /**
      * Adds what someone checked against their box: a new product, or one more person who found it right. A fact that's
-     * different becomes a suggestion instead. Doing it again changes nothing, so it's safe to try again after an error. True when this
-     * person counts as having checked it, so their name may stand there too.
+     * different becomes a suggestion instead. Doing it again changes nothing, so it's safe to try again after an error.
      */
-    suspend fun check(gtin: String, facts: Facts): Boolean {
+    suspend fun check(gtin: String, facts: Facts) {
         require(Facts.shareable(gtin)) { "Not a product's number" }
         val uid = checkNotNull(Account.user.value).uid
         val texts = facts.texts()
-        if (Fact.NAME !in texts) return false
+        if (Fact.NAME !in texts) return
         val ref = product(gtin)
         val by = ref.by(uid, gtin)
         val different = withTimeout(WRITE_MS) {
@@ -130,7 +129,6 @@ object SharedList {
         }
         for ((f, v) in different) suggest(gtin, f, v)
         seen.remove(gtin)
-        return different.isEmpty()
     }
 
     /** Suggests [text] (or [picture]) for [fact], or agrees with whoever did. The list takes it once enough people have. */

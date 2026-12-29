@@ -57,7 +57,7 @@ fun SettingsScreen(onBack: () -> Unit, open: (Page) -> Unit) {
                 onLook = { open(Page.Look) }, onUpdates = { open(Page.Updates) }, onAbout = { open(Page.About) },
                 account = {
                     val u = user
-                    if (u != null) SignedInRow(u.displayName, u.email, u.photoUrl?.toString(), "Username and backup") { open(Page.Account) }
+                    if (u != null) SignedInRow(u.displayName, u.email, u.photoUrl?.toString(), "Backup") { open(Page.Account) }
                     else MedicRxSignIn(snackbar) { open(Page.Account) }
                 },
             ) {
@@ -179,7 +179,7 @@ fun LookupScreen(onBack: () -> Unit) = SettingsPage("Scanning and lookup", onBac
                 checked = share && signedIn, onChecked = Prefs::setShare, enabled = signedIn,
             )
         }
-        tile { SettingRow(R.drawable.ic_lock, "What the list never has", "Expiry dates, lots, counts, notes, pharmacy labels, or who added a product, unless you put your username on it") }
+        tile { SettingRow(R.drawable.ic_lock, "What the list never has", "Expiry dates, lots, counts, notes, pharmacy labels, or who added a product") }
     }
     if (on) SettingsGroup("Asked in this order") {
         tile { SettingRow(R.drawable.ic_medication, "1. Your own packages", "Without the internet") }
