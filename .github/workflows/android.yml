@@ -73,6 +73,12 @@ jobs:
         id: version
         run: echo "name=$(grep '^appVersion=' gradle.properties | cut -d= -f2)" >> "$GITHUB_OUTPUT"
 
+      # The second app for the suite "together".
+      - uses: actions/upload-artifact@v4
+        with:
+          name: twin-apk
+          path: tools/twin/build/outputs/apk/debug/twin-debug.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: medicrx-${{ steps.version.outputs.name }}-apk
@@ -165,7 +171,7 @@ jobs:
 
   # Installs the debug APK on an Android emulator, taps through the main screens and saves screenshots, a
   # screen recording and the logs (tools/emulator-smoke.sh). The smoke test is cut into suites that run at the same
-  # time, each on its own emulator: scan, medicines, app, backup, shared.
+  # time, each on its own emulator: scan, medicines, app, backup, shared, together.
   # Runs on work branches (every pull request's head) only: a merge to main brings the same code the pull request
   # already ran, so main just builds and publishes.
   emulator:
@@ -176,7 +182,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [scan, medicines, app, backup, shared]
+        suite: [scan, medicines, app, backup, shared, together]
     name: emulator (${{ matrix.suite }})
     steps:
       - uses: actions/checkout@v5
@@ -187,6 +193,13 @@ jobs:
         with:
           name: medicrx-${{ needs.build.outputs.version }}-apk
           path: apk
+
+      - name: Get the second app
+        if: matrix.suite == 'together'
+        uses: actions/download-artifact@v4
+        with:
+          name: twin-apk
+          path: twin
 
       # The emulator needs hardware acceleration, which GitHub's Linux runners allow once KVM is opened up.
       - name: Enable KVM

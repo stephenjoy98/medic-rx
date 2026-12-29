@@ -15,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.4.3**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.4.4**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -116,11 +116,11 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
     `showDate` / `Dates.show`. "Printed as" stays as on the box.
   - Under **Localization**, not Look and feel, so that languages and units can go there later. No empty rows for those meanwhile.
   - Stored as `date_format` = the pattern itself, with `date_format_at` = when it was chosen (none = never chosen), for the sharing below.
-- **Next: the same settings in all the apps**, on this phone only (user, 2026-12-29: "changing a date format in one of our apps changes all the date
-  formats in other apps as well with a toggle to do so … on by default for each setting"). The leader passed on: "Let MedicRx work on it, draw the
-  mockup with phone only sharing, and once approved and tested, move it to app-common". Mockup `shared-settings-mockup.png`
-  (`mock_shared_settings.py`), **not approved yet**. One switch for all of Localization, not one per setting
-  (user, 2026-12-29: "just a single toggle for sharing common for all the settings"). Newest choice wins, a default never counts as a choice.
+- **0.4.4 the same settings in all the apps**, on this phone only (user, 2026-12-29: "changing a date format in one of our apps changes all the date
+  formats in other apps as well"). The leader passed on: "Let MedicRx work on it, draw the mockup with phone only sharing, and once approved and
+  tested, move it to app-common". Mockup `shared-settings-mockup.png` (`mock_shared_settings.py`), **approved** with one switch for all of
+  Localization ("just a single toggle for sharing common for all the settings"). `sharing/` + `tools/twin` (the second app of the suite
+  `together`); docs/ARCHITECTURE.md, "Shared settings". No other app has it before the leader moves it.
 - **0.5.0 one username for all the apps** (user, 2026-12-28: "Allow users to contibute data anonymously or with attribution … once a username is
   created, it can be used across all our other apps"). Mockup `docs/design/username-mockup.png` (`mock_username.py`), **approved** (2026-12-29:
   "Approved, build the username pages in MedicRx 0.5.0"). The service is live (app-common's `server/`, a Cloudflare Worker with the Firebase sign-in token; people are
@@ -136,7 +136,7 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
 ## Working here
 
 - Android SDK in `/opt/android-sdk` (cmdline-tools, platform 36, build-tools 35 and 36); `local.properties` has `sdk.dir`.
-- No emulator locally: CI's suites (scan, medicines, app, backup, shared) put pictures on `ci-screenshots`; look at them before saying it works.
+- No emulator locally: CI's suites (scan, medicines, app, backup, shared, together) put pictures on `ci-screenshots`; look at them before saying it works.
   Boxes to "scan" are in `tools/smoke` (made by `make_boxes.py`); `seed.py` fills the database: keep it in step with the schema.
 - Chat updates start with a bar of 20 blocks in backticks (not 16, as older notes in other apps say), with times in the user's own
   time zone (user, 2026-12-28): app-common's CLAUDE.md, `TZ=America/Vancouver python3 -I app-common/tools/ci_progress.py`.

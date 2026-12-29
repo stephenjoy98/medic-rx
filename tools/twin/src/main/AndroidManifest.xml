@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- As in app-common's manifest. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application android:name=".TwinApp" android:label="Twin" android:allowBackup="false">
+        <activity android:name=".TwinActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <provider
+            android:name="io.github.stephenjoy98.medicrx.sharing.SharedSettingsProvider"
+            android:authorities="${applicationId}.shared"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.github.stephenjoy98.SHARED_SETTINGS" />
+            </intent-filter>
+        </provider>
+    </application>
+</manifest>

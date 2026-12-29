@@ -1,5 +1,7 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import io.github.stephenjoy98.medicrx.sharing.SharedSettings
+import androidx.lifecycle.lifecycleScope
 import io.github.stephenjoy98.medicrx.R
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -174,6 +176,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // Back after a while away counts as opening the app again: a new version may be offered once more.
         if (stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > NEW_SESSION_AFTER_MS) UpdatePrompt.offeredThisSession = false
+        // A choice made meanwhile in another of my apps is taken over.
+        lifecycleScope.launch { SharedSettings.pull(this@MainActivity) }
         UpdateWorker.runNow(this)
         Reminders.catchUp(this)
         SyncWorker.runNow(this)

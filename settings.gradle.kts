@@ -17,6 +17,10 @@ dependencyResolutionManagement {
 rootProject.name = "MedicRx"
 include(":app")
 
+// The second app of the smoke test for shared settings.
+include(":twin")
+project(":twin").projectDir = file("tools/twin")
+
 // Shared code of every app by @stephenjoy98 (theme, settings tiles, About parts, apps list, icons): the
 // app-common git submodule, built from source with the app. See app-common/README.md.
 include(":common")

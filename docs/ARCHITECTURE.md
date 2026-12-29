@@ -18,6 +18,8 @@ app/src/main/java/io/github/stephenjoy98/medicrx/
 ├── remind/         Reminders (what's due, notifications), ReminderWorker, LaterReceiver
 ├── localization/   DateFormat (the ways to write a date) and Dates (the one chosen). Every date people see goes through
 │                   `Dates.show`. Uses nothing of MedicRx's own, so app-common can take it over
+├── sharing/        SharedSettings (the same choice in all the owner's apps on a phone), SharedSettingsProvider (lets the others
+│                   read it), Choices (who wins). Uses nothing of MedicRx's own; tools/twin is built from it alone
 ├── data/           Prefs (settings)
 ├── update/         Self-update from GitHub releases
 └── ui/             Screens; Draft (a package being checked); Theme feeds the settings to app-common's AppTheme
@@ -116,6 +118,17 @@ right after a count changes. `Reminders.due` decides, and `quiet_*` on the packa
 refill resets them. With names hidden, the notifications are `VISIBILITY_SECRET` and only the summary, which has no names, shows
 on the lock screen.
 
+## Shared settings
+
+What's chosen under Localization is the same in all of the owner's apps on a phone, unless the one switch is off. Each app keeps its own
+copy: `date_format` with `date_format_at`, when it was chosen; no time means never chosen, so a default never overwrites a choice.
+`SharedSettings.pull` runs when the app comes to the front and before reminders are written. It finds the other apps by the action
+`io.github.stephenjoy98.SHARED_SETTINGS` on their provider, reads their choices and keeps the newest one it knows. Switching it on again takes what the
+others have. The provider is read-only and open to every app, as the signing keys are public: only harmless settings belong in it.
+Reading starts an app that isn't running, so never pull from the `Application`: each app would start all the others.
+
+To share another setting: one more `SharedSetting` in `Prefs.init`, chosen through `SharedSettings.choose`.
+
 ## Adding a feature
 
 1. A mockup, approved, for anything people see.
@@ -126,7 +139,7 @@ on the lock screen.
 ## Tests
 
 `./gradlew testDebugUnitTest` covers barcodes, print, the services' answers, marks and reminders. CI
-(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs five smoke test suites on emulators (scan, medicines, app, backup, shared) and
+(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs six smoke test suites on emulators (scan, medicines, app, backup, shared, together) and
 puts their pictures on the `ci-screenshots` branch. The smoke test asks UPCitemdb about one ordinary
 product, and `tools/fake_health_canada.py` in place of Health Canada, Google Images and GitHub's releases, whose first answer there is an error on purpose. The backup and shared suites use
 Firebase's local emulators with the real `firestore.rules`, never the real project, and the others leave the shared list out (`no_list`): sign-in with a real Google account can only be tried by hand.
