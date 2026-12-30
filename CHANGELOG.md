@@ -4,6 +4,14 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.10] - 2026-12-30
+
+### Changed
+
+- **Vibrations** are stronger, and you feel a sheet sliding up, such as Sort by or the offer of a new version.
+- **Downloading an update** is felt from start to end: while it connects, each step, and when it's ready or didn't work.
+- **Localization** now comes from the part my apps share. Your date format and the switch stay as you set them.
+
 ## [0.4.9] - 2026-12-29
 
 ### Changed

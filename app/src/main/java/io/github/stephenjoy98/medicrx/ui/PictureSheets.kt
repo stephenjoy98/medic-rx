@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import io.github.stephenjoy98.common.ui.AppSheet
 import io.github.stephenjoy98.common.haptics.*
 import io.github.stephenjoy98.common.settings.SettingRow
 import io.github.stephenjoy98.common.settings.tileShape
@@ -83,7 +84,7 @@ fun PictureSheet(draft: Draft, onDismiss: () -> Unit, open: (Page) -> Unit) {
     val from = rememberPhotos()
     val problem = from.problem
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AppSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
             Text(if (draft.name.isBlank()) "Picture" else "Picture of ${draft.name.trim()}", style = MaterialTheme.typography.titleLarge)
             Text(problem ?: "Only for you to tell packages apart in the list", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp, bottom = 14.dp),
