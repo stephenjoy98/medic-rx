@@ -171,6 +171,7 @@ note "MedicRx $VERSION on $(adb shell getprop ro.build.version.release | tr -d '
 # -g grants the runtime permissions it asks for (notifications, camera).
 adb install -r -g "$APK" | tee -a "$NOTES"
 
+adb logcat -G 16M || true
 adb logcat -c
 adb shell screenrecord --time-limit 170 --bit-rate 3000000 /sdcard/run.mp4 &
 REC=$!

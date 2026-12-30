@@ -25,9 +25,9 @@ import io.github.stephenjoy98.common.haptics.*
 import io.github.stephenjoy98.common.settings.SettingRow
 import io.github.stephenjoy98.common.settings.tileShape
 import io.github.stephenjoy98.medicrx.R
-import io.github.stephenjoy98.medicrx.crop.CropShape
-import io.github.stephenjoy98.medicrx.crop.CropWords
-import io.github.stephenjoy98.medicrx.crop.PictureCropSheet
+import io.github.stephenjoy98.common.crop.CropShape
+import io.github.stephenjoy98.common.crop.CropWords
+import io.github.stephenjoy98.common.crop.PictureCropSheet
 import io.github.stephenjoy98.medicrx.store.Pictures
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

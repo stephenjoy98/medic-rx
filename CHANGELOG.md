@@ -4,6 +4,16 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.7] - 2026-12-29
+
+### Changed
+
+- **Swiping back**: the page stays solid and shrinks evenly with your finger, and the page behind it waits, darkened, as in Android's own settings.
+
+### Fixed
+
+- A tap right after going back works at once, instead of being ignored for a moment.
+
 ## [0.4.6] - 2026-12-29
 
 ### Changed
