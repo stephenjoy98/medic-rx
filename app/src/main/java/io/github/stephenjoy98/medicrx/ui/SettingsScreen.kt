@@ -73,9 +73,9 @@ fun SettingsScreen(onBack: () -> Unit, open: (Page) -> Unit) {
                 group {
                     section(R.drawable.ic_lock, "Permissions", permissions) { open(Page.Permissions) }
                     section(R.drawable.ic_storage, "Your data", if (user != null) "${packages(count)} on this phone" else "${packages(count)}, only on this phone") { open(Page.Data) }
-                    // Just above Updates, in every app (user, 2026-12-29).
-                    section(R.drawable.ic_language, "Localization", dates, new = !datesTried) { open(Page.Localization) }
                 }
+                // Just above Updates, in every app (user, 2026-12-29).
+                group { section(R.drawable.ic_language, "Localization", dates, new = !datesTried) { open(Page.Localization) } }
             }
             Spacer(Modifier.height(24.dp + LocalDockInset.current))
         }
