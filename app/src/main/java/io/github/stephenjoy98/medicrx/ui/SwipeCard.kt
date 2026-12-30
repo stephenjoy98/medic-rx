@@ -1,5 +1,6 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import io.github.stephenjoy98.common.ui.MaterialIcon
 import android.animation.ValueAnimator
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable

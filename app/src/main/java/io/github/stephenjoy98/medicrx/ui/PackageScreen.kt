@@ -1,5 +1,9 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import io.github.stephenjoy98.common.ui.MaterialIcon
+import io.github.stephenjoy98.common.ui.TipIconButton
+import io.github.stephenjoy98.common.ui.WideAlertDialog
+import io.github.stephenjoy98.common.ui.BackButton
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -164,9 +168,7 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
                         Text(if (used > 0) "${Amounts.show(used, p.unit)} used" else "None used yet", style = MaterialTheme.typography.bodyLarge)
                         Text("Since ${day(p.createdAt, today).substringAfter(" · ").replace("Today", "today")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 10.dp))
-                        if (!expired) Button(onClick = tapped { using = true }, enabled = p.left > 0, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                            MaterialIcon(R.drawable.ic_remove, null, Modifier.size(20.dp)); Text("I used some", Modifier.padding(start = 8.dp), maxLines = 1)
-                        }
+                        if (!expired) Button(onClick = tapped { using = true }, enabled = p.left > 0, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) { Text("I used some", maxLines = 1) }
                         FilledTonalButton(onClick = tapped { correcting = true }, modifier = Modifier.fillMaxWidth()) { Text("Correct count", maxLines = 1) }
                     }
                 }

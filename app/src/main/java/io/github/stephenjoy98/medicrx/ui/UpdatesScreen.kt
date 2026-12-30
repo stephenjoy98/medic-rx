@@ -1,5 +1,7 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import io.github.stephenjoy98.common.ui.MaterialIcon
+import io.github.stephenjoy98.common.ui.PageScaffold
 import io.github.stephenjoy98.common.haptics.*
 import android.content.Intent
 import android.net.Uri

@@ -1,5 +1,7 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import io.github.stephenjoy98.common.ui.MaterialIcon
+import io.github.stephenjoy98.common.ui.TipIconButton
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes

@@ -1,5 +1,6 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import io.github.stephenjoy98.common.ui.WideAlertDialog
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -108,7 +109,7 @@ fun BackupScreen(onBack: () -> Unit) {
             },
             below = {
                 if (user != null) tile {
-                    SettingRow(R.drawable.ic_delete, "Delete the backup…", "Nothing on this phone changes", enabled = work.doing == null, onClick = { haptic(Haptic.WARNING); deleting = true })
+                    SettingRow(R.drawable.ic_delete, "Delete the backup…", "Nothing on this phone changes", enabled = work.doing == null, feel = Haptic.WARNING, onClick = { deleting = true })
                 }
             },
         )

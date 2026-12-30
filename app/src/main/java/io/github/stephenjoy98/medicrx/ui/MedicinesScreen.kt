@@ -1,5 +1,8 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import io.github.stephenjoy98.common.ui.MaterialIcon
+import io.github.stephenjoy98.common.ui.TipIconButton
+import io.github.stephenjoy98.common.ui.EmptyState
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -144,7 +147,7 @@ fun MedicinesScreen(open: (Page) -> Unit) {
                             .heightIn(min = 40.dp).padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        MaterialIcon(R.drawable.ic_tune, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurface)
+                        MaterialIcon(R.drawable.ic_sort, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurface)
                         Text(order.line, style = MaterialTheme.typography.labelLarge)
                         MaterialIcon(R.drawable.ic_expand_more, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -235,7 +238,7 @@ private fun SortSheet(order: Order, onDismiss: () -> Unit, onTap: (SortBy) -> Un
 
 private val SortBy.icon @DrawableRes get() = when (this) {
     SortBy.EXPIRY -> R.drawable.ic_event
-    SortBy.NAME -> R.drawable.ic_text_fields
+    SortBy.NAME -> R.drawable.ic_sort_by_alpha
     SortBy.ADDED -> R.drawable.ic_history
 }
 
@@ -243,7 +246,7 @@ private val SortBy.icon @DrawableRes get() = when (this) {
 @Composable
 private fun SwipeTip() = Surface(shape = RoundedCornerShape(if (LocalExpressive.current) 24.dp else 16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
     Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        MaterialIcon(R.drawable.ic_touch_app, null, Modifier.size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        MaterialIcon(R.drawable.ic_swipe, null, Modifier.size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text("Swipe a card to use some", style = MaterialTheme.typography.bodyLarge)
             Text("To the left or the right", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -1,5 +1,7 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import io.github.stephenjoy98.common.ui.WideAlertDialog
+import io.github.stephenjoy98.common.ui.PageScaffold
 import android.Manifest
 import android.content.Context
 import android.content.Intent

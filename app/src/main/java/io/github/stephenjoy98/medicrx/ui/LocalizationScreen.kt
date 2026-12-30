@@ -1,5 +1,6 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import io.github.stephenjoy98.common.ui.WideAlertDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -35,18 +36,16 @@ fun localizationSummary() = "Dates as ${Dates.show(EXAMPLE)}"
 fun LocalizationScreen(onBack: () -> Unit) = SettingsPage("Localization", onBack) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val tried by Prefs.dateFormatTried.collectAsStateWithLifecycle()
-    SettingsGroup(null) {
-        tile(highlight = !tried) { SettingRow(R.drawable.ic_event, "Date format", Dates.show(EXAMPLE), onClick = { Prefs.setDateFormatTried(); choosing = true }, new = !tried) }
-    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val same by SharedSettings.on.collectAsStateWithLifecycle()
     val others by SharedSettings.neighbours.collectAsStateWithLifecycle()
     val sameTried by Prefs.shareTried.collectAsStateWithLifecycle()
     SettingsGroup(null) {
+        tile(highlight = !tried) { SettingRow(R.drawable.ic_event, "Date format", Dates.show(EXAMPLE), onClick = { Prefs.setDateFormatTried(); choosing = true }, new = !tried) }
         tile(highlight = !sameTried) {
             SettingRow(
-                R.drawable.ic_autorenew, "Same in all my apps", SharedSettings.summary("MedicRx", same, others), checked = same, new = !sameTried,
+                R.drawable.ic_sync, "Same in all my apps", SharedSettings.summary("MedicRx", same, others), checked = same, new = !sameTried,
                 onChecked = { Prefs.setShareTried(); scope.launch { SharedSettings.setOn(context, it) } },
             )
         }
