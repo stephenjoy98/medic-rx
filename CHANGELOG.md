@@ -4,6 +4,12 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.9] - 2026-12-29
+
+### Changed
+
+- **Settings**: Localization is now just above Updates.
+
 ## [0.4.8] - 2026-12-29
 
 ### Changed

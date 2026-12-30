@@ -638,7 +638,7 @@ suite_medicines() {
     # Another way to write dates: every page follows, and a long one gets a line of its own in the list.
     expect "Dates as 2028-01-31"
     shot 31a-settings-localization 1
-    tap text "Localization"
+    tap_scrolling text "Localization"
     shot 31b-localization 1
     tap text "Date format"
     expect "2028, Jan 31"
@@ -652,7 +652,7 @@ suite_medicines() {
     expect "Expired $(LC_ALL=C date -d '-28 days' '+%-d %B, %Y')"
     shot 31d-list-long-dates 2
     tap desc "Settings"
-    tap text "Localization"
+    tap_scrolling text "Localization"
     tap text "Date format"
     tap text "2028-01-31"
     # Without these looks, the first Back can still go to the closing dialog, and the test is left in Settings.
@@ -698,23 +698,23 @@ taps_after_back() {
     for wait in 0.05 0.2 0.35 0.5; do
         tap text "Reminders"
         sleep 1
-        xy=$(centre_of "90 days")
-        [ -n "$xy" ] || { note "FAILED: no 90 days to tap where it was"; FAILED=1; break; }
-        # Where "90 days" was, Settings has Localization. In one call, as each adb takes a while.
+        xy=$(centre_of "At the level you set on each package")
+        [ -n "$xy" ] || { note "FAILED: no low stock switch to tap where it was"; FAILED=1; break; }
+        # Where the low stock switch was, Settings has Your data; on the page just left, the tap would turn low stock off. In one call, as each adb takes a while.
         # shellcheck disable=SC2086
         adb shell "input keyevent KEYCODE_BACK; sleep $wait; input tap $xy"
         sleep 1
-        if [ -n "$(centre_of "Date format")" ]; then note "ok: a tap $wait s after Back opened Localization"; back; else note "FAILED: a tap $wait s after Back opened nothing"; FAILED=1; fi
+        if [ -n "$(centre_of "On this phone")" ]; then note "ok: a tap $wait s after Back opened Your data"; back; else note "FAILED: a tap $wait s after Back opened nothing"; FAILED=1; fi
         expect "Expiry 60 days before, low stock"
     done
     # The same with a swipe from the edge, letting go of it as a finger does.
     tap text "Reminders"
     sleep 1
-    xy=$(centre_of "90 days")
+    xy=$(centre_of "At the level you set on each package")
     # shellcheck disable=SC2086
     adb shell "input swipe 2 1300 600 1300 200; sleep 0.3; input tap $xy"
     sleep 1
-    if [ -n "$(centre_of "Date format")" ]; then note "ok: a tap 0.3 s after a swipe back opened Localization"; back; else note "FAILED: a tap 0.3 s after a swipe back opened nothing"; FAILED=1; fi
+    if [ -n "$(centre_of "On this phone")" ]; then note "ok: a tap 0.3 s after a swipe back opened Your data"; back; else note "FAILED: a tap 0.3 s after a swipe back opened nothing"; FAILED=1; fi
     expect "Expiry 60 days before, low stock"
     # A swipe back that's taken back: the page stays, and still takes taps.
     tap text "Reminders"
@@ -1080,7 +1080,7 @@ suite_together() {
     local apk=twin/twin-debug.apk
     [ -f "$apk" ] || apk=tools/twin/build/outputs/apk/debug/twin-debug.apk
     tap desc "Settings"
-    tap text "Localization"
+    tap_scrolling text "Localization"
     expect "Same in all my apps"
     expect "No other app here shares yet"
     shot 110-alone 1

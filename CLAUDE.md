@@ -15,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.4.8**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.4.9**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -132,9 +132,10 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   test `taps_after_back` fails without it. It needs the winter snow off, or `uiautomator` never finds the page still. Rows of one page go in **one** `SettingsGroup`:
   two without a title have no gap. The shared basics (`MaterialIcon`, `PageScaffold`…) come from app-common; `ui/Common.kt` only has `MedImage`.
 - **0.4.7: swiping back** (user, 2026-12-29: "The predictive back gesture is failing too"). The page stays solid and shrinks with the finger, the page behind is darker, as in
-  Android's own settings; mockup approved the same day (not in the repo: it's made from their own video). It's app-common's `PredictiveBackPages`, written here. The submodule is at c61c465,
-  on app-common's branch and not on its `main` yet (the leader's choice): move to `main`'s commit with the next version. The picker comes from there too (`common.crop`).
-- **Approved on their phone** (2026-12-29): "Picture picker works as intended", and Localization with its sharing. Both may move to app-common.
+  Android's own settings; mockup approved the same day (not in the repo: it's made from their own video). It's app-common's `PredictiveBackPages`, written here. The submodule is on
+  app-common's `main` again since 0.4.9. The picker comes from there too (`common.crop`).
+- **Approved on their phone** (2026-12-29): "Picture picker works as intended", Localization with its sharing, and swiping back: "swipe back and Localization both work as
+  intended, move localization just above Updates" (0.4.9, for every app). All three may move to app-common.
 - **0.5.0 one username for all the apps** (user, 2026-12-28: "Allow users to contibute data anonymously or with attribution … once a username is
   created, it can be used across all our other apps"). Mockup `docs/design/username-mockup.png` (`mock_username.py`), **approved** (2026-12-29:
   "Approved, build the username pages in MedicRx 0.5.0"). The service is live (app-common's `server/`, a Cloudflare Worker with the Firebase sign-in token; people are

@@ -67,13 +67,14 @@ fun SettingsScreen(onBack: () -> Unit, open: (Page) -> Unit) {
             ) {
                 group {
                     val parts = listOfNotNull("expiry $days days before".takeIf { soon }, "low stock".takeIf { low })
-                    section(R.drawable.ic_language, "Localization", dates, new = !datesTried) { open(Page.Localization) }
                     section(R.drawable.ic_notifications, "Reminders", parts.joinToString(", ").replaceFirstChar(Char::uppercase).ifEmpty { "Off" }) { open(Page.Reminders) }
                     section(R.drawable.ic_qr_code_scanner, "Scanning and lookup", if (lookUp) "Barcodes, Health Canada, what's sent" else "Looking up is off") { open(Page.Lookup) }
                 }
                 group {
                     section(R.drawable.ic_lock, "Permissions", permissions) { open(Page.Permissions) }
                     section(R.drawable.ic_storage, "Your data", if (user != null) "${packages(count)} on this phone" else "${packages(count)}, only on this phone") { open(Page.Data) }
+                    // Just above Updates, in every app (user, 2026-12-29).
+                    section(R.drawable.ic_language, "Localization", dates, new = !datesTried) { open(Page.Localization) }
                 }
             }
             Spacer(Modifier.height(24.dp + LocalDockInset.current))
