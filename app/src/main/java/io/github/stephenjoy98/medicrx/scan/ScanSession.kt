@@ -1,7 +1,7 @@
 package io.github.stephenjoy98.medicrx.scan
 
 import android.content.Context
-import io.github.stephenjoy98.medicrx.localization.Dates
+import io.github.stephenjoy98.common.localization.Dates
 import io.github.stephenjoy98.common.haptics.Haptic
 import io.github.stephenjoy98.common.haptics.Haptics
 import io.github.stephenjoy98.medicrx.cloud.Listed

@@ -1,5 +1,6 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import io.github.stephenjoy98.common.ui.AppSheet
 import io.github.stephenjoy98.common.ui.MaterialIcon
 import io.github.stephenjoy98.common.ui.TipIconButton
 import io.github.stephenjoy98.common.ui.WideAlertDialog
@@ -282,7 +283,7 @@ fun UseSheet(p: MedPackage, onDismiss: () -> Unit, onSave: (Double, Long) -> Uni
     val ok = amount != null && amount > 0 && amount <= p.left
     fun by(d: Double) { text = Amounts.show(((amount ?: 0.0) + d).coerceIn(minOf(step, p.left), p.left)) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+    AppSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
             Text(if (p.unit == "mL" || p.unit == "g") "How much did you use?" else "How many did you use?", style = MaterialTheme.typography.titleLarge)
             Text("${p.name} · ${Amounts.show(p.left)} left", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

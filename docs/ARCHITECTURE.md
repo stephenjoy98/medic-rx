@@ -14,10 +14,6 @@ app/src/main/java/io/github/stephenjoy98/medicrx/
 ├── cloud/          FirebaseGate (is it set up?), Account (Google sign-in), Backup (Firestore), SyncWorker (by itself),
 │                   SharedList (the products everyone shares), ShareWorker (sends to it)
 ├── remind/         Reminders (what's due, notifications), ReminderWorker, LaterReceiver
-├── localization/   DateFormat (the ways to write a date) and Dates (the one chosen). Every date people see goes through
-│                   `Dates.show`. Uses nothing of MedicRx's own, so app-common can take it over
-├── sharing/        SharedSettings (the same choice in all the owner's apps on a phone), SharedSettingsProvider (lets the others
-│                   read it), Choices (who wins). Uses nothing of MedicRx's own; tools/twin is built from it alone
 ├── data/           Prefs (settings)
 ├── update/         Self-update from GitHub releases
 └── ui/             Screens; Draft (a package being checked); Theme feeds the settings to app-common's AppTheme
@@ -123,7 +119,10 @@ right after a count changes. `Reminders.due` decides, and `quiet_*` on the packa
 refill resets them. With names hidden, the notifications are `VISIBILITY_SECRET` and only the summary, which has no names, shows
 on the lock screen.
 
-## Shared settings
+## Localization and shared settings
+
+Both are app-common's (`localization/`, `sharing/`), written here first. Every date people see goes through `Dates.show`; `LocalizationTiles` is the
+page. `tools/twin`, the second app of the smoke test, is built from app-common's `sharing` alone.
 
 What's chosen under Localization is the same in all of the owner's apps on a phone, unless the one switch is off. Each app keeps its own
 copy: `date_format` with `date_format_at`, when it was chosen; no time means never chosen, so a default never overwrites a choice.
@@ -132,7 +131,8 @@ copy: `date_format` with `date_format_at`, when it was chosen; no time means nev
 others have, also when its own choice is newer. The provider is read-only and open to every app, as the signing keys are public: only harmless settings belong in it.
 Reading starts an app that isn't running, so never pull from the `Application`: each app would start all the others.
 
-To share another setting: one more `SharedSetting` in `Prefs.init`, chosen through `SharedSettings.choose`.
+To share another setting: one more `SharedSetting` for `Localization.init` in `Prefs.init`, chosen through `SharedSettings.choose`. The suite `together`
+also updates from the last release, to see that the choices stay.
 
 ## Adding a feature
 

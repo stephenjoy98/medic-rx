@@ -50,9 +50,9 @@
                 android:resource="@xml/files" />
         </provider>
 
-        <!-- My other apps read the choices under Localization here, to have the same (sharing/SharedSettingsProvider). -->
+        <!-- My other apps read the choices under Localization here, to have the same (app-common's sharing). -->
         <provider
-            android:name=".sharing.SharedSettingsProvider"
+            android:name="io.github.stephenjoy98.common.sharing.SharedSettingsProvider"
             android:authorities="${applicationId}.shared"
             android:exported="true">
             <intent-filter>

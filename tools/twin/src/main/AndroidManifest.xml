@@ -17,7 +17,7 @@
             </intent-filter>
         </activity>
         <provider
-            android:name="io.github.stephenjoy98.medicrx.sharing.SharedSettingsProvider"
+            android:name="io.github.stephenjoy98.common.sharing.SharedSettingsProvider"
             android:authorities="${applicationId}.shared"
             android:exported="true">
             <intent-filter>

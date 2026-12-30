@@ -2,10 +2,7 @@ package io.github.stephenjoy98.medicrx.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import io.github.stephenjoy98.medicrx.localization.DateFormat
-import io.github.stephenjoy98.medicrx.localization.Dates
-import io.github.stephenjoy98.medicrx.sharing.SharedSetting
-import io.github.stephenjoy98.medicrx.sharing.SharedSettings
+import io.github.stephenjoy98.common.localization.Localization
 import io.github.stephenjoy98.medicrx.store.Order
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,10 +49,6 @@ object Prefs {
     private val _hideOnLock = MutableStateFlow(true)
     val hideOnLock: StateFlow<Boolean> = _hideOnLock
 
-    private val _dateFormatTried = MutableStateFlow(false)
-    /** Whether the date format's tile was opened: it's marked as new until then. The format itself is in [Dates]. */
-    val dateFormatTried: StateFlow<Boolean> = _dateFormatTried
-
     private val _order = MutableStateFlow(Order())
     /** How the list of medicines is sorted. */
     val order: StateFlow<Order> = _order
@@ -67,10 +60,6 @@ object Prefs {
     private val _swipeShown = MutableStateFlow(false)
     /** Whether a card has shown once by itself that it can be swiped. */
     val swipeShown: StateFlow<Boolean> = _swipeShown
-
-    private val _shareTried = MutableStateFlow(false)
-    /** Whether "Same in all my apps" was ever switched: it's marked as new until then. The switch itself is in [SharedSettings]. */
-    val shareTried: StateFlow<Boolean> = _shareTried
 
     private val _lookUp = MutableStateFlow(true)
     /** Whether barcodes and DINs may be looked up on the internet at all. */
@@ -115,13 +104,11 @@ object Prefs {
         _usualLow.value = prefs.getString("usual_low", null) ?: "10"
         _reminderTime.value = prefs.getString("reminder_time", null) ?: "09:00"
         _hideOnLock.value = prefs.getBoolean("hide_on_lock", true)
-        Dates.format = DateFormat.of(prefs.getString("date_format", null)) ?: DateFormat.ISO
-        SharedSettings.init(prefs, SharedSetting("date_format", { DateFormat.of(it) != null }) { Dates.format = DateFormat.of(it) ?: DateFormat.ISO })
-        _shareTried.value = prefs.getBoolean("same_in_all_apps_tried", false)
+        // The date format and the switch for sharing it, kept in this same file.
+        Localization.init(prefs)
         _order.value = Order.of(prefs.getString("order", null))
         _swipeTried.value = prefs.getBoolean("swipe_tried", false)
         _swipeShown.value = prefs.getBoolean("swipe_shown", false)
-        _dateFormatTried.value = prefs.getBoolean("date_format_tried", false)
         _lookUp.value = prefs.getBoolean("look_up", true)
         _share.value = prefs.getBoolean("share", true)
         _autoBackup.value = prefs.getBoolean("auto_backup", true)
@@ -149,12 +136,9 @@ object Prefs {
     fun setUsualLow(v: String) { _usualLow.value = v; prefs.edit().putString("usual_low", v).apply() }
     fun setReminderTime(v: String) { _reminderTime.value = v; prefs.edit().putString("reminder_time", v).apply() }
     fun setHideOnLock(v: Boolean) { _hideOnLock.value = v; prefs.edit().putBoolean("hide_on_lock", v).apply() }
-    fun setDateFormat(v: DateFormat) { Dates.format = v; SharedSettings.choose("date_format", v.pattern) }
     fun setOrder(v: Order) { _order.value = v; prefs.edit().putString("order", v.key).apply() }
     fun setSwipeTried() { if (!_swipeTried.value) { _swipeTried.value = true; prefs.edit().putBoolean("swipe_tried", true).apply() } }
     fun setSwipeShown() { if (!_swipeShown.value) { _swipeShown.value = true; prefs.edit().putBoolean("swipe_shown", true).apply() } }
-    fun setShareTried() { _shareTried.value = true; prefs.edit().putBoolean("same_in_all_apps_tried", true).apply() }
-    fun setDateFormatTried() { _dateFormatTried.value = true; prefs.edit().putBoolean("date_format_tried", true).apply() }
     fun setLookUp(v: Boolean) { _lookUp.value = v; prefs.edit().putBoolean("look_up", v).apply() }
 
     fun setShare(v: Boolean) { _share.value = v; prefs.edit().putBoolean("share", v).apply() }

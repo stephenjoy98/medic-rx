@@ -1,5 +1,6 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import io.github.stephenjoy98.common.ui.AppSheet
 import io.github.stephenjoy98.common.ui.MaterialIcon
 import io.github.stephenjoy98.common.ui.TipIconButton
 import io.github.stephenjoy98.common.ui.EmptyState
@@ -205,7 +206,7 @@ fun MedicinesScreen(open: (Page) -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SortSheet(order: Order, onDismiss: () -> Unit, onTap: (SortBy) -> Unit) =
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AppSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
             Text("Sort by", style = MaterialTheme.typography.titleLarge)
             Text("Tap the selected one again to reverse it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 14.dp))

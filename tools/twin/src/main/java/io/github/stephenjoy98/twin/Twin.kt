@@ -4,8 +4,8 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 import android.widget.TextView
-import io.github.stephenjoy98.medicrx.sharing.SharedSetting
-import io.github.stephenjoy98.medicrx.sharing.SharedSettings
+import io.github.stephenjoy98.common.sharing.SharedSetting
+import io.github.stephenjoy98.common.sharing.SharedSettings
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch

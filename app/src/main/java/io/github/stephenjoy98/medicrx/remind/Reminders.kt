@@ -17,8 +17,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.stephenjoy98.medicrx.R
 import io.github.stephenjoy98.medicrx.data.Prefs
-import io.github.stephenjoy98.medicrx.localization.Dates
-import io.github.stephenjoy98.medicrx.sharing.SharedSettings
+import io.github.stephenjoy98.common.localization.Dates
+import io.github.stephenjoy98.common.sharing.SharedSettings
 import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.Meds

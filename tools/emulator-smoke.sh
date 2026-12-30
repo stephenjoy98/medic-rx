@@ -797,6 +797,7 @@ suite_app() {
     sleep 7
     expect "Couldn't download"
     felt progress
+    felt REJECT
     # Found again, it's offered in a sheet back on the first page (see the end).
     tap text "Check now"
     expect "Download and install"
@@ -816,6 +817,7 @@ suite_app() {
     back
     expect "A new version is available"
     shot 51b-update-sheet 2
+    felt SHEET
     tap text "Later"
     shot 52-home 2
     expect "No medicines yet"
@@ -1158,6 +1160,37 @@ suite_together() {
     expect "Twin has MMM dd, yyyy"
     shot 115-installed-later 1
     front
+    adb uninstall io.github.stephenjoy98.twin > /dev/null
+    update_from_last_release
+}
+
+# What was chosen under Localization is still there after an update: the last release's APK (CI downloads it), then this one over it.
+update_from_last_release() {
+    local old was
+    old=$(find previous -name "*.apk" 2> /dev/null | head -n1)
+    [ -n "$old" ] || { note "FAILED: no last release in previous/ to update from"; FAILED=1; return; }
+    adb uninstall "$PKG" > /dev/null
+    adb install -g "$old" > /dev/null
+    was=$(adb shell dumpsys package "$PKG" | grep -m1 -o "versionName=[^ ]*" | tr -d '\r' | cut -d= -f2)
+    note "installed the last release, $was"
+    front
+    tap desc "Settings"
+    tap_scrolling text "Localization"
+    tap text "Date format"
+    tap text "2028, January 31"
+    tap text "Same in all my apps"
+    expect "Only in MedicRx"
+    shot 116-last-release 1
+    adb install -r -g "$APK" > /dev/null && note "updated to $VERSION"
+    front
+    if [ "$was" != "$VERSION" ]; then shot 117-whats-new 2; tap text "Got it"; fi
+    tap desc "Settings"
+    tap_scrolling text "Localization"
+    expect "2028, January 31"
+    expect "Only in MedicRx"
+    # Both were used before the update, so neither is new.
+    expect "NEW" not
+    shot 118-after-the-update 1
 }
 
 case "$SUITE" in

@@ -45,7 +45,7 @@ import io.github.stephenjoy98.medicrx.R
 import io.github.stephenjoy98.medicrx.cloud.Account
 import io.github.stephenjoy98.medicrx.cloud.ShareWorker
 import io.github.stephenjoy98.medicrx.data.Prefs
-import io.github.stephenjoy98.medicrx.localization.Dates
+import io.github.stephenjoy98.common.localization.Dates
 import io.github.stephenjoy98.medicrx.lookup.Answer
 import io.github.stephenjoy98.medicrx.lookup.Fact
 import io.github.stephenjoy98.medicrx.lookup.Facts

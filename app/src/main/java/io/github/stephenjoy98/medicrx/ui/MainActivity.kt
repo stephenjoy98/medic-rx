@@ -1,6 +1,6 @@
 package io.github.stephenjoy98.medicrx.ui
 
-import io.github.stephenjoy98.medicrx.sharing.SharedSettings
+import io.github.stephenjoy98.common.sharing.SharedSettings
 import androidx.lifecycle.lifecycleScope
 import io.github.stephenjoy98.medicrx.R
 import androidx.compose.runtime.CompositionLocalProvider

@@ -1,5 +1,5 @@
-// A tiny second app for the smoke test, built from MedicRx's sharing package and nothing else of it: the "other app" that has the
-// same settings, and the check that the package can move to app-common. Never published.
+// A tiny second app for the smoke test, built from app-common's sharing package and nothing else of it: the "other app" that has
+// the same settings. app-common itself has no test with two apps. Never published.
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -15,7 +15,7 @@ android {
         versionCode = 1
         versionName = "1"
     }
-    sourceSets { getByName("main") { java.srcDir(rootProject.file("app/src/main/java/io/github/stephenjoy98/medicrx/sharing")) } }
+    sourceSets { getByName("main") { java.srcDir(rootProject.file("app-common/common/src/main/java/io/github/stephenjoy98/common/sharing")) } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

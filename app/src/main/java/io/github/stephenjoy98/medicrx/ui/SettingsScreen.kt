@@ -24,6 +24,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stephenjoy98.common.haptics.*
+import io.github.stephenjoy98.common.localization.LocalizationTiles
 import io.github.stephenjoy98.common.settings.*
 import io.github.stephenjoy98.common.ui.ConnectedButtonGroup
 import io.github.stephenjoy98.common.ui.LocalDockInset
@@ -50,15 +51,13 @@ fun SettingsScreen(onBack: () -> Unit, open: (Page) -> Unit) {
     val days by Prefs.soonDays.collectAsStateWithLifecycle()
     val low by Prefs.remindLow.collectAsStateWithLifecycle()
     val lookUp by Prefs.lookUp.collectAsStateWithLifecycle()
-    val datesTried by Prefs.dateFormatTried.collectAsStateWithLifecycle()
-    val dates = localizationSummary()
     val snackbar = remember { SnackbarHostState() }
     val user by Account.user.collectAsStateWithLifecycle()
     PageScaffold("Settings", onBack, snackbar) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             SettingsTree(
                 "MedicRx", BuildConfig.VERSION_NAME, updateStatus(), updateWaiting(),
-                onLook = { open(Page.Look) }, onUpdates = { open(Page.Updates) }, onAbout = { open(Page.About) },
+                onLook = { open(Page.Look) }, onUpdates = { open(Page.Updates) }, onAbout = { open(Page.About) }, onLocalization = { open(Page.Localization) },
                 account = {
                     val u = user
                     if (u != null) SignedInRow(u.displayName, u.email, u.photoUrl?.toString(), "Backup") { open(Page.Account) }
@@ -74,8 +73,6 @@ fun SettingsScreen(onBack: () -> Unit, open: (Page) -> Unit) {
                     section(R.drawable.ic_lock, "Permissions", permissions) { open(Page.Permissions) }
                     section(R.drawable.ic_storage, "Your data", if (user != null) "${packages(count)} on this phone" else "${packages(count)}, only on this phone") { open(Page.Data) }
                 }
-                // Just above Updates, in every app (user, 2026-12-29).
-                group { section(R.drawable.ic_language, "Localization", dates, new = !datesTried) { open(Page.Localization) } }
             }
             Spacer(Modifier.height(24.dp + LocalDockInset.current))
         }
@@ -105,6 +102,10 @@ fun LookScreen(onBack: () -> Unit) = SettingsPage("Look and feel", onBack) {
         )
     }
 }
+
+/** Localization: app-common's tiles, the same in every app. Units and languages belong here too, once there are any. */
+@Composable
+fun LocalizationScreen(onBack: () -> Unit) = SettingsPage("Localization", onBack) { LocalizationTiles("MedicRx") }
 
 /** What there are reminders about, and when they come. */
 @OptIn(ExperimentalMaterial3Api::class)
