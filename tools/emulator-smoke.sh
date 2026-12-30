@@ -695,6 +695,10 @@ taps_after_back() {
     note "snow: $(adb shell "run-as $PKG sh -c 'cat shared_prefs/app_common_snow.xml'")"
     adb shell am start -W -n "$PKG/.ui.MainActivity" --ez no_list true > /dev/null
     tap desc "Settings"
+    # Once there and back first: a page's first time takes the emulator up to a second, longer than the waits below.
+    tap text "Reminders"
+    back
+    expect "Expiry 60 days before, low stock"
     for wait in 0.05 0.2 0.35 0.5; do
         tap text "Reminders"
         sleep 1
@@ -712,7 +716,8 @@ taps_after_back() {
     sleep 1
     xy=$(centre_of "At the level you set on each package")
     # shellcheck disable=SC2086
-    adb shell "input swipe 2 1300 600 1300 200; sleep 0.3; input tap $xy"
+    # 0.3 s from when Android itself is done with the swipe: on a busy emulator that's long after the finger is up.
+    adb shell "done_swipes() { logcat -d -s ShellBackPreview | grep -c finishBackNavigation; }; n=\$(done_swipes); input swipe 2 1300 600 1300 200; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ \$(done_swipes) -gt \$n ] && break; sleep 0.1; done; sleep 0.3; input tap $xy"
     sleep 1
     if [ -n "$(centre_of "On this phone")" ]; then note "ok: a tap 0.3 s after a swipe back opened Your data"; back; else note "FAILED: a tap 0.3 s after a swipe back opened nothing"; FAILED=1; fi
     expect "Expiry 60 days before, low stock"
