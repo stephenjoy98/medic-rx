@@ -583,6 +583,15 @@ suite_medicines() {
     sleep 2
     if adb shell dumpsys input_method | grep -q "mInputShown=true"; then note "FAILED: the keyboard came up again"; FAILED=1; else note "ok: the keyboard stays away"; fi
     shot 22a-search-left 1
+    # A tap brings the keyboard back, and typing goes on where it was.
+    tap text "famo"
+    sleep 2
+    if adb shell dumpsys input_method | grep -q "mInputShown=true"; then note "ok: a tap brings the keyboard back"; else note "FAILED: no keyboard after a tap"; FAILED=1; fi
+    adb shell input keyevent KEYCODE_MOVE_END
+    adb shell input text "tid"
+    expect 'text="famotid"'
+    shot 22a2-search-again 1
+    back 1
     tap desc "Clear"
     sorting
     tap text "Pepcid AC Maximum Strength"
@@ -674,8 +683,60 @@ suite_medicines() {
 }
 
 # Suite app: Settings and its pages, Updates, About, Changelog, the winter switch.
-suite_app() {
+# A page that was just left is still there for a moment, unseen, over the one it went back to. A tap mustn't land on it: it changed a setting that way
+# (found on a phone, 2026-12-29). Only with Android's animations on. Starts and ends on Settings.
+taps_after_back() {
+    local wait xy
+    adb shell settings put global animator_duration_scale 1
+    adb shell am force-stop "$PKG"
+    # Without the snow: uiautomator waits for a page to be still, and falling snow never is.
+    adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs; echo \"<map><boolean name=\\\"on\\\" value=\\\"false\\\" /></map>\" > shared_prefs/app_common_snow.xml'"
+    note "snow: $(adb shell "run-as $PKG sh -c 'cat shared_prefs/app_common_snow.xml'")"
+    adb shell am start -W -n "$PKG/.ui.MainActivity" --ez no_list true > /dev/null
     tap desc "Settings"
+    for wait in 0.05 0.2 0.35 0.5; do
+        tap text "Reminders"
+        sleep 1
+        xy=$(centre_of "90 days")
+        [ -n "$xy" ] || { note "FAILED: no 90 days to tap where it was"; FAILED=1; break; }
+        # Where "90 days" was, Settings has Localization. In one call, as each adb takes a while.
+        # shellcheck disable=SC2086
+        adb shell "input keyevent KEYCODE_BACK; sleep $wait; input tap $xy"
+        sleep 1
+        if [ -n "$(centre_of "Date format")" ]; then note "a tap $wait s after Back opened Localization"; back; else note "a tap $wait s after Back opened nothing"; fi
+        expect "Expiry 60 days before, low stock"
+    done
+    # The same with a swipe from the edge, letting go of it as a finger does.
+    tap text "Reminders"
+    sleep 1
+    xy=$(centre_of "90 days")
+    # shellcheck disable=SC2086
+    adb shell "input swipe 2 1300 600 1300 200; sleep 0.3; input tap $xy"
+    sleep 1
+    if [ -n "$(centre_of "Date format")" ]; then note "a tap 0.3 s after a swipe back opened Localization"; back; else note "a tap 0.3 s after a swipe back opened nothing"; fi
+    expect "Expiry 60 days before, low stock"
+    # A swipe back that's taken back: the page stays, and still takes taps.
+    tap text "Reminders"
+    sleep 1
+    adb shell "input motionevent DOWN 2 1300; for x in 80 200 350 500; do input motionevent MOVE \$x 1300; done; for x in 350 200 80 10; do input motionevent MOVE \$x 1300; done; input motionevent UP 10 1300"
+    sleep 1
+    expect "How long before"
+    tap text "90 days"
+    back
+    expect "Expiry 90 days before, low stock"
+    tap text "Reminders"
+    tap text "60 days"
+    back
+    expect "Expiry 60 days before, low stock"
+    adb shell settings put global animator_duration_scale 0
+    adb shell am force-stop "$PKG"
+    adb shell "run-as $PKG rm -f shared_prefs/app_common_snow.xml"
+    adb shell am start -W -n "$PKG/.ui.MainActivity" --ez no_list true > /dev/null
+    tap desc "Settings"
+}
+
+suite_app() {
+    taps_after_back
     shot 40-settings 3
     tap text "Reminders"
     shot 41-reminders 2

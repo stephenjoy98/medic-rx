@@ -1,5 +1,8 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import io.github.stephenjoy98.common.ui.MaterialIcon
+import io.github.stephenjoy98.common.ui.TipIconButton
+import io.github.stephenjoy98.common.ui.WideAlertDialog
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler

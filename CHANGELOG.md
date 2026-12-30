@@ -4,6 +4,19 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.6] - 2026-12-29
+
+### Changed
+
+- **I used some** is only words now: the minus sign looked like a stray dash and pushed them off the middle.
+- Clearer icons for swiping, sorting, sorting by name and "Same in all my apps".
+
+### Fixed
+
+- **A tap right after going back** could press something on the page you had just left, like another reminder time or a switch.
+- The two rows in Settings → Localization were stuck together, each with corners of its own.
+- "Delete the backup…" buzzed twice.
+
 ## [0.4.5] - 2026-12-29
 
 ### Added

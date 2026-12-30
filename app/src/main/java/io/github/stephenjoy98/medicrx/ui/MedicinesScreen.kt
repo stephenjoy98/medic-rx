@@ -1,5 +1,8 @@
 package io.github.stephenjoy98.medicrx.ui
 
+import io.github.stephenjoy98.common.ui.MaterialIcon
+import io.github.stephenjoy98.common.ui.TipIconButton
+import io.github.stephenjoy98.common.ui.EmptyState
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -22,9 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
@@ -122,10 +122,8 @@ fun MedicinesScreen(open: (Page) -> Unit) {
     // The tip goes once the swiped card is shut again: before that the list would move under the finger.
     var opened by remember { mutableStateOf(false) }
     LaunchedEffect(held) { if (held != null) opened = true else if (opened) Prefs.setSwipeTried() }
-    val page = remember { FocusRequester() }
-    LeaveWithKeyboard(page)
 
-    Box(Modifier.fillMaxSize().focusRequester(page).focusTarget()) {
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
         Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp + LocalDockInset.current),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -149,7 +147,7 @@ fun MedicinesScreen(open: (Page) -> Unit) {
                             .heightIn(min = 40.dp).padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        MaterialIcon(R.drawable.ic_tune, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurface)
+                        MaterialIcon(R.drawable.ic_sort, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurface)
                         Text(order.line, style = MaterialTheme.typography.labelLarge)
                         MaterialIcon(R.drawable.ic_expand_more, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -240,7 +238,7 @@ private fun SortSheet(order: Order, onDismiss: () -> Unit, onTap: (SortBy) -> Un
 
 private val SortBy.icon @DrawableRes get() = when (this) {
     SortBy.EXPIRY -> R.drawable.ic_event
-    SortBy.NAME -> R.drawable.ic_text_fields
+    SortBy.NAME -> R.drawable.ic_sort_by_alpha
     SortBy.ADDED -> R.drawable.ic_history
 }
 
@@ -248,28 +246,12 @@ private val SortBy.icon @DrawableRes get() = when (this) {
 @Composable
 private fun SwipeTip() = Surface(shape = RoundedCornerShape(if (LocalExpressive.current) 24.dp else 16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
     Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        MaterialIcon(R.drawable.ic_touch_app, null, Modifier.size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        MaterialIcon(R.drawable.ic_swipe, null, Modifier.size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text("Swipe a card to use some", style = MaterialTheme.typography.bodyLarge)
             Text("To the left or the right", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         TipIconButton(R.drawable.ic_close, "Close the tip", { Prefs.setSwipeTried() })
-    }
-}
-
-/**
- * Leaves the search box when its keyboard goes. Android's Back only hides the keyboard: the box keeps its blinking cursor, and the keyboard comes up again
- * whenever the app is opened. The focus goes to the [page]: only clearing it isn't enough with a real keyboard, as Android then gives it to the first thing
- * that can have it, which is the search box again.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LeaveWithKeyboard(page: FocusRequester) {
-    val keyboard = WindowInsets.isImeVisible
-    var was by remember { mutableStateOf(false) }
-    LaunchedEffect(keyboard) {
-        if (was && !keyboard) page.requestFocus()
-        was = keyboard
     }
 }
 
