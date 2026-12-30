@@ -25,6 +25,7 @@ class TestFirebase : ContentProvider() {
         FirebaseGate.testApp = FirebaseApp.initializeApp(
             context, FirebaseOptions.Builder().setProjectId("demo-medicrx").setApplicationId("1:1:android:1").setApiKey("made-up").build(), "test",
         )
+        FirebaseGate.testNames = "http://$HOST:8092"
         FirebaseGate.auth.useEmulator(HOST, 9099)
         FirebaseGate.store.firestoreSettings = FirebaseFirestoreSettings.Builder()
             .setHost("$HOST:8080").setSslEnabled(false).setLocalCacheSettings(MemoryCacheSettings.newBuilder().build()).build()

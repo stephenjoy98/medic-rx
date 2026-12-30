@@ -59,6 +59,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stephenjoy98.medicrx.BuildConfig
 import io.github.stephenjoy98.common.changelog.Changelog
+import io.github.stephenjoy98.common.names.UsernameFormPage
+import io.github.stephenjoy98.medicrx.cloud.Names
 import io.github.stephenjoy98.medicrx.cloud.ShareWorker
 import io.github.stephenjoy98.medicrx.cloud.SyncWorker
 import io.github.stephenjoy98.medicrx.data.Prefs
@@ -90,6 +92,10 @@ sealed interface Page {
     data class Package(val id: String, val gone: Boolean = false) : Page
     data object Settings : Page
     data object Account : Page
+    /** The username there is, making or changing one, and what it's on. */
+    data object Username : Page
+    data object UsernameForm : Page
+    data object SharedAs : Page
     data object Backup : Page
     data object Look : Page
     data object Reminders : Page
@@ -112,7 +118,7 @@ sealed interface Page {
     companion object {
         private val PLAIN by lazy {
             mapOf(
-                "scan" to Scan, "form" to Form, "icon" to Icon, "find-picture" to FindPicture, "change" to Change, "one-code" to OneCode, "settings" to Settings, "account" to Account, "backup" to Backup, "look" to Look, "reminders" to Reminders, "lookup" to Lookup, "localization" to Localization,
+                "scan" to Scan, "form" to Form, "icon" to Icon, "find-picture" to FindPicture, "change" to Change, "one-code" to OneCode, "settings" to Settings, "account" to Account, "backup" to Backup, "username" to Username, "username-form" to UsernameForm, "shared-as" to SharedAs, "look" to Look, "reminders" to Reminders, "lookup" to Lookup, "localization" to Localization,
                 "permissions" to Permissions, "data" to Data, "about" to About, "changelog" to Changelog, "features" to Features, "updates" to Updates,
             )
         }
@@ -298,6 +304,9 @@ private fun App(requested: String?, onHandled: () -> Unit) {
                             is Page.Package -> PackageScreen(page.id, page.gone, { if (stack.lastOrNull() == page) pop() }, ::open)
                             Page.Settings -> SettingsScreen(::pop, ::open)
                             Page.Account -> AccountScreen(::pop, ::open)
+                            Page.Username -> UsernameScreen({ if (stack.lastOrNull() == Page.Username) pop() }, ::open)
+                            Page.UsernameForm -> UsernameFormPage(Names.api) { if (stack.lastOrNull() == Page.UsernameForm) pop() }
+                            Page.SharedAs -> SharedAsScreen(::pop)
                             Page.Backup -> BackupScreen(::pop)
                             Page.Look -> LookScreen(::pop)
                             Page.Reminders -> RemindersScreen(::pop)

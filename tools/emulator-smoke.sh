@@ -6,7 +6,7 @@
 #
 #   tools/emulator-smoke.sh <debug.apk> <version> [output dir] [suite]
 #
-# suite = scan, medicines, app, backup, shared, together or all (default). backup and shared need Firebase's own emulators on this computer:
+# suite = scan, medicines, app, backup, shared, together, names or all (default). backup, shared and names need Firebase's own emulators on this computer:
 #   npx firebase-tools emulators:start --only auth,firestore --project demo-medicrx
 # CI runs the suites at the same time, each on its own emulator (app-common docs/CI.md); screenshot names don't
 # overlap, so they can share one folder.
@@ -823,6 +823,9 @@ suite_app() {
     expect "No medicines yet"
 }
 
+# The test's own Firestore, in the suites backup, shared and names.
+FIRESTORE='http://127.0.0.1:8080/v1/projects/demo-medicrx/databases/(default)'
+
 # How many documents the test's Firestore has in the collections called $1, asked as its owner.
 in_cloud() {
     curl -s -H "Authorization: Bearer owner" -H "Content-Type: application/json" "$FIRESTORE/documents:runQuery" \
@@ -839,7 +842,7 @@ cloud_has() {
 
 # Suite backup: signing in, backing up, losing everything, restoring, deleting. All in a Firebase of the test's own.
 suite_backup() {
-    local FIRESTORE='http://127.0.0.1:8080/v1/projects/demo-medicrx/databases/(default)' code
+    local code
     curl -s -o /dev/null http://127.0.0.1:8080/ || { note "FAILED: the Firebase emulators aren't running, so the backup wasn't tested"; FAILED=1; return; }
     # Nothing left of an earlier try.
     curl -s -o /dev/null -X DELETE 'http://127.0.0.1:8080/emulator/v1/projects/demo-medicrx/databases/(default)/documents'
@@ -936,7 +939,7 @@ doc_has() {
 
 # Suite shared: the shared product list, in a Firebase of the test's own: found in it, corrected, first to scan, suggesting, agreeing.
 suite_shared() {
-    local FIRESTORE='http://127.0.0.1:8080/v1/projects/demo-medicrx/databases/(default)' code other
+    local code other
     local P=products/062600388926 facts
     curl -s -o /dev/null http://127.0.0.1:8080/ || { note "FAILED: the Firebase emulators aren't running, so the shared list wasn't tested"; FAILED=1; return; }
     curl -s -o /dev/null -X DELETE 'http://127.0.0.1:8080/emulator/v1/projects/demo-medicrx/databases/(default)/documents'
@@ -1193,7 +1196,141 @@ update_from_last_release() {
     shot 118-after-the-update 1
 }
 
+# Fails unless the made-up usernames service says $1 has the names $2 (as JSON).
+named_on() {
+    local got=''
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        got=$(curl -s -H "Authorization: Bearer test" "http://127.0.0.1:8092/v1/credits/medicrx/$1")
+        case "$got" in *"$2"*) note "ok: $1 has $2"; return ;; esac
+        sleep 2
+    done
+    note "FAILED: $1 has $got, not $2"
+    FAILED=1
+}
+
+# Suite names: a username made, put on a product or not, taken off, changed and deleted. Against tools/fake_health_canada.py, never the
+# real service, which TestFirebase sees to.
+suite_names() {
+    local P=products/062600388926 facts
+    curl -s -o /dev/null http://127.0.0.1:8080/ || { note "FAILED: the Firebase emulators aren't running, so usernames weren't tested"; FAILED=1; return; }
+    curl -s -o /dev/null -X DELETE 'http://127.0.0.1:8080/emulator/v1/projects/demo-medicrx/databases/(default)/documents'
+    facts='"parts":{"stringValue":"[{\"name\":\"Famotidine\",\"strength\":\"20 mg\"}]"},"size":{"stringValue":"80 tablets"},"din":{"stringValue":"02273357"},"n":{"integerValue":"4"}'
+    put_doc $P "{\"name\":{\"stringValue\":\"Maximum Strength Pepcid AC\"},$facts,\"s\":{\"mapValue\":{}}}"
+    fake_services
+    # Nothing left of an earlier try.
+    curl -s -o /dev/null -X DELETE -H "Authorization: Bearer test" http://127.0.0.1:8092/v1/me
+    adb shell am force-stop "$PKG"
+    adb shell "run-as $PKG sh -c 'mkdir -p files; touch files/test-firebase'"
+    adb shell am start -W -n "$PKG/.ui.MainActivity" --es drug_api http://10.0.2.2:8092 --ez sign_in true > /dev/null
+    sleep 3
+
+    tap desc "Settings"
+    tap text "Test Person"
+    expect "One name for all apps by @stephenjoy98"
+    shot 100-account 2
+    tap text "Create a username"
+    expect "Good to know"
+    adb shell input text "maplefox"
+    expect "Somebody has this one"
+    shot 101-taken 1
+    adb shell input text "y"
+    expect "Nobody has this one"
+    shot 102-free 1
+    tap text "Create"
+    expect "Your username in all the apps"
+    shot 103-account-with-name 1
+    tap text "@maplefoxy"
+    expect "What MedicRx starts with"
+    expect "0 products. Take your name off any of them."
+    shot 104-username 2
+    back
+    back
+
+    # Named: the list says whose name is on it already, and the page what naming gives away.
+    tap desc "Scan a package"
+    look_at barcode
+    expect "4 people checked it against their box, @maplefox among them."
+    shot 105-among-them 1
+    tap text "Next: the rest of the box"
+    look_at date
+    tap text "Yes, that's it"
+    tap text "Check it"
+    expect "MedicRx list"
+    adb shell input swipe 540 1700 540 500 300
+    adb shell input swipe 540 1700 540 500 300
+    expect "Nobody sees that it was you."
+    shot 106-anonymous 1
+    tap text "@maplefoxy"
+    expect "Anyone signed in who scans it can see that @maplefoxy has had this medicine."
+    shot 107-named 1
+    tap text "Save"
+    expect "Expires 2028-09-30"
+    named_on 062600388926 '"maplefoxy"'
+    doc_has $P '"integerValue": "5"'
+    back
+
+    # The same product again, anonymously: the name comes off.
+    tap desc "Scan a package"
+    look_at barcode
+    expect "You have one of these already."
+    tap text "Next: the rest of the box"
+    look_at date
+    tap text "Yes, that's it"
+    tap text "Check it"
+    adb shell input swipe 540 1700 540 500 300
+    adb shell input swipe 540 1700 540 500 300
+    expect "Nobody sees that it was you."
+    tap text "Save"
+    expect "Expires 2028-09-30"
+    named_on 062600388926 '["maplefox"]'
+    back
+
+    # On again behind the app's back, to take it off in the list.
+    curl -s -o /dev/null -X PUT -H "Authorization: Bearer test" http://127.0.0.1:8092/v1/mine/062600388926
+    tap desc "Settings"
+    tap text "Test Person"
+    tap text "@maplefoxy"
+    expect "1 product. Take your name off any of them."
+    tap text "Shared as @maplefoxy"
+    expect "Barcode 062600388926"
+    shot 108-shared-as 2
+    tap desc "Take your name off Maximum Strength Pepcid AC"
+    expect "Nothing has your name on it"
+    named_on 062600388926 '["maplefox"]'
+    shot 109-none 1
+    back
+
+    tap text "Change it"
+    expect "Nobody else can take @maplefoxy for 30 days"
+    shot 110-change 1
+    adb shell input keyevent KEYCODE_MOVE_END
+    adb shell input text "2"
+    expect "Nobody has this one"
+    tap text "Change"
+    expect "Shared as @maplefoxy2"
+    tap text "Delete it"
+    expect "Delete @maplefoxy2?"
+    shot 111-delete 1
+    tap text "Delete"
+    expect "One name for all apps by @stephenjoy98"
+    shot 112-deleted 1
+
+    # Signed out, only the count is shown: names are for people who signed in.
+    # Started afresh, as a barcode of one's own packages is never asked about.
+    adb shell pm clear "$PKG" > /dev/null
+    adb shell pm grant "$PKG" android.permission.CAMERA
+    adb shell "run-as $PKG sh -c 'mkdir -p files; touch files/test-firebase'"
+    adb shell am start -W -n "$PKG/.ui.MainActivity" --es drug_api http://10.0.2.2:8092 > /dev/null
+    sleep 3
+    tap desc "Scan a package"
+    look_at barcode
+    expect "5 people checked it against their box."
+    expect "@maplefox" not
+    shot 113-signed-out 1
+}
+
 case "$SUITE" in
+    names) suite_names ;;
     scan) suite_scan ;;
     medicines) suite_medicines ;;
     app) suite_app ;;

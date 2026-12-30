@@ -69,6 +69,13 @@ object Prefs {
     /** Whether product details checked against the box go to the shared list; nothing does without signing in. */
     val share: StateFlow<Boolean> = _share
 
+    private val _shareNamed = MutableStateFlow(false)
+    /** Whether sharing starts with the username on it; each time it can be chosen again. */
+    val shareNamed: StateFlow<Boolean> = _shareNamed
+    private val _usernameSeen = MutableStateFlow(false)
+    /** The username's tile is marked new until it's been opened. */
+    val usernameSeen: StateFlow<Boolean> = _usernameSeen
+
     // Backup (see cloud/Backup).
     private val _autoBackup = MutableStateFlow(true)
     val autoBackup: StateFlow<Boolean> = _autoBackup
@@ -111,6 +118,8 @@ object Prefs {
         _swipeShown.value = prefs.getBoolean("swipe_shown", false)
         _lookUp.value = prefs.getBoolean("look_up", true)
         _share.value = prefs.getBoolean("share", true)
+        _shareNamed.value = prefs.getBoolean("share_named", false)
+        _usernameSeen.value = prefs.getBoolean("username_seen", false)
         _autoBackup.value = prefs.getBoolean("auto_backup", true)
         _backupEveryHours.value = prefs.getInt("backup_every_hours", 24)
         _backupPictures.value = prefs.getBoolean("backup_pictures", true)
@@ -142,6 +151,9 @@ object Prefs {
     fun setLookUp(v: Boolean) { _lookUp.value = v; prefs.edit().putBoolean("look_up", v).apply() }
 
     fun setShare(v: Boolean) { _share.value = v; prefs.edit().putBoolean("share", v).apply() }
+
+    fun setShareNamed(v: Boolean) { _shareNamed.value = v; prefs.edit().putBoolean("share_named", v).apply() }
+    fun setUsernameSeen() { _usernameSeen.value = true; prefs.edit().putBoolean("username_seen", true).apply() }
 
     /** Changes in the shared list that were answered on this phone, so each is only shown until then. */
     fun isSettled(change: String) = change in prefs.getStringSet("settled", null).orEmpty()

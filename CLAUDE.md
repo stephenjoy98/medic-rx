@@ -15,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.4.10**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.5.0**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -140,8 +140,9 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
 - **0.5.0 one username for all the apps** (user, 2026-12-28: "Allow users to contibute data anonymously or with attribution … once a username is
   created, it can be used across all our other apps"). Mockup `docs/design/username-mockup.png` (`mock_username.py`), **approved** (2026-12-29:
   "Approved, build the username pages in MedicRx 0.5.0"). The service is live (app-common's `server/`, a Cloudflare Worker with the Firebase sign-in token; people are
-  known by a scrambled Google account id). The pages and the client (`names/`) are in app-common's pull request #44, handed to the leader, and
-  MedicRx can't have 0.5.0 before that is on app-common's `main`. The app's part is written, not yet tried on an emulator. Suggestions stay
+  known by a scrambled Google account id). The pages and the client are app-common's `names/`, in its
+  main since 1b2c8fa (its #50, merged and the service updated on 2026-12-30, with the user's yes in the leader's chat). Who may see the names: only people who are signed in, 300 products a day (user,
+  2026-12-30, in the leader's chat: "Use 1 as we can later credit the users for contributions, sort of like top contributors"; such a list isn't to be built yet). Suggestions stay
   anonymous. Tests use a made-up service, never the live one. 0.4.0 shares anonymously only.
 
 ## Gotchas
@@ -152,7 +153,7 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
 ## Working here
 
 - Android SDK in `/opt/android-sdk` (cmdline-tools, platform 36, build-tools 35 and 36); `local.properties` has `sdk.dir`.
-- No emulator locally: CI's suites (scan, medicines, app, backup, shared, together) put pictures on `ci-screenshots`; look at them before saying it works.
+- No emulator locally: CI's suites (scan, medicines, app, backup, shared, together, names) put pictures on `ci-screenshots`; look at them before saying it works.
   Boxes to "scan" are in `tools/smoke` (made by `make_boxes.py`); `seed.py` fills the database: keep it in step with the schema.
 - Chat updates start with a bar of 20 blocks in backticks (not 16, as older notes in other apps say), with times in the user's own
   time zone (user, 2026-12-28): app-common's CLAUDE.md, `TZ=America/Vancouver python3 -I app-common/tools/ci_progress.py`.
