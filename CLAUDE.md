@@ -141,7 +141,7 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   created, it can be used across all our other apps"). Mockup `docs/design/username-mockup.png` (`mock_username.py`), **approved** (2026-12-29:
   "Approved, build the username pages in MedicRx 0.5.0"). The service is live (app-common's `server/`, a Cloudflare Worker with the Firebase sign-in token; people are
   known by a scrambled Google account id). The pages and the client are app-common's `names/`, in its
-  pull request #50 (which replaces #44): **no 0.5.0 before the leader names a commit**. Who may see the names: only people who are signed in, 300 products a day (user,
+  main since 1b2c8fa (its #50, merged and the service updated on 2026-12-30, with the user's yes in the leader's chat). Who may see the names: only people who are signed in, 300 products a day (user,
   2026-12-30, in the leader's chat: "Use 1 as we can later credit the users for contributions, sort of like top contributors"; such a list isn't to be built yet). Suggestions stay
   anonymous. Tests use a made-up service, never the live one. 0.4.0 shares anonymously only.
 
