@@ -132,8 +132,8 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   test `taps_after_back` fails without it. It needs the winter snow off, or `uiautomator` never finds the page still. Rows of one page go in **one** `SettingsGroup`:
   two without a title have no gap. The shared basics (`MaterialIcon`, `PageScaffold`…) come from app-common; `ui/Common.kt` only has `MedImage`.
 - **0.4.7: swiping back** (user, 2026-12-29: "The predictive back gesture is failing too"). The page stays solid and shrinks with the finger, the page behind is darker, as in
-  Android's own settings; mockup approved the same day (not in the repo: it's made from their own video). It's app-common's `PredictiveBackPages`, written here. The submodule is on
-  app-common's `main` again since 0.4.9. The picker comes from there too (`common.crop`).
+  Android's own settings; mockup approved the same day (not in the repo: it's made from their own video). It's app-common's `PredictiveBackPages`, written here. Since 0.4.9 (6bc7218,
+  on app-common's branch until its #48 is merged) a page held by the gesture takes no taps: Android tells the app a moment after the finger is up. The picker comes from there too (`common.crop`).
 - **Approved on their phone** (2026-12-29): "Picture picker works as intended", Localization with its sharing, and swiping back: "swipe back and Localization both work as
   intended, move localization just above Updates" (0.4.9, for every app). All three may move to app-common.
 - **0.5.0 one username for all the apps** (user, 2026-12-28: "Allow users to contibute data anonymously or with attribution … once a username is

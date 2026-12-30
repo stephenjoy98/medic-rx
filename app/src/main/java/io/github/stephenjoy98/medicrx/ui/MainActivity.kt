@@ -13,6 +13,7 @@ import io.github.stephenjoy98.common.ui.dockInset
 import io.github.stephenjoy98.common.ui.LocalDockInset
 import io.github.stephenjoy98.common.ui.DockTab
 import io.github.stephenjoy98.common.ui.AppDock
+import io.github.stephenjoy98.common.ui.PredictiveBackPages
 import io.github.stephenjoy98.common.changelog.WhatsNewSheet
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.unit.IntOffset
