@@ -703,7 +703,7 @@ taps_after_back() {
         # shellcheck disable=SC2086
         adb shell "input keyevent KEYCODE_BACK; sleep $wait; input tap $xy"
         sleep 1
-        if [ -n "$(centre_of "Date format")" ]; then note "a tap $wait s after Back opened Localization"; back; else note "a tap $wait s after Back opened nothing"; fi
+        if [ -n "$(centre_of "Date format")" ]; then note "ok: a tap $wait s after Back opened Localization"; back; else note "FAILED: a tap $wait s after Back opened nothing"; FAILED=1; fi
         expect "Expiry 60 days before, low stock"
     done
     # The same with a swipe from the edge, letting go of it as a finger does.
@@ -713,11 +713,19 @@ taps_after_back() {
     # shellcheck disable=SC2086
     adb shell "input swipe 2 1300 600 1300 200; sleep 0.3; input tap $xy"
     sleep 1
-    if [ -n "$(centre_of "Date format")" ]; then note "a tap 0.3 s after a swipe back opened Localization"; back; else note "a tap 0.3 s after a swipe back opened nothing"; fi
+    if [ -n "$(centre_of "Date format")" ]; then note "ok: a tap 0.3 s after a swipe back opened Localization"; back; else note "FAILED: a tap 0.3 s after a swipe back opened nothing"; FAILED=1; fi
     expect "Expiry 60 days before, low stock"
     # A swipe back that's taken back: the page stays, and still takes taps.
     tap text "Reminders"
     sleep 1
+    # Held first, for the pictures: the page stays solid, with Settings darkened behind it.
+    adb shell "input motionevent DOWN 1078 1300; for x in 1060 1030 1000 970 940; do input motionevent MOVE \$x 1300; done"
+    shot 39a-swipe-held 1
+    adb shell "for x in 850 750 650 550 450; do input motionevent MOVE \$x 1300; done"
+    shot 39b-swipe-held-far 1
+    adb shell "for x in 600 800 950 1040 1075; do input motionevent MOVE \$x 1300; done; input motionevent UP 1075 1300"
+    sleep 1
+    expect "How long before"
     adb shell "input motionevent DOWN 2 1300; for x in 80 200 350 500; do input motionevent MOVE \$x 1300; done; for x in 350 200 80 10; do input motionevent MOVE \$x 1300; done; input motionevent UP 10 1300"
     sleep 1
     expect "How long before"

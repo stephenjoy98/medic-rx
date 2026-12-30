@@ -14,7 +14,6 @@ import io.github.stephenjoy98.common.ui.LocalDockInset
 import io.github.stephenjoy98.common.ui.DockTab
 import io.github.stephenjoy98.common.ui.AppDock
 import io.github.stephenjoy98.common.changelog.WhatsNewSheet
-import io.github.stephenjoy98.common.ui.PredictiveBackPages
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.unit.IntOffset
 import io.github.stephenjoy98.common.theme.effectsSpring
