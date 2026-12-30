@@ -823,6 +823,9 @@ suite_app() {
     expect "No medicines yet"
 }
 
+# The test's own Firestore, in the suites backup, shared and names.
+FIRESTORE='http://127.0.0.1:8080/v1/projects/demo-medicrx/databases/(default)'
+
 # How many documents the test's Firestore has in the collections called $1, asked as its owner.
 in_cloud() {
     curl -s -H "Authorization: Bearer owner" -H "Content-Type: application/json" "$FIRESTORE/documents:runQuery" \
@@ -839,7 +842,7 @@ cloud_has() {
 
 # Suite backup: signing in, backing up, losing everything, restoring, deleting. All in a Firebase of the test's own.
 suite_backup() {
-    local FIRESTORE='http://127.0.0.1:8080/v1/projects/demo-medicrx/databases/(default)' code
+    local code
     curl -s -o /dev/null http://127.0.0.1:8080/ || { note "FAILED: the Firebase emulators aren't running, so the backup wasn't tested"; FAILED=1; return; }
     # Nothing left of an earlier try.
     curl -s -o /dev/null -X DELETE 'http://127.0.0.1:8080/emulator/v1/projects/demo-medicrx/databases/(default)/documents'
@@ -936,7 +939,7 @@ doc_has() {
 
 # Suite shared: the shared product list, in a Firebase of the test's own: found in it, corrected, first to scan, suggesting, agreeing.
 suite_shared() {
-    local FIRESTORE='http://127.0.0.1:8080/v1/projects/demo-medicrx/databases/(default)' code other
+    local code other
     local P=products/062600388926 facts
     curl -s -o /dev/null http://127.0.0.1:8080/ || { note "FAILED: the Firebase emulators aren't running, so the shared list wasn't tested"; FAILED=1; return; }
     curl -s -o /dev/null -X DELETE 'http://127.0.0.1:8080/emulator/v1/projects/demo-medicrx/databases/(default)/documents'
