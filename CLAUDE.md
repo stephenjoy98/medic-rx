@@ -15,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.4.7**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.4.8**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -127,6 +127,7 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
 - **0.4.5: sorting the list** (user, 2026-12-29: "alphabetical A to z or like most recently added all of them in ascending and descending order"). Mockup
   `sort-mockup.png` (`mock_sort.py`), **approved** as redrawn (2026-12-29): expiry date, name or date added (`created_at`), each both ways. "clicking on the order will change it from
   ascending to descending" (user, same day): no buttons for the two ways; a tap on the selected order reverses it.
+  Since 0.4.8 the arrow points down for an order's usual way, up when reversed (user, 2026-12-29: "the arrow faces the down way for the default order").
 - **0.4.6** (user, 2026-12-29): app-common eb9a4e0, where a page that's leaving takes no touches (their video: "Something wrong with touch targets?"); the smoke
   test `taps_after_back` fails without it. It needs the winter snow off, or `uiautomator` never finds the page still. Rows of one page go in **one** `SettingsGroup`:
   two without a title have no gap. The shared basics (`MaterialIcon`, `PageScaffold`…) come from app-common; `ui/Common.kt` only has `MedImage`.

@@ -228,7 +228,7 @@ private fun SortSheet(order: Order, onDismiss: () -> Unit, onTap: (SortBy) -> Un
                         Text(by.label, Modifier.weight(1f).padding(horizontal = 14.dp), style = MaterialTheme.typography.bodyLarge, color = front)
                         if (on) {
                             Text(order.way, style = MaterialTheme.typography.labelLarge, color = front, modifier = Modifier.padding(end = 12.dp))
-                            MaterialIcon(if (order.reversed) R.drawable.ic_arrow_downward else R.drawable.ic_arrow_upward, null, Modifier.size(22.dp), front)
+                            MaterialIcon(if (order.reversed) R.drawable.ic_arrow_upward else R.drawable.ic_arrow_downward, null, Modifier.size(22.dp), front)
                         }
                     }
                 }
