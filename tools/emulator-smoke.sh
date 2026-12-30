@@ -100,8 +100,12 @@ back() { adb shell input keyevent KEYCODE_BACK; sleep "${1:-1}"; }
 
 # Prints "x y" for the centre of the first element whose text is exactly $1 (nothing if there's none).
 centre_of() {
-    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-    adb pull /sdcard/ui.xml "$OUT/.ui.xml" > /dev/null 2>&1
+    # A look that fails is repeated, and never answered from the one before: that was another page.
+    for _ in 1 2 3; do
+        adb shell "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml" > /dev/null 2>&1
+        rm -f "$OUT/.ui.xml"
+        adb pull /sdcard/ui.xml "$OUT/.ui.xml" > /dev/null 2>&1 && break
+    done
     python3 -I - "$OUT/.ui.xml" "$1" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 try:
