@@ -227,3 +227,15 @@ def codes(name, *what, upc=None):
 OWN, DATED = "911Q0427", "\x1d0100062600388926172809301012K47B"
 codes("matrices", OWN, DATED)
 codes("own", OWN, "77A1", upc="06260038892")
+
+
+# The words can be read, what's beside them can't: out of focus.
+img = Image.new("RGB", (1080, 720), "#D8D4CA")
+d = ImageDraw.Draw(img)
+smear = Image.new("RGB", (1080, 720), "#D8D4CA")
+for y, word, value in ((180, "LOT:", "7K2041"), (330, "EXP:", "2028 SE")):
+    d.text((120, y), word, "#1A1A1A", font(60))
+    ImageDraw.Draw(smear).text((330, y), value, "#1A1A1A", font(60))
+img = img.filter(ImageFilter.GaussianBlur(5))
+img.paste(smear.filter(ImageFilter.GaussianBlur(16)).crop((290, 0, 1080, 720)), (290, 0))
+img.save(HERE / "blurry.png", optimize=True)

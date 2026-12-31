@@ -71,7 +71,7 @@ import io.github.stephenjoy98.common.about.*
 
 /** Everything MedicRx currently does. Keep this in step with every release (see CLAUDE.md). */
 private val FEATURES = listOf(
-    R.drawable.ic_qr_code_scanner to "Scans a package: the barcode says what it is, then the camera reads the expiry date, count, lot and DIN from the box, telling you where each is printed; a misread lot is corrected with a tap",
+    R.drawable.ic_qr_code_scanner to "Scans a package: the barcode says what it is, then the camera reads the DIN, the lot and expiry date, and the count, one at a time, with a green, yellow or red box on the words; a misread lot is corrected with a tap",
     R.drawable.ic_event_busy to "Sorts by expiry date, name or date added, and marks what has expired or expires soon; a date it can't be sure of is left for you to pick",
     R.drawable.ic_inventory_2 to "Counts what's left: swipe a card to note what you used and when, put the count right, and see when a package runs low",
     R.drawable.ic_notifications to "Reminds you 30, 60 or 90 days before a package expires, once it has expired, and when it's time for a refill, at the time you choose",

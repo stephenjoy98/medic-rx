@@ -205,13 +205,13 @@ expect() {
     else note "FAILED: expected ${not:+$not }\"$want\""; FAILED=1; fi
 }
 
-# Shows the scanner the box $1 (tools/smoke/$1.png).
+# Shows the scanner the box $1 (tools/smoke/$1.png), in $2 pictures (6).
 look_at() {
     adb push "tools/smoke/$1.png" "/data/local/tmp/$1.png" > /dev/null
     adb shell "cat /data/local/tmp/$1.png | run-as $PKG sh -c 'cat > files/$1.png'"
     local before now try
     before=$(adb logcat -d -s DebugScan | grep -c "ScanState" || true)
-    adb shell am start -n "$PKG/.ui.MainActivity" --es scan_image "$1.png" > /dev/null
+    adb shell am start -n "$PKG/.ui.MainActivity" --es scan_image "$1.png" --ei scan_times "${2:-6}" > /dev/null
     # It logs a line once it has read the picture: a second or two, but the first time on a busy emulator takes far longer.
     for try in $(seq 60); do
         now=$(adb logcat -d -s DebugScan | grep -c "ScanState" || true)
@@ -265,8 +265,10 @@ suite_scan() {
     expect "UPC 062600388926"
     shot 03-barcode-read 4
     tap text "Next: the rest of the box"
-    expect "Looking for 4 things"
-    expect "Next to LOT, L or BATCH"
+    # One thing at a time: the DIN, then the lot and date, then how many.
+    expect "1 of 3 · DIN"
+    expect "8 digits, on the front"
+    expect "Next to LOT, L or BATCH" not
     shot 03b-looking-for 1
     look_at date
     # A number that may be the lot is only used once the person says it is.
@@ -300,7 +302,7 @@ suite_scan() {
     expect "You have one of these already"
     shot 08-known 2
     tap text "Next: the rest of the box"
-    look_at unsure
+    look_at unsure 4
     expect "It goes with (L) on the box"
     expect 'text="B4471"'
     tap text "Yes, that's it"
@@ -309,9 +311,9 @@ suite_scan() {
     expect "2028" not
     shot 09-unsure 2
     # The size and DIN are known from the first box.
-    expect "1 thing left"
+    expect "2 of 3 · Lot and expiry"
     # Not a tap on "Pick the date": the form says what's needed.
-    tap text "Check it"
+    tap text "Type it in"
     expect "never filled in with a guess"
     expect "1 box needs a look"
     # Off without a date: a tap on it must leave the form as it is.
@@ -322,7 +324,9 @@ suite_scan() {
     tap text "Discard"
     sleep 1
 
-    # A pharmacy's label: nothing of it may be shown or kept.
+    # The date can be read two ways, so it's given up on, and can be picked.
+    look_at unsure
+    expect "The expiry date can't be read"
     # Year, month, a swipe to the next month, and no day.
     local next=$(($(date +%Y) + 1))
     tap text "Pick the date"
@@ -342,6 +346,10 @@ suite_scan() {
     shot 10d2-last-day 1
     tap text "OK"
     expect "$next-10-31"
+    # Picked, and the scan goes on: nothing is left to look for.
+    expect "That's everything"
+    tap text "Check it"
+    expect "$next-10-31"
     expect "the last day of the month"
     shot 10e-no-day 1
     tap desc "Close"
@@ -349,6 +357,7 @@ suite_scan() {
     sleep 1
     tap desc "Close"
 
+    # A pharmacy's label: nothing of it may be shown or kept.
     tap desc "Scan a package"
     look_at pharmacy
     expect "This is a pharmacy label"
@@ -553,6 +562,29 @@ suite_boxes() {
         if [ $box = pink ]; then expect "20 tablets"; else expect "120 tablets"; fi
         tap desc "Close"
     done
+
+    # Words in view that can't be read: yellow with what to do, then red after a while, and the date can be picked.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at blurry 3
+    expect "Blurry: hold still"
+    shot 10k-blurry 0
+    for i in 1 2 3 4 5; do
+        adb shell uiautomator dump /data/local/tmp/red.xml > /dev/null 2>&1
+        adb shell cat /data/local/tmp/red.xml | grep -q "Couldn't read it" && break
+        look_at blurry
+    done
+    expect "The lot can't be read"
+    expect "Couldn't read it"
+    shot 10l-red 1
+    tap text "Try again"
+    expect "Couldn't read it" not
+    tap text "Skip"
+    tap text "Pick the date"
+    expect "Year"
+    back
+    tap desc "Close"
 
     # A date that has passed is asked about, not taken: a stamped 2028 can be read as 2020.
     tap desc "Scan a package"
@@ -1152,7 +1184,11 @@ suite_shared() {
     expect "found by this one too"
     shot 94-codes 2
     tap text "Done"
+    # No DIN and no count on this box: both steps are left out.
     expect "2028-09-30"
+    tap text "There's no DIN"
+    expect "3 of 3 · Quantity"
+    tap text "Skip"
     tap text "Check it"
     tap text "Name"
     adb shell input text "Cold%sand%ssinus"
@@ -1372,6 +1408,7 @@ suite_names() {
     look_at date
     tap text "Yes, that's it"
     tap text "Check it"
+    expect "New package"
     adb shell input swipe 540 1700 540 500 300
     adb shell input swipe 540 1700 540 500 300
     expect "Nobody sees that it was you."

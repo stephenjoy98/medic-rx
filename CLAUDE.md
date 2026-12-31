@@ -15,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.5.1**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.6.0**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -153,6 +153,11 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   "There could also be multiple Data Matrix barcode, so don't dismiss after one": `ScanSession.onBarcodes`; `own.png`, `matrices.png`.
 - **0.6.0** (user, 2026-12-30): "have them be scanned in DIN, LOT and Expiry, Quantity order", "a green box displayed as it was being recognized, yellow
   if some issue such as out of focus and then turns to red if not able to determine". Mockup `guided-scan-mockup.png` (`mock_guided.py`), **approved** the same day.
+- **ML Kit stays the only text reader** (user, 2026-12-30: "Nope, skip PaddleOCR"), after a comparison with Tesseract (worst on stamps) and PaddleOCR
+  (better on some boxes, worse on others, 20-30 MB). Don't propose it again.
+- **Next, after 0.6.0: our own small reader for stamps** (user, 2026-12-30: "can we train the ML based on user submissions? Similar to CAPTCHA?", then
+  "Yes" to a first version trained on generated stamps only). It goes in the app only if it beats today's reading of the boxes in `tools/smoke`. Collecting
+  crops from people is a later step that needs its own mockup and the user's yes: opt-in, off by default, never pharmacy labels or names.
 
 ## Gotchas
 

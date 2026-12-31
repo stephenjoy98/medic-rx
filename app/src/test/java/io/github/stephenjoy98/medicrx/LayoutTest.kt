@@ -26,6 +26,15 @@ class LayoutTest {
         }
     }
 
+    @Test fun readAnewALittleOffItsPlace() {
+        val wrong = Print("49POSO", 372, 470, 640, 540)
+        // Its middle is above the new reading, but the new reading's middle is within it.
+        val anew = Print("497090", 370, 508, 647, 560)
+        assertEquals(emptyList<Print>(), Layout.without(listOf(wrong), listOf(anew)))
+        val above = Print("TABLETS", 372, 400, 640, 440)
+        assertEquals(listOf(above), Layout.without(listOf(above), listOf(anew)))
+    }
+
     @Test fun oneMissedIsNotGuessed() {
         // Which word the one value belongs to can't be told.
         assertNull(read(lot, exp, date).expiry)

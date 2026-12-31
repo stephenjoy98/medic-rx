@@ -4,6 +4,20 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-30
+
+### Added
+
+- **Coloured boxes on the words** while scanning: green when they're being read, yellow when something is in the way, with what to do ("Blurry:
+  hold still", "Too dark: turn on the light", "Too small: move closer"), and red when they can't be read. Each colour has its own icon and words.
+- **"There's no DIN"** and **Skip**, for boxes that don't have everything.
+
+### Changed
+
+- **One thing at a time**: after the barcode the scan asks for the DIN, then the lot and expiry date, then the quantity. What's known already is
+  skipped, and what's in view early is ticked off too.
+- **Picking the expiry date** while scanning goes on with the scan instead of ending it.
+
 ## [0.5.1] - 2026-12-30
 
 ### Changed
