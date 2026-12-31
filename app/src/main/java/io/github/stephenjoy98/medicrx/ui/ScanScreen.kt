@@ -386,7 +386,7 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit, onOne: (String) -> Unit 
                     state.step == ScanStep.DATE && state.expiryAsk != null && at != 1 -> ExpiryCard(state)
                     state.step == ScanStep.DATE && state.lotAsk != null && at != 1 -> LotCard(state, lotText) { lotText = it }
                     state.step == ScanStep.DATE -> BoxCard(state, at, onNext = { at = state.at }, onDin = { typeDin = true }, onPick = { pickDate = true }, onCheck = { check() })
-                    else -> BarcodeCard(state, onNext = { if (state.expiry != null) check() else ScanSession.toDate() }, onType = { typeAll() }, onDin = { typeDin = true })
+                    else -> BarcodeCard(state, onNext = { if (state.expiry != null && (state.gtin == null || Look.SIZE !in state.missing)) check() else ScanSession.toDate() }, onType = { typeAll() }, onDin = { typeDin = true })
                 }
             }
         }
@@ -628,8 +628,8 @@ private fun BarcodeCard(s: ScanState, onNext: () -> Unit, onType: () -> Unit, on
     if (note != null) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Quiet(note, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
     }
-    // No need to wait for the name: it lands on the next pages when it comes.
-    Button(onClick = tapped(onClick = onNext), modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) { Text(if (s.expiry != null) "Check it" else "Next: the rest of the box") }
+    // No need to wait for the name: it lands on the next pages when it comes. A code can have the date without the count, which is on the box.
+    Button(onClick = tapped(onClick = onNext), modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) { Text(if (s.expiry != null && Look.SIZE !in s.missing) "Check it" else "Next: the rest of the box") }
     Two("Type it in", R.drawable.ic_edit_note, onType, "Scan again", R.drawable.ic_refresh, false, ScanSession::rescan)
 }
 

@@ -6,7 +6,7 @@
 #
 #   tools/emulator-smoke.sh <debug.apk> <version> [output dir] [suite]
 #
-# suite = scan, boxes, medicines, app, backup, shared, together, names, camera (needs an emulator with one: -camera-back emulated) or all (default). backup, shared and names need Firebase's own emulators on this computer:
+# suite = scan, boxes, stamps, medicines, app, backup, shared, together, names, camera (needs an emulator with one: -camera-back emulated) or all (default). backup, shared and names need Firebase's own emulators on this computer:
 #   npx firebase-tools emulators:start --only auth,firestore --project demo-medicrx
 # CI runs the suites at the same time, each on its own emulator (app-common docs/CI.md); screenshot names don't
 # overlap, so they can share one folder.
@@ -498,7 +498,7 @@ shows_itself() {
     adb shell am force-stop "$PKG"
 }
 
-# Suite boxes: what's hard to read. Stamps of dots, letters pressed in, words away from their values, coloured print, several codes.
+# Suite boxes: words away from their values, coloured print, blur, several codes, medical devices.
 suite_boxes() {
     sleep 3
     fake_services
@@ -506,21 +506,6 @@ suite_boxes() {
     seed
     adb shell am start -n "$PKG/.ui.MainActivity" --es drug_api http://10.0.2.2:8092 --ez no_list true > /dev/null
     sleep 1
-
-    # A lot and date stamped out of line with their words, and a big number with small words beside it.
-    tap desc "Scan a package"
-    look_at barcode
-    tap text "Next: the rest of the box"
-    look_at stamped
-    expect "Is this the lot number?"
-    expect 'text="497090"'
-    tap text "Yes, that's it"
-    expect "2028-01-31"
-    expect "Lot 497090"
-    look_at count
-    expect "20 tablets"
-    shot 10f-stamped 2
-    tap desc "Close"
 
     # A bottle: how much is in it, and a date and lot printed away from "LOT" and "EXP". That's only asked, never taken.
     tap desc "Scan a package"
@@ -544,16 +529,7 @@ suite_boxes() {
     sleep 1
     tap desc "Close"
 
-    # Letters pressed into the box without ink; and tablets with a name of their own.
-    tap desc "Scan a package"
-    look_at barcode
-    tap text "Next: the rest of the box"
-    look_at pressed
-    expect 'text="10527K"'
-    shot 10i-pressed 2
-    tap text "Yes, that's it"
-    expect "2028-05-31"
-    tap desc "Close"
+    # Tablets with a name of their own.
     for box in tabs comprimes pink; do
         tap desc "Scan a package"
         look_at barcode
@@ -612,21 +588,32 @@ suite_boxes() {
     # A medical device: a code in white on green says everything, and when it was made isn't taken for the expiry date.
     tap desc "Scan a package"
     look_at device
-    expect "UPC 099999123463"
-    tap text "Next: the rest of the box"
-    tap text "There's no DIN"
-    expect "2027-10-31"
-    expect "Lot MU4471200"
-    expect "1 piece"
+    expect "UPC 099999123456"
     shot 10m-device 2
     tap text "Check it"
+    expect 'text="2027-10-31"'
+    expect 'text="MU4471200"'
     expect 'text="pieces"'
     tap_scrolling text "Unit"
+    expect 'text="vials"'
     shot 10n-units 2
     back
     tap desc "Close"
     tap text "Discard"
     sleep 1
+    tap desc "Close"
+
+    # A code with the date and lot but not the count: that's read off the box next.
+    tap desc "Scan a package"
+    look_at pods
+    expect "This is a pharmacy label" not
+    tap text "Next: the rest of the box"
+    tap text "There's no DIN"
+    look_at symbols
+    expect "2028-06-28"
+    expect "Lot MU1C0628"
+    expect "10 pods"
+    expect "Is this the expiry date?" not
     tap desc "Close"
 
     # Two dates with a factory and an hourglass beside them: the later one is asked about, never taken.
@@ -642,6 +629,42 @@ suite_boxes() {
     expect 'text="MU1C0628"'
     tap text "Yes, that's it"
     expect "10 pods"
+    tap desc "Close"
+}
+
+# Suite stamps: lots and dates in dots or pressed in, out of line, askew, in letters easily taken for others.
+suite_stamps() {
+    sleep 3
+    fake_services
+    # The boxes are of a medicine that's here already.
+    seed
+    adb shell am start -n "$PKG/.ui.MainActivity" --es drug_api http://10.0.2.2:8092 --ez no_list true > /dev/null
+    sleep 1
+
+    # A lot and date stamped out of line with their words, and a big number with small words beside it.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at stamped
+    expect "Is this the lot number?"
+    expect 'text="497090"'
+    tap text "Yes, that's it"
+    expect "2028-01-31"
+    expect "Lot 497090"
+    look_at count
+    expect "20 tablets"
+    shot 10f-stamped 2
+    tap desc "Close"
+
+    # Letters pressed into the box without ink.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at pressed
+    expect 'text="10527K"'
+    shot 10i-pressed 2
+    tap text "Yes, that's it"
+    expect "2028-05-31"
     tap desc "Close"
 
     # A stamp of wide letters whose 9 has a small loop: not an S.
@@ -1575,12 +1598,13 @@ case "$SUITE" in
     camera) suite_camera ;;
     scan) suite_scan ;;
     boxes) suite_boxes ;;
+    stamps) suite_stamps ;;
     medicines) suite_medicines ;;
     app) suite_app ;;
     backup) suite_backup ;;
     shared) suite_shared ;;
     together) suite_together ;;
-    all) suite_app; suite_scan; suite_boxes; suite_medicines ;;
+    all) suite_app; suite_scan; suite_boxes; suite_stamps; suite_medicines ;;
     *) note "Unknown suite: $SUITE"; exit 2 ;;
 esac
 

@@ -16,6 +16,7 @@ Everything that changes in MedicRx, newest first. The format follows
 
 - **Dates without EXP**: when a box has two dates with symbols instead of words, you're asked whether the later one is the expiry date. A date
   printed after "(17)" is read as the expiry date, and the manufacturing date in a code is never offered as one.
+- **After a code that has the date but not the count**, the camera goes on to read the rest of the box.
 - **Long barcodes with a maker's own number** are less often taken for a pharmacy label.
 
 ## [0.7.0] - 2026-12-31

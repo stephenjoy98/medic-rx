@@ -227,6 +227,8 @@ def codes(name, *what, upc=None):
 OWN, DATED = "911Q0427", "\x1d0100062600388926172809301012K47B"
 codes("matrices", OWN, DATED)
 codes("own", OWN, "77A1", upc="06260038892")
+# A box of pods: its date and lot, but not how many, and the maker's own small code.
+codes("pods", "PQ-000031", "\x1d012039999900012711260628172806281" + "0MU1C0628")
 
 
 # The words can be read, what's beside them can't: out of focus.
@@ -253,7 +255,7 @@ img.transpose(Image.Transpose.ROTATE_90).save(HERE / "turned.jpg", quality=85, e
 # A medical device's box: its code is white on a colour and says when it was made too, and dates have pictures beside them in place of words.
 img = Image.new("RGB", (1080, 720), "#4BA83A")
 d = ImageDraw.Draw(img)
-for y, row in enumerate(DataMatrix("\x1d0100099999123463112605011727103110MU4471200\x1d21900112233445\x1d241AB-CD-007\x1d301").matrix):
+for y, row in enumerate(DataMatrix("\x1d0100099999123456112605011727103110MU4471200\x1d21900112233445\x1d241AB-CD-007\x1d301").matrix):
     for x, on in enumerate(row):
         if on:
             d.rectangle([150 + x * 11, 170 + y * 11, 160 + x * 11, 180 + y * 11], fill="white")
