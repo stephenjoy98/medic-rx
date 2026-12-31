@@ -15,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.7.0**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.7.1**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -161,6 +161,10 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   version that knows the letter Q, 2026-12-31, in the leader's chat). The Training chat makes the model; `assets/stamps.bin` is its `tools/stamps/stamps.bin` (abdfa8d). A wrong year is the worst mistake: if the two
   readers disagree on a date, neither counts. `scan/StampRows` follows its `read.py`: change both or neither, and measure with `tools/bench` (runs when it or the model changes). Collecting
   crops from people is a later step that needs its own mockup and the user's yes: opt-in, off by default, never pharmacy labels or names.
+- **0.7.1: medical devices** (user, 2026-12-31, photos of a Dexcom G7 box, an Omnipod DASH box and one pod: "Can you track these too?", then "Yes, add Vials
+  too"). GS1 (11) is when it was made, (30) how many, used only without a DIN. ML Kit can't see the hourglass and factory symbols, so
+  `Layout.later` only ever asks about the later of two dates. `Readers.inverse` finds light codes on a dark box. A code's packing digit differs between a box and one
+  out of it (`Codes.sameItem`): then the name is known, not the count. `tools/smoke/device.png` and `symbols.png` have made-up numbers.
 
 ## Gotchas
 

@@ -44,6 +44,8 @@ add it to `Page`, give it a key in `PLAIN`, and draw it in the `when`. Notificat
    for an S now and then, but seldom in every drawing. `Stamp.raised` brings out letters pressed in without ink. Until the count is known, every other
    picture is also read by its red alone: pink on purple has no contrast without its colour. `LotVote` asks about a lot once enough readings agree. A date printed away
    from its EXP (`Layout.away`) is only a question, `ScanState.expiryAsk`. A date with only a month means its last day, as does day 00 in GS1.
+   Medical devices have a factory and an hourglass instead of words, which the reader doesn't see: `Layout.later` makes the later of two dates a question too.
+   Every other picture is also searched for light codes on a dark box (`Readers.inverse`).
    What may be a lot goes to `ScanState.lotAsk` and becomes the lot only through `onLot(true)`; left unanswered, the form shows it in
    yellow. `ScanState.at` is the step the scan is at (`Look.step`: DIN, lot and date, quantity); a question about
    the lot or date waits for its step.

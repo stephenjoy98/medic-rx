@@ -609,6 +609,41 @@ suite_boxes() {
     expect "Lot 12K47B"
     tap desc "Close"
 
+    # A medical device: a code in white on green says everything, and when it was made isn't taken for the expiry date.
+    tap desc "Scan a package"
+    look_at device
+    expect "UPC 099999123463"
+    tap text "Next: the rest of the box"
+    tap text "There's no DIN"
+    expect "2027-10-31"
+    expect "Lot MU4471200"
+    expect "1 piece"
+    shot 10m-device 2
+    tap text "Check it"
+    expect 'text="pieces"'
+    tap_scrolling text "Unit"
+    shot 10n-units 2
+    back
+    tap desc "Close"
+    tap text "Discard"
+    sleep 1
+    tap desc "Close"
+
+    # Two dates with a factory and an hourglass beside them: the later one is asked about, never taken.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at symbols
+    expect "Is this the expiry date?"
+    expect "the later of two dates"
+    expect 'text="2028-06-28"'
+    shot 10o-later-date 2
+    tap text "Yes, that's it"
+    expect 'text="MU1C0628"'
+    tap text "Yes, that's it"
+    expect "10 pods"
+    tap desc "Close"
+
     # A stamp of wide letters whose 9 has a small loop: not an S.
     tap desc "Scan a package"
     look_at barcode

@@ -14,6 +14,8 @@ data class Label(
     val size: Pair<Double, String>? = null,
     /** The only date in view when "EXP" stands somewhere else on the label: the person is asked whether it's the expiry date. */
     val maybe: Pair<LocalDate, String>? = null,
+    /** [maybe] is the later of two dates printed together without a word, as on boxes with a factory and an hourglass beside them. */
+    val later: Boolean = false,
 )
 
 /**
@@ -57,16 +59,30 @@ object LabelText {
     private val ZERO_MONTH = Regex("""(?<![A-Z0-9])(?:0C|0CT|N0|N0V)(?![A-Z0-9])""")
 
     /** What's counted in a package, as printed: plurals only. */
-    internal const val COUNTED = "TABLETS|TABS|CAPLETS|CAPSULES|GELCAPS|SOFTGELS|GUMMIES|LOZENGES|PATCHES|SACHETS|NEEDLES"
+    internal const val COUNTED = "TABLETS|TABS|CAPLETS|CAPSULES|GELCAPS|SOFTGELS|GUMMIES|LOZENGES|PATCHES|SACHETS|NEEDLES|VIALS|PODS|SENSORS"
 
     /** A line that says only how many there are, in English or both languages. Plural and 5 or more: "Take 2 tablets" is a dose. */
-    private val COUNT = Regex("""^\d{1,4}\s+(?:[A-Z-]+\s+){0,2}(?:$COUNTED)[\s®™©]*(?:/.*)?$""")
+    private val COUNT = Regex("""^\d{1,4}\s+(?!ML\b)(?:[A-Z-]+\s+){0,2}(?:${COUNTED.removeSuffix("|PODS|SENSORS")})[\s®™©]*(?:/.*)?$""")
+
+    /**
+     * "10 Omnipod DASH Pods", "1 sensor": devices, which nobody takes a dose of, so one is enough. Not "10-day sensor" or "200 unit pods",
+     * nor a number that's part of the name ([NAMES]).
+     */
+    private val DEVICES = Regex("""^(\d{1,3})\s+(?:(?!(?:DAYS?|JOURS?|HOURS?|HRS?|WEEKS?|UNITS?|ML|MM|CM|MG|X)\b)[A-Z][A-Z0-9-]*[®™©]*\s+){0,3}(SENSOR|POD)S?[\s®™©]*(?:/.*)?$""")
+    /** Names that end in a number: "FreeStyle Libre 3" and "Omnipod 5", also when that's on a line of its own. */
+    private val NAMES = listOf(Regex("""\bLIBRE\b""") to 2..3, Regex("""\bOMNIPOD\b(?![®™©]*\s+DASH)""") to 5..5)
+
+    /** The numbers GS1 gives to the fields of its code, when they're printed beside it: "(17) 271031" and "(10) 1826144009". */
+    private val PRINTED_EXPIRY = Regex("""\(17\)\s?(\d{6})(?!\d)""")
+    private val PRINTED_LOT = Regex("""\(10\)\s?([A-Z0-9][A-Z0-9-]{2,19})(?![A-Z0-9-])""")
 
     /** A line that's only a bottle's or tube's content: "350 mL", "30 g". Not less than 50 mL or 15 g: "15 mL" is a dose. */
     private val CONTENT = Regex("""^(\d{2,4})\s?(ML|G)(?:\s*[/℮E].*)?$""")
 
     /** Before a date that's printed away from its word, by [Layout]. No box has it. */
     internal const val AWAY = "\u0001EXP "
+    /** Before the later of two dates without a word, by [Layout]. */
+    internal const val LATER = "\u0001TWO "
 
     /** "eZTABS" and "comprimés" are tablets. */
     internal fun units(s: String) = s.replace(BRANDED, "TABS").replace(FRENCH, "TABLETS")
@@ -75,20 +91,26 @@ object LabelText {
 
     /** Reads everything it can be sure of in [text] (one or more lines). */
     fun read(text: String, today: LocalDate = LocalDate.now()): Label {
-        val lines = text.uppercase().lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith(AWAY) }
+        val lines = text.uppercase().lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith(AWAY) && !it.startsWith(LATER) }
         val away = text.uppercase().lines().filter { it.startsWith(AWAY) }.mapNotNull { date(it.removePrefix(AWAY)) }
-        val found = lines.indices.flatMap { i -> expiriesIn(lines, i) }.filter { (d, _) -> d.year in today.year - 20..today.year + 15 }
+        val later = text.uppercase().lines().filter { it.startsWith(LATER) }.mapNotNull { date(it.removePrefix(LATER)) }.singleOrNull()
+        val printed = lines.flatMap { l -> PRINTED_EXPIRY.findAll(l).mapNotNull { m -> Gs1.date(m.groupValues[1])?.let { it to m.value } } }
+        val found = (lines.indices.flatMap { i -> expiriesIn(lines, i) } + printed).filter { (d, _) -> d.year in today.year - 20..today.year + 15 }
         // Two different expiry dates in view: two packages, or a misread. Not for the app to choose.
         val expiry = found.firstOrNull()?.takeIf { f -> found.all { it.first == f.first } }
         // A date isn't a lot: when a value is missed, the other one may be next to the wrong word.
         // Every one on a line: "LOT/EXP" can come first, with the number after an "(L)" further on.
-        val lots = lines.flatMap { l -> LOT.findAll(l).filter { it.groupValues[1].any(Char::isDigit) && date(it.groupValues[1]) == null } }.distinctBy { it.groupValues[1] }
+        val lots = lines.flatMap { l -> (LOT.findAll(l) + PRINTED_LOT.findAll(l)).filter { it.groupValues[1].any(Char::isDigit) && date(it.groupValues[1]) == null } }.distinctBy { it.groupValues[1] }
         val dins = lines.mapNotNull { DIN.find(it)?.groupValues?.get(1) }.distinct()
-        val sizes = lines.map(::units).filter(COUNT::matches).mapNotNull { l -> Titles.size(l.substringBefore('/'))?.let { (n, unit) -> unit?.takeIf { n >= 5 }?.let { n to it } } }.distinct()
+        val sizes = lines.map(::units).filter(COUNT::matches).mapNotNull { l -> Titles.size(l.substringBefore('/'))?.let { (n, unit) -> unit?.takeIf { n >= 5 }?.let { n to it } } }.let { it + devices(lines) }.distinct()
         val contents = lines.mapNotNull { CONTENT.find(it) }.map { it.groupValues[1].toDouble() to if (it.groupValues[2] == "G") "g" else "mL" }.filter { (n, unit) -> n >= if (unit == "g") 15 else 50 }.distinct()
         return Label(expiry?.first, expiry?.second, lots.singleOrNull()?.groupValues?.get(1)?.replace(" ", ""), lots.singleOrNull()?.let { it.value.removeSuffix(it.groupValues[1]) + it.groupValues[1].replace(" ", "") }?.trim(), dins.singleOrNull(), if (sizes.isEmpty()) contents.singleOrNull() else sizes.singleOrNull(),
-            away.singleOrNull()?.takeIf { found.isEmpty() && it.first.year in today.year - 20..today.year + 15 })
+            (away.singleOrNull() ?: later)?.takeIf { found.isEmpty() && it.first.year in today.year - 20..today.year + 15 }, away.isEmpty() && later != null)
     }
+
+    private fun devices(lines: List<String>): List<Pair<Double, String>> = lines.mapNotNull { DEVICES.find(it) }.filter { m ->
+        NAMES.none { (name, numbers) -> m.groupValues[1].toInt() in numbers && lines.any { name.containsMatchIn(it) } } && m.groupValues[1].toInt() > 0
+    }.map { it.groupValues[1].toDouble() to it.groupValues[2].lowercase() + "s" }
 
     /** Dates after each word for expiry in line [i]; when a line has nothing after it, the start of the next line. */
     private fun expiriesIn(lines: List<String>, i: Int): List<Pair<LocalDate, String>> = EXPIRY.findAll(lines[i]).mapNotNull { m ->

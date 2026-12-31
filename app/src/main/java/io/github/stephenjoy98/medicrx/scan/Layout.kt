@@ -1,5 +1,6 @@
 package io.github.stephenjoy98.medicrx.scan
 
+import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -24,7 +25,7 @@ data class Print(val text: String, val left: Int, val top: Int, val right: Int, 
 object Layout {
     private val HEADING = Regex("""^(?:EXP(?:IRY|IRES|IRATION|IRE)?(?:\s+DATE)?|USE\s+BY|BEST\s+BEFORE|LOT|BATCH|MFG|MFD|MAN|FAB|PROD|\(L\))(?:\s*(?:NO|NUMBER|#|DATE))?[\s.:#]*$""")
     private val NUMBER = Regex("""^\d{1,4}$""")
-    private val COUNTED = Regex("""^(?:[A-Z-]+\s+){0,2}(?:${LabelText.COUNTED})\b""")
+    private val COUNTED = Regex("""^(?:[A-Z-]+[®™©]*\s+){0,2}(?:${LabelText.COUNTED})\b""")
     /** A number with one word after it, which may be a name for the tablets. */
     private val NAMED = Regex("""^\d{2,4}\s+([A-Z-]{3,})[®™]?$""")
     private val NOT_COUNT = Regex("""MCG|UNITS?|MMOL|HOURS?|HRS?|HEURES?|DAYS?|JOURS?|NIGHTS?|NUITS?|WEEKS?|SEMAINES?|MONTHS?|MOIS|YEARS?|ANS|DOSES?|MIN|MINUTES?|TIMES|FOIS""")
@@ -49,7 +50,7 @@ object Layout {
         val away = away(headings, others, values)
         away?.second?.let { (word, number) -> values[word] = number }
         val lines = all.map { p -> if (p in headings) p.text + (values[p]?.let { " " + it.text } ?: NONE) else p.text }
-        return (lines + counts(all) + listOfNotNull(away?.first)).joinToString("\n")
+        return (lines + counts(all) + listOfNotNull(away?.first ?: later(all)?.let { LabelText.LATER + it.second })).joinToString("\n")
     }
 
     /**
@@ -71,6 +72,23 @@ object Layout {
         }.singleOrNull()
         val lot = headings.singleOrNull { LOT.containsMatchIn(it.text) && it !in values }
         return LabelText.AWAY + plain(date) to if (number != null && lot != null) lot to number.copy(text = plain(number)) else null
+    }
+
+    private val WHOLE_DATE = Regex("""(?<!\d)20\d\d[-./]\d\d[-./]\d\d(?!\d)""")
+    private val WORD = Regex("""\b(?:EXP(?:IRY|IRES|IRATION|IRE)?|USE BY|BEST BEFORE)\b""")
+
+    /**
+     * The later of two dates printed together, with its line. Medical devices have pictures in place of words: a factory for when it was made,
+     * an hourglass for the expiry date. The camera's reader doesn't see those, so this is only ever a question. The two have to be whole
+     * dates of the same print near each other, the earlier one past and the later one to come, with no other date and no word for expiry in view.
+     */
+    private fun later(all: List<Print>, today: LocalDate = LocalDate.now()): Pair<Print, String>? {
+        if (all.any { WORD.containsMatchIn(it.text) || "(17)" in it.text }) return null
+        val dates = all.flatMap { p -> WHOLE_DATE.findAll(p.text).mapNotNull { m -> LabelText.date(m.value)?.let { Triple(p, it.first, m.value) } } }.distinctBy { it.second }.sortedBy { it.second }
+        val (a, b) = dates.takeIf { it.size == 2 } ?: return null
+        val high = max(a.first.height, b.first.height)
+        val apart = max(max(a.first.left - b.first.right, b.first.left - a.first.right), max(a.first.top - b.first.bottom, b.first.top - a.first.bottom))
+        return (b.first to b.third).takeIf { a.second <= today && b.second > today && min(a.first.height, b.first.height) * 3 >= high * 2 && apart <= 6 * high }
     }
 
     /** [prints] with a single letter that stands apart put back with the number left of it ("10523", "K"), as stamps leave much room. */
@@ -110,6 +128,7 @@ object Layout {
         all.firstOrNull { DIN.containsMatchIn(it.text) }?.let { found[Look.DIN] = it }
         word(LOT)?.let { found[Look.LOT] = it.with(values[it]) }
         word(EXPIRES)?.let { found[Look.EXPIRY] = it.with(values[it]) }
+        if (Look.EXPIRY !in found) later(all)?.let { found[Look.EXPIRY] = it.first }
         val amount = all.firstOrNull { AMOUNT.containsMatchIn(it.text) }
             ?: all.filter { NUMBER.matches(it.text) }.firstOrNull { n -> besides(listOf(n) + all.filter { it != n && !NUMBER.matches(it.text) }).isNotEmpty() }
         amount?.let { found[Look.SIZE] = it }

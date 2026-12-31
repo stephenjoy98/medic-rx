@@ -4,6 +4,20 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.1] - 2026-12-31
+
+### Added
+
+- **Vials, sensors and pods** as units.
+- **Medical devices**, such as glucose sensors and insulin pump pods: square codes printed in white on a colour are read too, the count comes
+  from the code or from words like "10 pods", and a single one out of a box is known by the box you already have.
+
+### Changed
+
+- **Dates without EXP**: when a box has two dates with symbols instead of words, you're asked whether the later one is the expiry date. A date
+  printed after "(17)" is read as the expiry date, and the manufacturing date in a code is never offered as one.
+- **Long barcodes with a maker's own number** are less often taken for a pharmacy label.
+
 ## [0.7.0] - 2026-12-31
 
 ### Added

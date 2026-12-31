@@ -6,7 +6,13 @@ import java.time.YearMonth
 /** What a barcode turned out to be. Only a [Product] may ever be looked up. */
 sealed interface Code {
     /** A product anyone can buy: its [gtin] (as printed: 8, 12, 13 or 14 digits) and what a GS1 code says besides. */
-    data class Product(val gtin: String, val expiry: LocalDate? = null, val lot: String? = null) : Code
+    data class Product(
+        val gtin: String, val expiry: LocalDate? = null, val lot: String? = null,
+        /** When it was made: only known so that it's never taken for the expiry date. */
+        val made: LocalDate? = null,
+        /** How many are in it, as medical devices say. */
+        val count: Int? = null,
+    ) : Code
 
     /**
      * Anything that isn't surely a product number: a pharmacy's prescription label, a shop's own label. It can point to a
@@ -30,11 +36,11 @@ object Codes {
         // product number in it is a product; everything else is taken to be private.
         Symbology.CODE_128, Symbology.DATA_MATRIX -> Gs1.parse(raw)?.let { g ->
             val gtin = g.gtin ?: return@let null
-            if (checkDigitOk(gtin) && !isShopLabel(gtin)) Code.Product(shorten(gtin), g.expiry, g.lot) else null
+            if (checkDigitOk(gtin) && !isShopLabel(gtin)) Code.Product(shorten(gtin), g.expiry, g.lot, g.made, g.count) else null
         } ?: Code.Private
         // A QR code is mostly a web address, which may be a person's own page: only a GS1 one says which product it is.
         Symbology.QR -> (Gs1.parseLink(raw) ?: Gs1.parse(raw))?.let { g ->
-            g.gtin?.takeIf { checkDigitOk(it) && !isShopLabel(it) }?.let { Code.Product(shorten(it), g.expiry, g.lot) }
+            g.gtin?.takeIf { checkDigitOk(it) && !isShopLabel(it) }?.let { Code.Product(shorten(it), g.expiry, g.lot, g.made, g.count) }
         } ?: Code.Private
     }
 
@@ -100,8 +106,8 @@ object Codes {
     }
 }
 
-/** The parts of a GS1 code this app reads: (01) product number, (17) expiry and (10) lot. */
-data class Gs1(val gtin: String?, val expiry: LocalDate?, val lot: String?) {
+/** The parts of a GS1 code this app reads: (01) product number, (17) expiry, (10) lot, (11) when it was made and (30) how many. */
+data class Gs1(val gtin: String?, val expiry: LocalDate?, val lot: String?, val made: LocalDate? = null, val count: Int? = null) {
     companion object {
         /** Separates fields of no fixed length (FNC1 in the barcode). */
         private const val GS = '\u001D'
@@ -120,6 +126,8 @@ data class Gs1(val gtin: String?, val expiry: LocalDate?, val lot: String?) {
             var gtin: String? = null
             var expiry: LocalDate? = null
             var lot: String? = null
+            var made: LocalDate? = null
+            var count: Int? = null
             var i = 0
             while (i < s.length) {
                 if (s[i] == GS) { i++; continue }
@@ -133,14 +141,16 @@ data class Gs1(val gtin: String?, val expiry: LocalDate?, val lot: String?) {
                     if (!v.all { it in '0'..'9' }) return null
                     if (ai == "01") gtin = v
                     if (ai == "17") expiry = date(v)
+                    if (ai == "11") made = date(v)
                     i += 2 + fixed
                 } else {
                     val end = s.indexOf(GS, i).let { if (it < 0) s.length else it }
                     if (ai == "10") lot = s.substring(i + 2, end).ifBlank { null }
+                    if (ai == "30") count = s.substring(i + 2, end).takeIf { v -> v.length <= 4 && v.all { it in '0'..'9' } }?.toIntOrNull()?.takeIf { it > 0 }
                     i = end
                 }
             }
-            return Gs1(gtin, expiry, lot)
+            return Gs1(gtin, expiry, lot, made, count)
         }
 
         /**

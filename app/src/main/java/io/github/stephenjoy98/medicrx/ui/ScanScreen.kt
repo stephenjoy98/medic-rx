@@ -85,6 +85,8 @@ import io.github.stephenjoy98.common.settings.openAppSettings
 import io.github.stephenjoy98.common.settings.rememberResumeTick
 import io.github.stephenjoy98.common.settings.tileShape
 import io.github.stephenjoy98.medicrx.R
+import io.github.stephenjoy98.medicrx.scan.Code
+import io.github.stephenjoy98.medicrx.scan.Codes
 import io.github.stephenjoy98.medicrx.scan.Layout
 import io.github.stephenjoy98.medicrx.scan.Look
 import io.github.stephenjoy98.medicrx.scan.Print
@@ -128,6 +130,9 @@ class Readers(private val withStamps: Boolean = true) {
 
     private var turns = 0
 
+    /** How many pictures codes were looked for in. */
+    private var looks = 0
+
     /** Preparing a stamp takes about a tenth of a second, too long for the screen to wait. */
     private val worker = Executors.newSingleThreadExecutor()
 
@@ -149,20 +154,29 @@ class Readers(private val withStamps: Boolean = true) {
      * on a taller one.
      */
     fun read(context: Context, image: InputImage, upright: () -> Bitmap, onWords: (String) -> Unit = {}, place: (InView) -> InView = { it }, done: () -> Unit) {
+        val main = ContextCompat.getMainExecutor(context)
         if (ScanSession.state.value.step != ScanStep.DATE) {
-            barcodes.process(image)
-                .addOnSuccessListener { ScanSession.onBarcodes(context, codes(it)) }
-                .addOnCompleteListener { done() }
+            barcodes.process(image).addOnCompleteListener { t ->
+                val seen = if (t.isSuccessful) codes(t.result) else emptyList()
+                if (!wantsInverse(seen)) { ScanSession.onBarcodes(context, seen); done(); return@addOnCompleteListener }
+                // Closed meanwhile, the worker takes nothing more.
+                runCatching { worker.execute {
+                    val more = runCatching { codes(Tasks.await(barcodes.process(InputImage.fromBitmap(inverse(upright()), 0)))) }.getOrDefault(emptyList())
+                    main.execute { ScanSession.onBarcodes(context, (seen + more).distinct()); done() }
+                } }.onFailure { done() }
+            }
             return
         }
-        val main = ContextCompat.getMainExecutor(context)
         ScanSession.hasStamps = withStamps
         val round = ScanSession.round
         worker.execute {
             // Closed in the middle of it, the reader throws.
             val text = runCatching { read(image, upright) { grey, all -> stamp(context, main, round, grey, all) } }.onFailure { Log.d("Readers", "Not read: $it") }.getOrNull()
             // A box can have several codes, and the date and lot may be in any of them.
-            val more = runCatching { codes(Tasks.await(barcodes.process(image))) }.getOrDefault(emptyList())
+            val more = runCatching {
+                val seen = codes(Tasks.await(barcodes.process(image)))
+                if (wantsInverse(seen)) (seen + codes(Tasks.await(barcodes.process(InputImage.fromBitmap(inverse(upright()), 0))))).distinct() else seen
+            }.getOrDefault(emptyList())
             main.execute { ScanSession.onBarcodes(context, more); if (text != null) { onWords(text.first.joinToString(" || ")); ScanSession.onText(context, text.first); ScanSession.onView(context, place(text.second)) }; done() }
         }
     }
@@ -184,6 +198,23 @@ class Readers(private val withStamps: Boolean = true) {
             Log.i("Readers", "Stamp read in $stampTime ms")
             main.execute { ScanSession.onStamp(context, round, found); stamping = false }
         }
+    }
+
+    /** Whether to look for light codes on a dark box too: every other picture, while there's something a code could still say. */
+    private fun wantsInverse(seen: List<Pair<Symbology, String>>): Boolean {
+        val s = ScanSession.state.value
+        return looks++ % 2 == 0 && (s.gtin == null || s.expiry == null || s.lot == null) && seen.none { (kind, raw) -> (Codes.read(kind, raw) as? Code.Product)?.expiry != null }
+    }
+
+    /**
+     * [b] with light and dark swapped. Some boxes have their code in white on a colour, which the reader takes for no code. Of red, green and
+     * blue only the darkest counts, so that any colour becomes as light as paper and white becomes black.
+     */
+    private fun inverse(b: Bitmap): Bitmap {
+        val p = IntArray(b.width * b.height)
+        b.getPixels(p, 0, b.width, 0, 0, b.width, b.height)
+        for (i in p.indices) { val v = 255 - minOf(p[i] shr 16 and 255, p[i] shr 8 and 255, p[i] and 255); p[i] = (255 shl 24) or v * 0x10101 }
+        return Bitmap.createBitmap(p, b.width, b.height, Bitmap.Config.ARGB_8888)
     }
 
     private fun codes(found: List<com.google.mlkit.vision.barcode.common.Barcode>) = found.mapNotNull { b -> KINDS[b.format]?.let { kind -> b.rawValue?.let { kind to it } } }
@@ -663,8 +694,10 @@ private fun BoxCard(s: ScanState, at: Int?, onNext: () -> Unit, onDin: () -> Uni
         {
             val twin = s.twin
             val listed = s.listed?.facts
+            val counted = s.count
             if (s.size == null && twin == null && listed?.size != null) Found(R.drawable.ic_inventory_2, Amounts.show(listed.size, listed.unit), "From the MedicRx list")
             else if (s.size == null && twin != null) Found(R.drawable.ic_inventory_2, Amounts.show(twin.size, twin.unit), "From your other package")
+            else if (counted != null) Found(R.drawable.ic_inventory_2, Amounts.show(counted.first, counted.second), "From the barcode")
             else if (s.size == null) Open(Look.SIZE, R.drawable.ic_inventory_2, "Quantity", "On the front, like “80 tablets” or “350 mL”")
             else Found(R.drawable.ic_inventory_2, Amounts.show(s.size.first, s.size.second), "In the package")
         },
@@ -692,7 +725,7 @@ private fun BoxCard(s: ScanState, at: Int?, onNext: () -> Unit, onDin: () -> Uni
 private fun ExpiryCard(s: ScanState) {
     val (date, printed) = s.expiryAsk ?: return
     Title("Is this the expiry date?")
-    Quiet(if (date < LocalDate.now()) "This date has passed. Check it against the box, as a stamped number is easily misread." else "EXP is printed somewhere else on the label, so check that this date goes with it.")
+    Quiet(if (date < LocalDate.now()) "This date has passed. Check it against the box, as a stamped number is easily misread." else if (s.laterOfTwo) "It's the later of two dates. Check that an hourglass or EXP is beside it, not a factory." else "EXP is printed somewhere else on the label, so check that this date goes with it.")
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(printed, style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Monospace))

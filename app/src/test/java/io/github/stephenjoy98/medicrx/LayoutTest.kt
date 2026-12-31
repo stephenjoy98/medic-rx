@@ -128,4 +128,25 @@ class LayoutTest {
         assertNull(read(n, Print("caplets", 168, 900, 290, 930)).size)
         assertNull(read(n, sealed).size)
     }
+
+    /** A factory and an hourglass in place of words. The later date is a question, never taken. */
+    @Test fun twoDatesWithoutWords() {
+        val now = LocalDate.now()
+        val made = Print("${now.minusMonths(6)}", 300, 200, 560, 235); val until = Print("${now.plusMonths(18)}", 300, 260, 560, 295)
+        for (l in listOf(read(made, until), read(until, made), read(until.copy(text = "X ${until.text}"), made, Print("LOT", 100, 140, 160, 175), Print("AB1C0628", 300, 140, 560, 175)), read(Print("${until.text} ${made.text}", 100, 200, 700, 235)))) {
+            assertNull(l.expiry)
+            assertEquals(now.plusMonths(18) to until.text, l.maybe)
+            assertTrue(l.later)
+        }
+        // One date, three, both to come, both past, far apart, another print, or a word for one of them.
+        assertNull(read(until).maybe)
+        assertNull(read(made, until, Print("${now.plusMonths(3)}", 300, 320, 560, 355)).maybe)
+        assertNull(read(made.copy(text = "${now.plusDays(3)}"), until).maybe)
+        assertNull(read(made, until.copy(text = "${now.minusDays(3)}")).maybe)
+        assertNull(read(made, until.copy(top = 900, bottom = 935)).maybe)
+        assertNull(read(made, until.copy(bottom = 330)).maybe)
+        assertFalse(read(made, until, Print("EXP", 100, 700, 160, 735)).later)
+    }
+
+    @Test fun podsBesideTheirNumber() = assertEquals(10.0 to "pods", read(Print("10", 90, 330, 200, 460), Print("Omnipod® DASH® Pods", 220, 350, 700, 390)).size)
 }

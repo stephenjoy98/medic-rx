@@ -12,6 +12,7 @@ import androidx.room.Transaction
 import androidx.room.TypeConverters
 import androidx.room.Update
 import androidx.room.Upsert
+import io.github.stephenjoy98.medicrx.scan.Codes
 import io.github.stephenjoy98.medicrx.cloud.SyncWorker
 import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.remind.Reminders
@@ -190,7 +191,8 @@ object Meds {
     }
 
     /** The newest package with this barcode number: what was checked once needn't be looked up again. */
-    fun known(upc: String): List<MedPackage> = packages.value.orEmpty().filter { it.hasCode(upc) }.sortedByDescending { it.updatedAt }
+    /** The packages with this number, newest first; if there are none, those of the same product in another packing, such as the box a single pod came in. */
+    fun known(upc: String): List<MedPackage> = packages.value.orEmpty().let { all -> all.filter { it.hasCode(upc) }.ifEmpty { all.filter { Codes.sameItem(it.upc, upc) } } }.sortedByDescending { it.updatedAt }
 
     fun knownDin(din: String): MedPackage? = packages.value.orEmpty().filter { it.din == din }.maxByOrNull { it.updatedAt }
 }

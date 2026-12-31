@@ -87,12 +87,16 @@ data class ScanState(
     val lotAsk: Pair<String, String>? = null,
     /** The only date in view, printed away from its "EXP": it's only [expiry] once the person says so. */
     val expiryAsk: Pair<LocalDate, String>? = null,
+    /** [expiryAsk] is the later of two dates that have pictures beside them in place of words. */
+    val laterOfTwo: Boolean = false,
     /** What the person said isn't the expiry date. */
     val notExpiry: Set<LocalDate> = emptySet(),
     /** What the person said isn't the lot: not asked about again. */
     val notLot: Set<String> = emptySet(),
     /** How many the box says there are, with their unit. */
     val size: Pair<Double, String>? = null,
+    /** How many the barcode says there are. Medical devices do; for a medicine it can mean how many bottles, so it's not used with a DIN. */
+    val counted: Int? = null,
     /** The person picked [expiry] in the calendar; true when the box has no day. */
     val picked: Boolean? = null,
     /** What the last picture showed. */
@@ -105,9 +109,12 @@ data class ScanState(
     /** The earlier package, if it has the same barcode: then it's the same size too. A DIN is the medicine, not the package. */
     val twin: MedPackage? get() = known?.takeIf { gtin != null && it.hasCode(gtin) }
 
+    /** [counted] with its unit, unless there's something better. */
+    val count: Pair<Double, String>? get() = counted?.takeIf { din == null && size == null && listed?.facts?.size == null && product?.size == null && twin == null }?.let { it.toDouble() to Amounts.unitOf(name.orEmpty()) }
+
     /** What's still to be read off the box, in the order it's asked for. */
     val missing: List<Look> get() = Look.entries.filter {
-        when (it) { Look.EXPIRY -> expiry == null; Look.SIZE -> size == null && twin == null && listed?.facts?.size == null; Look.DIN -> din == null; Look.LOT -> lot == null }
+        when (it) { Look.EXPIRY -> expiry == null; Look.SIZE -> size == null && count == null && twin == null && listed?.facts?.size == null; Look.DIN -> din == null; Look.LOT -> lot == null }
     }
     /** The step the scan is at: 1 to 3, or null when there's nothing left to look for. */
     val at: Int? get() = missing.map { it.step }.filter { it !in skipped }.minOrNull()
@@ -177,7 +184,9 @@ object ScanSession {
             null -> {}
             Code.Private -> {
                 // Makers print a Data Matrix of their own beside the barcode, so that one is given a second or so to be found.
-                if (s.privateLabel || kind == Symbology.DATA_MATRIX && ++unknown < 12) return
+                // Devices have long barcodes too, for the maker's own number and the lot, so those get a few pictures.
+                unknown += if (kind == Symbology.DATA_MATRIX) 1 else 4
+                if (s.privateLabel || unknown < 12) return
                 state.update { it.copy(privateLabel = true) }
                 Haptics.play(context, Haptic.WARNING)
             }
@@ -185,7 +194,7 @@ object ScanSession {
                 Haptics.play(context, Haptic.CONFIRM)
                 if (s.step == ScanStep.ONE) { state.update { it.copy(gtin = code.gtin) }; return }
                 val known = Meds.known(code.gtin).firstOrNull()
-                state.update { it.copy(gtin = code.gtin, privateLabel = false, known = known, expiry = code.expiry, expiryText = null, lot = code.lot, lotFromBarcode = code.lot != null, din = it.din ?: known?.din?.ifEmpty { null }) }
+                state.update { it.copy(gtin = code.gtin, privateLabel = false, known = known, counted = code.count, notExpiry = setOfNotNull(code.made), expiry = code.expiry, expiryText = null, lot = code.lot, lotFromBarcode = code.lot != null, din = it.din ?: known?.din?.ifEmpty { null }) }
                 if (known == null) lookUp(context.applicationContext, code.gtin)
             }
         }
@@ -198,6 +207,7 @@ object ScanSession {
         if (code.gtin != s.gtin && !Codes.sameItem(s.gtin.orEmpty(), code.gtin)) return
         val expiry = code.expiry.takeIf { s.expiry == null }
         val lot = code.lot.takeIf { s.lot == null }
+        if (code.count != null && s.counted == null || code.made != null && code.made !in s.notExpiry) state.update { it.copy(counted = it.counted ?: code.count, notExpiry = it.notExpiry + setOfNotNull(code.made), expiryAsk = it.expiryAsk?.takeIf { (d) -> d != code.made }) }
         if (expiry == null && lot == null) return
         state.update { it.copy(expiry = expiry ?: it.expiry, expiryAsk = if (expiry != null) null else it.expiryAsk, lot = lot ?: it.lot, lotAsk = if (lot != null) null else it.lotAsk, lotFromBarcode = it.lotFromBarcode || lot != null) }
         Haptics.play(context, Haptic.CONFIRM)
@@ -220,7 +230,7 @@ object ScanSession {
                     code.gtin == gtin || Codes.sameItem(gtin, code.gtin) -> {
                         state.update {
                             it.copy(
-                                expiry = it.expiry ?: code.expiry, lot = it.lot ?: code.lot, lotFromBarcode = it.lotFromBarcode || (it.lot == null && code.lot != null),
+                                counted = it.counted ?: code.count, notExpiry = it.notExpiry + setOfNotNull(code.made), expiry = it.expiry ?: code.expiry, lot = it.lot ?: code.lot, lotFromBarcode = it.lotFromBarcode || (it.lot == null && code.lot != null),
                                 otherGtins = if (code.gtin == gtin) it.otherGtins else it.otherGtins + code.gtin,
                             )
                         }
@@ -317,7 +327,7 @@ object ScanSession {
         /** What all that found it agree on. */
         fun <T> same(of: (Label) -> T?): Label? = read.filter { of(it) != null }.let { l -> l.firstOrNull()?.takeIf { l.all { o -> of(o) == of(it) } } }
         val dated = same { it.expiry }
-        val now = Label(dated?.expiry, dated?.expiryText, din = same { it.din }?.din, size = same { it.size }?.size, maybe = if (read.all { it.expiry == null }) same { it.maybe }?.maybe else null)
+        val now = Label(dated?.expiry, dated?.expiryText, din = same { it.din }?.din, size = same { it.size }?.size, maybe = if (read.all { it.expiry == null }) same { it.maybe }?.maybe else null, later = read.any { it.later })
         val before = lastLabel
         // Read twice the same is enough, also with a picture in between that showed nothing; not when the ways of reading it disagree.
         fun <T> kept(of: (Label) -> T?): T? = of(now) ?: if (read.any { of(it) != null }) null else of(before)
@@ -334,7 +344,7 @@ object ScanSession {
         val din = now.din?.takeIf { it == before.din && s.din == null }
         val size = now.size?.takeIf { it == before.size && s.size == null }
         if (expiry == null && ask == null && maybe == null && din == null && size == null) return
-        state.update { it.copy(expiry = expiry ?: it.expiry, expiryText = if (expiry != null) now.expiryText else it.expiryText, lotAsk = ask ?: it.lotAsk, expiryAsk = if (expiry != null) null else maybe ?: it.expiryAsk, size = size ?: it.size) }
+        state.update { it.copy(expiry = expiry ?: it.expiry, expiryText = if (expiry != null) now.expiryText else it.expiryText, lotAsk = ask ?: it.lotAsk, expiryAsk = if (expiry != null) null else maybe ?: it.expiryAsk, laterOfTwo = if (maybe != null) passed == null && now.later else it.laterOfTwo, size = size ?: it.size) }
         Haptics.play(context, if (expiry != null || ask != null || maybe != null) Haptic.CONFIRM else Haptic.TAP)
         if (din != null) onDin(din)
     }
@@ -356,7 +366,7 @@ object ScanSession {
         if (date == null && lot == null) return
         state.update { it.copy(
             expiry = if (sure) date?.first else it.expiry, expiryText = if (sure) date?.second else it.expiryText,
-            expiryAsk = if (date != null && !sure) date else it.expiryAsk, lotAsk = lot?.let { l -> l to "LOT $l" } ?: it.lotAsk,
+            expiryAsk = if (date != null && !sure) date else it.expiryAsk, laterOfTwo = if (date != null && !sure) false else it.laterOfTwo, lotAsk = lot?.let { l -> l to "LOT $l" } ?: it.lotAsk,
         ) }
         Haptics.play(context, Haptic.CONFIRM)
     }
@@ -438,14 +448,14 @@ object ScanSession {
         val name = pick(From.NAME, k?.name to EARLIER, s.listed?.facts?.name to LIST, s.product?.title to BARCODE, s.drug?.brand.some() to CANADA)
         val ingredients = pick(From.INGREDIENTS, s.drug?.ingredients?.ifEmpty { null } to CANADA, k?.ingredients?.ifEmpty { null } to EARLIER, s.listed?.facts?.parts?.ifEmpty { null } to LIST)
         val twin = s.twin
-        val size = pick(From.SIZE, s.size?.first to BOX, twin?.size to EARLIER, s.listed?.facts?.size to LIST, s.product?.size to BARCODE)
+        val size = pick(From.SIZE, s.size?.first to BOX, twin?.size to EARLIER, s.listed?.facts?.size to LIST, s.product?.size to BARCODE, s.count?.first to BARCODE)
         if (s.din != null && s.din == s.listed?.facts?.din) from[From.DIN] = LIST
         if (s.expiry != null && s.picked != false) from[From.EXPIRY] = if (s.picked == true) NO_DAY else s.expiryText?.let { "Read from the box: $it" } ?: BARCODE
         val shown = size?.let(Amounts::show).orEmpty()
         return Draft(
             scanned = true, name = name.orEmpty(), ingredients = ingredients.orEmpty(), din = s.din.orEmpty(),
             upc = s.gtin.orEmpty(), lot = s.lot ?: s.lotAsk?.first.orEmpty(), lotAsk = s.lotAsk?.second, expiry = s.expiry, size = shown, left = shown,
-            unit = s.size?.second ?: twin?.unit ?: s.listed?.facts?.unit?.ifEmpty { null } ?: s.product?.unit ?: k?.unit ?: Amounts.UNITS.first(),
+            unit = s.size?.second ?: twin?.unit ?: s.listed?.facts?.unit?.ifEmpty { null } ?: s.product?.unit ?: s.count?.second ?: k?.unit ?: Amounts.UNITS.first(),
             lowAt = twin?.let { Amounts.show(it.lowAt) } ?: Prefs.usualLow.value,
             picture = s.picture ?: k?.let(Meds::picture),
             askDin = s.din != null && s.drug == null && ingredients == null && Prefs.lookUp.value, from = from, listed = s.listed, codes = s.otherGtins.toList(),
