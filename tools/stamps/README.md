@@ -74,7 +74,15 @@ could as well be a Q, the lot isn't sure (`export.doubt`, `read.Q_OR_0`), so tod
 
 The guard costs right lots with a 0: without it the version with Q has 84 / 0 / 0 alone on the test boxes, but 9 wrong lots on `fresh2`. On the user's vial it
 holds back a lot that's read right. The vial's date and the box are the same with both files. In `fresh2` and `busy` a third of the lots have a Q, far
-more than on real boxes. MedicRx's own reading was never run on them, and the places of "LOT" and "EXP" are where they were drawn, not ML Kit's.
+more than on real boxes. In this table the places of "LOT" and "EXP" on them are where they were drawn, not ML Kit's.
+
+The whole app (0.7.0) on emulators, up to six pictures a box, with ML Kit finding the words itself; both right / wrong lot / wrong date:
+
+| | without this reader | with it |
+|---|---|---|
+| 106 test boxes | 72 / 13 / 0 | 100 / 1 / 0 |
+| `fresh2` | 77 / 26 / 1 | 102 / 7 / 0 |
+| `busy` | 66 / 31 / 0 | 101 / 8 / 0 |
 
 The app gives the same answers as `read.py` on 811 of 812. At first it was 805: its cut was one pixel too large, a mistake in the port, since mended.
 The guard can tip when a row is cut one pixel differently (16 of 404 sure lots, on 448 newly made boxes), as one loose cut out of the five often decides.
