@@ -32,5 +32,19 @@ Needs Python 3 with numpy, Pillow and torch (the CPU version is enough: about 37
    shapes: that can rule readings out.
 2. Find the lines in a whole picture. Here they are cut out by hand; the app has only what ML Kit and `scan/Stamp.kt` find.
 3. Compare with today's reading on the same pictures, whole and at several placements: ML Kit's answer changes with the framing.
-4. For the app: a model file as small as possible with a way to run it on Android 8 and later, and its licence. `scan/LotVote.kt` is where a
-   second reading would count.
+4. The model file, as below.
+
+## What the app needs
+
+- One model file of at most 1 MB, and whatever runs it adding at most 5 MB to the APK. As the network has convolutions only, plain weights and a
+  page of Kotlin may do, with no library; otherwise a `.tflite` file. The licence has to fit GPL-3.0-or-later. Android 8 (API 26) and later,
+  offline, under 50 ms a line on a phone. These limits are proposals by the MedicRx chat; say so if they get in the way.
+- In: one grey line as `norm` makes it. Out: the text, and how sure it is of its least sure letter. `/`, `-` and `.` count.
+- A handful of lines with the expected answer, so that the Kotlin side can be checked against the Python side.
+- `scan/LotVote.kt` is where a second reading of a lot would count; the MedicRx chat does that part.
+
+## How today's reading is measured
+
+ML Kit runs only on Android, so it's measured on CI's emulators: `look_at <box>` in `tools/emulator-smoke.sh` gives the app a picture from
+`tools/smoke` in place of the camera (`src/debug`, `DebugScan`), and what it read is in `steps.txt` of the suites `scan` and `boxes`. A box counts as
+read when the lot and the date are both right. For real photos, compare with what the user's phone showed: ask the user, don't put them in CI.
