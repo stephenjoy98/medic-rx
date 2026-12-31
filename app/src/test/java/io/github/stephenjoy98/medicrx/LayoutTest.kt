@@ -47,6 +47,29 @@ class LayoutTest {
         assertNull(read(mfg, made).expiry)
     }
 
+    /** Pressed into the box with much room between the letters: the last one is often read as a line of its own. */
+    @Test fun lastLetterApart() {
+        val a = Print("LOT", 135, 740, 210, 770); val b = Print("EXP", 130, 820, 210, 850); val d = Print("2028-05", 290, 800, 680, 850)
+        for (n in listOf(listOf(Print("10527", 290, 715, 540, 760), Print("K", 570, 705, 608, 745)), listOf(Print("10527 K", 290, 710, 608, 760)), listOf(Print("1 0 5 2 7 K", 290, 710, 608, 760)))) {
+            val l = read(a, b, d, *n.toTypedArray())
+            assertEquals("10527K", l.lot); assertEquals("LOT 10527K", l.lotText)
+            assertEquals(LocalDate.of(2028, 5, 31), l.expiry)
+        }
+        assertEquals("10527K", read(Print("LOT 10527 K", 135, 740, 610, 770)).lot)
+        assertEquals("10527", read(Print("LOT 10527 KEEP DRY", 135, 740, 610, 770)).lot)
+    }
+
+    /** Boxes that name their tablets, in English and French. */
+    @Test fun namedTablets() {
+        val name = Print("120 FaciliT", 280, 620, 765, 705); val mg = Print("325 mg chacun", 290, 710, 705, 780)
+        assertEquals(120.0 to "tablets", read(Print("comprimés", 483, 580, 730, 620), name, mg).size)
+        assertEquals(120.0 to "tablets", read(Print("120 eZ TABS®", 255, 600, 740, 695), Print("325 mg each", 300, 695, 655, 760)).size)
+        assertEquals(120.0 to "tablets", read(Print("120 eZTABS", 255, 600, 740, 695)).size)
+        assertNull(read(Print("comprimés", 483, 580, 730, 620), Print("24 heures", 280, 620, 765, 705)).size)
+        assertNull(read(Print("tablets", 483, 580, 730, 620), Print("325 mg", 280, 620, 765, 705)).size)
+        assertNull(read(name, mg).size)
+    }
+
     /** A bottle with "LOT" and "EXP" in one corner and what's printed later in another: a question, never taken. */
     @Test fun awayFromTheirWords() {
         val a = Print("LOT", 620, 380, 690, 415)

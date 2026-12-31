@@ -66,6 +66,44 @@ object Stamp {
         return draw(marks, wide, 2 * half, high, lean + more, ox, oy, half, pen)
     }
 
+    /** What [raised] made: [picture], and where something read in it is on the box. */
+    class Raised(val picture: Grey, private val scale: Float, private val ox: Float, private val oy: Float, private val half: Int, lean: Float) {
+        private val c = cos(Math.toRadians(lean.toDouble())).toFloat(); private val s = sin(Math.toRadians(lean.toDouble())).toFloat()
+
+        /** [text] read at this place of the picture, level with its word as in [Ready]. */
+        fun place(text: String, left: Int, top: Int, right: Int, bottom: Int): Print {
+            val x = left / scale; val y = (top + bottom) / 2 / scale - half; val tall = (bottom - top) / scale
+            val cx = ox + x * c - y * s; val cy = oy + y * c
+            return Print(text, cx.roundToInt(), (cy - tall / 2).roundToInt(), (cx + (right - left) / scale).roundToInt(), (cy + tall / 2).roundToInt())
+        }
+    }
+
+    /**
+     * What's beside [words], for letters that are pressed into the box and have no ink: only their edges show, one side lit and the other in
+     * the shade. It's set straight, and what differs from the paper around it is made to stand out, faint letters as much as clear ones.
+     */
+    fun raised(whole: Grey, words: List<Print>, lean: Float): Raised? {
+        if (words.isEmpty()) return null
+        val high = words.maxOf { it.height }
+        if (high < 8) return null
+        val ox = words.maxOf { it.right } + high * 0.3f; val oy = (words.minOf { it.top } + words.maxOf { it.bottom }) / 2f
+        val half = ((words.maxOf { it.bottom } - words.minOf { it.top }) / 2f + 1.3f * high).roundToInt()
+        val wide = min(20 * high, (whole.w - ox).toInt())
+        if (wide < 3 * high) return null
+        val scale = LETTER / high.toFloat(); val w = (wide * scale).toInt(); val h = (2 * half * scale).toInt()
+        val a = Math.toRadians(lean.toDouble()); val c = cos(a).toFloat(); val s = sin(a).toFloat()
+        val g = IntArray(w * h)
+        // Eight times finer than a byte, or the blurs below would round the faintest edges away.
+        for (y in 0 until h) for (x in 0 until w) { val dx = x / scale; val dy = y / scale - half; g[y * w + x] = (whole.at(ox + dx * c - dy * s, oy + dx * s + dy * c) * 8).roundToInt() }
+        val soft = blur(g, w, h, 1)
+        val paper = blur(blur(g, w, h, LETTER / 2), w, h, LETTER / 2)
+        val off = IntArray(w * h) { soft[it] - paper[it] }
+        // How much letters around here differ from the paper; at least a third of what the clearest do, or the paper's own grain would show.
+        val near = blur(most(IntArray(off.size) { abs(off[it]) }, w, h, LETTER / 2) { p, q -> p > q }, w, h, LETTER / 2)
+        val least = max(24, near.sorted()[near.size * 95 / 100] / 3)
+        return Raised(Grey(w, h, IntArray(w * h) { (175 + off[it] * 150 / max(least, near[it])).coerceIn(0, 255) }), scale, ox, oy, half, lean)
+    }
+
     /** Which pixels are ink: clearly darker than the lightest near them, so shade doesn't matter. */
     private fun ink(g: Grey, high: Int): BooleanArray {
         val paper = blur(most(g.v, g.w, g.h, high / 2) { a, b -> a > b }, g.w, g.h, high / 2)

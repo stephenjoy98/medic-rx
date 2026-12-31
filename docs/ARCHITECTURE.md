@@ -41,7 +41,8 @@ add it to `Page`, give it a key in `PLAIN`, and draw it in the `when`. Notificat
    `Layout.text` puts values stamped away from their words back with them, then `LabelText.read` finds the date. It must follow a word such as EXP, and be readable in one way only. Two frames in a row must
    agree before `ScanSession` takes it.
    `Stamp` closes only the gaps between dots, so the loops of a 4 or 9 stay open, and draws the letters with more than one `Pen`: ML Kit takes a 9
-   for an S now and then, but seldom in every drawing. `ScanSession.vote` asks about a lot once enough readings agree. A date printed away
+   for an S now and then, but seldom in every drawing. `Stamp.raised` brings out letters pressed in without ink. Until the count is known, each
+   picture is also read by its red alone: pink on purple has no contrast without its colour. `ScanSession.vote` asks about a lot once enough readings agree. A date printed away
    from its EXP (`Layout.away`) is only a question, `ScanState.expiryAsk`. A date with only a month means its last day, as does day 00 in GS1.
    What may be a lot goes to `ScanState.lotAsk` and becomes the lot only through `onLot(true)`; left unanswered, the form shows it in
    yellow. `ScanState.missing` decides what the camera asks for next.

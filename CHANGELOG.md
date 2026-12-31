@@ -19,6 +19,10 @@ Everything that changes in MedicRx, newest first. The format follows
 
 - **Lot numbers stamped in dots**: a 9 with a small loop was read as an S.
 - **Bottles and tubes**: "350 mL" on the front is read as how much is in it.
+- **October and November** on stamps whose letter O looks like a zero ("2027-0C").
+- **Pink or red print on a dark box**, such as "20 caplets" on purple, is now seen.
+- **Named tablets**: "120 eZ TABS" and "120 FaciliT comprimés" are read as 120 tablets.
+- **Lots pressed into the box** without ink are read whole, with the last letter ("10527K").
 
 ## [0.5.0] - 2026-12-30
 

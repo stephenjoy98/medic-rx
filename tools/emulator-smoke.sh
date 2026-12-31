@@ -386,13 +386,43 @@ suite_scan() {
     sleep 1
     tap desc "Close"
 
+    # Letters pressed into the box without ink; and tablets with a name of their own.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at pressed
+    expect 'text="10527K"'
+    shot 10i-pressed 2
+    tap text "Yes, that's it"
+    expect "2028-05-31"
+    tap desc "Close"
+    for box in tabs comprimes pink; do
+        tap desc "Scan a package"
+        look_at barcode
+        tap text "Next: the rest of the box"
+        look_at $box
+        if [ $box = pink ]; then expect "20 tablets"; else expect "120 tablets"; fi
+        tap desc "Close"
+    done
+
     # A stamp of wide letters whose 9 has a small loop: not an S.
     tap desc "Scan a package"
     look_at barcode
     tap text "Next: the rest of the box"
     look_at wide
     expect 'text="497090"'
+    tap text "Yes, that's it"
     expect "2028-01-31"
+    tap desc "Close"
+
+    # Its O looks like a zero.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at october
+    expect 'text="K93095"'
+    tap text "Yes, that's it"
+    expect "2027-10-31"
     tap desc "Close"
 
     # As a camera sees such a stamp: separate dots, askew, in the shade.

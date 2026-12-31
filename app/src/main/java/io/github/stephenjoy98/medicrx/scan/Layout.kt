@@ -25,6 +25,10 @@ object Layout {
     private val HEADING = Regex("""^(?:EXP(?:IRY|IRES|IRATION|IRE)?(?:\s+DATE)?|USE\s+BY|BEST\s+BEFORE|LOT|BATCH|MFG|MFD|MAN|FAB|PROD|\(L\))(?:\s*(?:NO|NUMBER|#|DATE))?[\s.:#]*$""")
     private val NUMBER = Regex("""^\d{1,4}$""")
     private val COUNTED = Regex("""^(?:[A-Z-]+\s+){0,2}(?:${LabelText.COUNTED})\b""")
+    /** A number with one word after it, which may be a name for the tablets. */
+    private val NAMED = Regex("""^\d{2,4}\s+([A-Z-]{3,})[®™]?$""")
+    private val NOT_COUNT = Regex("""MCG|UNITS?|MMOL|HOURS?|HRS?|HEURES?|DAYS?|JOURS?|NIGHTS?|NUITS?|WEEKS?|SEMAINES?|MONTHS?|MOIS|YEARS?|ANS|DOSES?|MIN|MINUTES?|TIMES|FOIS""")
+    private val ONLY = Regex("""^(?:${LabelText.COUNTED})$""")
     /** What makes the number beside it a strength. */
     private val STRENGTH = Regex("""^(?:MG|MCG|UG|G|ML|IU|UNITS?|MM|CM|%)(?![A-Z])""")
 
@@ -40,8 +44,8 @@ object Layout {
     fun text(prints: List<Print>): String {
         val all = prints.map { it.copy(text = it.text.trim().uppercase()) }.filter { it.text.isNotEmpty() }
         val headings = all.filter { HEADING.matches(it.text) }
-        val others = all - headings.toSet()
-        val values = values(headings, others).toMutableMap()
+        val others = whole(all - headings.toSet())
+        val values = values(headings, others).mapValues { (_, v) -> v.copy(text = closed(v.text)) }.toMutableMap()
         val away = away(headings, others, values)
         away?.second?.let { (word, number) -> values[word] = number }
         val lines = all.map { p -> if (p in headings) p.text + (values[p]?.let { " " + it.text } ?: NONE) else p.text }
@@ -67,6 +71,22 @@ object Layout {
         }.singleOrNull()
         val lot = headings.singleOrNull { LOT.containsMatchIn(it.text) && it !in values }
         return LabelText.AWAY + plain(date) to if (number != null && lot != null) lot to number.copy(text = plain(number)) else null
+    }
+
+    /** [prints] with a single letter that stands apart put back with the number left of it ("10523", "K"), as stamps leave much room. */
+    private fun whole(prints: List<Print>): List<Print> {
+        val used = mutableSetOf<Print>()
+        val out = prints.map { v ->
+            val end = if (v.text.length < 5 || v.text.none(Char::isDigit)) null else prints.firstOrNull { e -> e.text.length == 1 && e.text[0].isLetterOrDigit() && e.left - v.right in -v.height / 4..2 * v.height && abs(e.middle - v.middle) <= v.height * 0.6f }
+            if (end == null) v else { used += end; Print("${v.text} ${end.text}", v.left, v.top, end.right, v.bottom) }
+        }
+        return out - used
+    }
+
+    /** "1 0 5 2 3 K" and "10523 K" → "10523K". A date that can be read as it is stays so. */
+    private fun closed(s: String): String {
+        val parts = s.split(' ')
+        return if (parts.size < 2 || LabelText.date(s) != null || parts.none { it.length == 1 } || parts.any { p -> p.any { !it.isLetterOrDigit() && it !in "-/." } }) s else s.replace(" ", "")
     }
 
     /** The words ("LOT:", "EXP:") in [prints] when one of them has no value: there may be a stamp that wasn't read ([Stamp]). */
@@ -127,7 +147,14 @@ object Layout {
     }
 
     /** "20" in big print with "coated caplets" beside or under it → "20 COATED CAPLETS". */
-    private fun counts(all: List<Print>): List<String> = all.filter { NUMBER.matches(it.text) }.mapNotNull { n ->
+    private fun counts(prints: List<Print>): List<String> = prints.map { it.copy(text = LabelText.units(it.text)) }.let { split(it) + besides(it) }
+
+    /** "120 FaciliT" with "comprimés" right above or below it → "120 FACILIT TABLETS". Not "24 hour" or "50 mg". */
+    private fun split(all: List<Print>): List<String> = all.filter { n -> NAMED.find(n.text)?.let { m -> !NOT_COUNT.matches(m.groupValues[1]) && !COUNTED.containsMatchIn(m.groupValues[1]) } == true }.mapNotNull { n ->
+        all.singleOrNull { u -> ONLY.matches(u.text) && u.left < n.right && u.right > n.left && (abs(n.top - u.bottom) <= n.height / 2 || abs(u.top - n.bottom) <= n.height / 2) }?.let { "${n.text} ${it.text}" }
+    }
+
+    private fun besides(all: List<Print>): List<String> = all.filter { NUMBER.matches(it.text) }.mapNotNull { n ->
         val beside = all.filter { it != n && it.middle in n.top..n.bottom && it.left >= n.right - n.height / 4 && it.left - n.right <= n.height }
         val under = all.filter { it != n && it.top >= n.middle && it.top - n.bottom <= n.height / 2 && it.left < n.right && it.right > n.left }
         // "50 mg" with "tablets" near it is how strong they are.

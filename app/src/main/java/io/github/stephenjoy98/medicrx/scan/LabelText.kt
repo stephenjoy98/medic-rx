@@ -27,8 +27,8 @@ object LabelText {
     /** Words that start something other than the expiry date: what follows them isn't it. */
     private val OTHER = Regex("""\b(?:LOT|BATCH|MFG|MFD|MAN|FAB|PROD|DIN|NPN|UPC|SN)\b|\(L\)""")
 
-    /** After LOT or BATCH, "(L)" or "L:" anywhere, or a bare L that starts a line with something long enough to be a number. */
-    private val LOT = Regex("""(?:\b(?:LOT|BATCH)(?:\s*(?:NO|NUMBER|#))?[\s.:#]*|\(L\)[\s.:]*|(?<![A-Z0-9])L\s?:\s*|^L\s+(?=[A-Z0-9-]{5}))([A-Z0-9][A-Z0-9-]{2,19})\b""")
+    /** A last letter may stand apart ("10523 K"), as stamped ones are printed with room between them. After LOT or BATCH, "(L)" or "L:" anywhere, or a bare L that starts a line with something long enough to be a number. */
+    private val LOT = Regex("""(?:\b(?:LOT|BATCH)(?:\s*(?:NO|NUMBER|#))?[\s.:#]*|\(L\)[\s.:]*|(?<![A-Z0-9])L\s?:\s*|^L\s+(?=[A-Z0-9-]{5}))([A-Z0-9][A-Z0-9-]{2,19}(?: [A-Z](?=$|\s+EXP))?)\b""")
 
     /** DIN-HM (homeopathic) and NPN numbers are in other registers, so only a plain DIN counts. */
     private val DIN = Regex("""\bDIN(?![A-Z-])[\s.:#]*(\d{8})(?!\d)""")
@@ -54,17 +54,24 @@ object LabelText {
     private val TWO_AND_YEAR = Regex("""^(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(20\d\d)$END""")
     private val COMPACT = Regex("""^(20\d\d)(\d\d)(\d\d)$END""")
 
+    private val ZERO_MONTH = Regex("""(?<![A-Z0-9])(?:0C|0CT|N0|N0V)(?![A-Z0-9])""")
+
     /** What's counted in a package, as printed: plurals only. */
-    internal const val COUNTED = "TABLETS|CAPLETS|CAPSULES|GELCAPS|SOFTGELS|GUMMIES|LOZENGES|PATCHES|SACHETS|NEEDLES"
+    internal const val COUNTED = "TABLETS|TABS|CAPLETS|CAPSULES|GELCAPS|SOFTGELS|GUMMIES|LOZENGES|PATCHES|SACHETS|NEEDLES"
 
     /** A line that says only how many there are, in English or both languages. Plural and 5 or more: "Take 2 tablets" is a dose. */
-    private val COUNT = Regex("""^\d{1,4}\s+(?:[A-Z-]+\s+){0,2}(?:$COUNTED)(?:\s*/.*)?$""")
+    private val COUNT = Regex("""^\d{1,4}\s+(?:[A-Z-]+\s+){0,2}(?:$COUNTED)[\s®™©]*(?:/.*)?$""")
 
     /** A line that's only a bottle's or tube's content: "350 mL", "30 g". Not less than 50 mL or 15 g: "15 mL" is a dose. */
     private val CONTENT = Regex("""^(\d{2,4})\s?(ML|G)(?:\s*[/℮E].*)?$""")
 
     /** Before a date that's printed away from its word, by [Layout]. No box has it. */
     internal const val AWAY = "\u0001EXP "
+
+    /** "eZTABS" and "comprimés" are tablets. */
+    internal fun units(s: String) = s.replace(BRANDED, "TABS").replace(FRENCH, "TABLETS")
+    private val BRANDED = Regex("""(?<![A-Z])[A-Z]{1,3}[ -]?TABS(?![A-Z])""")
+    private val FRENCH = Regex("""COMPRIM[ÉE]S""")
 
     /** Reads everything it can be sure of in [text] (one or more lines). */
     fun read(text: String, today: LocalDate = LocalDate.now()): Label {
@@ -77,9 +84,9 @@ object LabelText {
         // Every one on a line: "LOT/EXP" can come first, with the number after an "(L)" further on.
         val lots = lines.flatMap { l -> LOT.findAll(l).filter { it.groupValues[1].any(Char::isDigit) && date(it.groupValues[1]) == null } }.distinctBy { it.groupValues[1] }
         val dins = lines.mapNotNull { DIN.find(it)?.groupValues?.get(1) }.distinct()
-        val sizes = lines.filter(COUNT::matches).mapNotNull { l -> Titles.size(l.substringBefore('/'))?.let { (n, unit) -> unit?.takeIf { n >= 5 }?.let { n to it } } }.distinct()
+        val sizes = lines.map(::units).filter(COUNT::matches).mapNotNull { l -> Titles.size(l.substringBefore('/'))?.let { (n, unit) -> unit?.takeIf { n >= 5 }?.let { n to it } } }.distinct()
         val contents = lines.mapNotNull { CONTENT.find(it) }.map { it.groupValues[1].toDouble() to if (it.groupValues[2] == "G") "g" else "mL" }.filter { (n, unit) -> n >= if (unit == "g") 15 else 50 }.distinct()
-        return Label(expiry?.first, expiry?.second, lots.singleOrNull()?.groupValues?.get(1), lots.singleOrNull()?.value?.trim(), dins.singleOrNull(), if (sizes.isEmpty()) contents.singleOrNull() else sizes.singleOrNull(),
+        return Label(expiry?.first, expiry?.second, lots.singleOrNull()?.groupValues?.get(1)?.replace(" ", ""), lots.singleOrNull()?.let { it.value.removeSuffix(it.groupValues[1]) + it.groupValues[1].replace(" ", "") }?.trim(), dins.singleOrNull(), if (sizes.isEmpty()) contents.singleOrNull() else sizes.singleOrNull(),
             away.singleOrNull()?.takeIf { found.isEmpty() && it.first.year in today.year - 20..today.year + 15 })
     }
 
@@ -93,7 +100,9 @@ object LabelText {
     }.toList()
 
     /** The date [s] starts with, if it can only be read one way, with the text it was read from. */
-    fun date(s: String): Pair<LocalDate, String>? {
+    fun date(printed: String): Pair<LocalDate, String>? {
+        // Stamps have one shape for the letter O and the zero. No number has a C or T in it, and no month a zero: "2027-0C" is October.
+        val s = printed.replace(ZERO_MONTH) { it.value.replace('0', 'O') }
         fun day(y: String, m: Int, d: Int?): LocalDate? = runCatching {
             val ym = YearMonth.of(y.toInt(), m)
             // Only a month is printed: good to its last day.

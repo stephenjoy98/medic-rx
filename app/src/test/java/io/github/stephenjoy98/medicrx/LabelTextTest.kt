@@ -62,4 +62,13 @@ class LabelTextTest {
         assertNull(LabelText.read("LOT EXP", today).lot)
         assertNull(LabelText.read("LOT A123\nLOT B456", today).lot)
     }
+
+    /** Stamps have one shape for O and 0. */
+    @Test fun zeroForO() {
+        fun expiry(t: String) = LabelText.read("EXP: $t", today).expiry
+        for (t in listOf("2027-0C", "2027-OC", "0CT 2027", "2027 0CT")) assertEquals(t, LocalDate.of(2027, 10, 31), expiry(t))
+        for (t in listOf("2027-N0", "N0V 2027")) assertEquals(t, LocalDate.of(2027, 11, 30), expiry(t))
+        assertEquals(LocalDate.of(2027, 6, 30), expiry("2027-06"))
+        assertEquals("2027-OC", LabelText.read("EXP: 2027-0C", today).expiryText)
+    }
 }

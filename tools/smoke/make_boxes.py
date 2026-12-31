@@ -52,7 +52,7 @@ DOTS = {
 WIDE = DOTS | {
     "4": "00010 00110 01010 10010 11111 00010 00010", "9": "01110 10001 10001 01111 00001 00010 01100",
     "2": "01110 10001 00001 00110 01000 10000 11111", "7": "11111 00001 00001 00110 01000 01000 01000",
-    "J": "00001 00001 00001 00001 00001 10001 01110", "-": "00000 00000 00000 00000 01100 00000 00000",
+    "C": "01110 10001 10000 10000 10000 10001 01110", "J": "00001 00001 00001 00001 00001 10001 01110", "-": "00000 00000 00000 00000 01100 00000 00000",
 }
 
 
@@ -116,6 +116,8 @@ def wide(name, lot, exp, size=1.0, blur=1.0, sag=0.04, dot=3.3, lean=-2):
 
 
 wide("wide", "497090", "2028-JA")
+# Its O is the same as its zero.
+wide("october", "K93095", "2027-0C", 1.3, 0.8, 0.01, 3.8)
 
 # A bottle whose date and lot are printed away from "LOT" and "EXP", in thin light lines.
 img = Image.new("RGB", (1080, 720), "#F0407A")
@@ -134,7 +136,41 @@ d.text((620, 380), "LOT", "#F6D0D8", font(34))
 d.text((860, 374), "EXP", "#F6D0D8", font(34))
 img.filter(ImageFilter.GaussianBlur(0.8)).save(HERE / "away.png", optimize=True)
 
-# Its front.
+# Pressed into a box, without ink: one side of the letters is lit, the other in the shade, some hardly at all.
+mask = Image.new("L", (1080, 720), 0)
+d = ImageDraw.Draw(mask)
+for text, y in (("10527K", 262), ("2028-05", 352)):
+    for i, ch in enumerate(text):
+        d.text((330 + i * 66, y), ch, fill=(255, 215, 150, 190, 240, 255, 230)[i], font=light(56))
+mask = mask.filter(ImageFilter.GaussianBlur(1.6))
+img = Image.new("L", (1080, 720), 176)
+a, b, p = ImageChops.offset(mask, 2, -2).load(), ImageChops.offset(mask, -2, 2).load(), img.load()
+for y in range(720):
+    for x in range(1080):
+        p[x, y] = 176 + round((b[x, y] - a[x, y]) * 0.17) + (x * 7 + y * 13) % 5 - 2 - x // 60
+d = ImageDraw.Draw(img)
+d.text((160, 278), "LOT", 40, light(40))
+d.text((160, 366), "EXP", 40, light(40))
+img.rotate(4, Image.BICUBIC, fillcolor=170).filter(ImageFilter.GaussianBlur(0.7)).save(HERE / "pressed.png", optimize=True)
+
+# Tablets with a name of their own, in English and in French.
+for name, lines in (("tabs", (("120 eZTABS", 90, 330, 200), ("325 mg each", 60, 380, 310))), ("comprimes", (("comprimés", 50, 520, 150), ("120 FaciliT", 90, 330, 200), ("325 mg chacun", 60, 350, 310)))):
+    img = Image.new("RGB", (1080, 720), "#E4E2E0")
+    d = ImageDraw.Draw(img)
+    d.polygon([(330, 100), (1000, 100), (900, 440), (230, 440)], fill="#C8102E")
+    for text, size, x, y in lines:
+        d.text((x, y), text, "#F2E8E6", font(size))
+    img.save(HERE / f"{name}.png", optimize=True)
+
+# Pink on purple, equally dark once the colour is gone.
+img = Image.new("RGB", (1080, 720), "#6E32AA")
+d = ImageDraw.Draw(img)
+d.text((130, 270), "20", "#E0284B", light(200))
+d.text((400, 300), "coated caplets / comprimés", "#E0284B", light(44))
+d.text((400, 390), "safety sealed / scellé", "#E0284B", light(44))
+img.filter(ImageFilter.GaussianBlur(1)).save(HERE / "pink.png", optimize=True)
+
+# The bottle's front.
 img = Image.new("RGB", (1080, 720), "#0A3F94")
 d = ImageDraw.Draw(img)
 d.text((330, 300), "350 mL", "#FF4F80", font(96))

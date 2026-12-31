@@ -141,9 +141,11 @@ class Readers {
         }
         var found = lines(image); var scale = 1f
         val s = ScanSession.state.value
-        fun plain() = listOf(Layout.text(found.map { it.print(scale) }))
-        if ((s.expiry != null || s.expiryAsk != null) && (s.lot != null || s.lotAsk != null)) return plain()
         val whole by lazy(upright)
+        // Pink on purple is as dark as the purple to the reader, which hardly looks at colours. By its red alone it's white on grey.
+        val red by lazy { if (s.size != null) null else Layout.text(lines(InputImage.fromBitmap(red(whole), 0)).map { it.print(1f) }) }
+        fun plain() = listOfNotNull(Layout.text(found.map { it.print(scale) }), red)
+        if ((s.expiry != null || s.expiryAsk != null) && (s.lot != null || s.lotAsk != null)) return plain()
         // Dots and shade can hide even the words. In a smaller picture they're often found.
         if (found.size < 3 && Layout.words(found.flatMap { it.parts(1f) }).isEmpty()) {
             val again = lines(InputImage.fromBitmap(Bitmap.createScaledBitmap(whole, whole.width * 3 / 4, whole.height * 3 / 4, true), 0))
@@ -155,15 +157,23 @@ class Readers {
         val lean = found.filter { l -> l.parts(scale).any { p -> headings.any { it.left == p.left && it.top == p.top } } }.map { it.angle }.average().toFloat()
         if (abs(lean) >= 30) return plain()
         val grey = grey(whole)
-        return plain() + PENS.mapNotNull { pen ->
+        fun picture(g: Grey) = InputImage.fromBitmap(Bitmap.createBitmap(IntArray(g.v.size) { g.v[it].let { v -> android.graphics.Color.rgb(v, v, v) } }, g.w, g.h, Bitmap.Config.ARGB_8888), 0)
+        /** The box with what was [read] in place of what was made of the same letters before, often only some of them. */
+        fun with(read: List<Print>) = Layout.text(prints.filter { p -> headings.any { it.left == p.left && it.top == p.top } || read.none { it.left < p.right && p.left < it.right && p.middle in it.top..it.bottom } } + read)
+        // Letters pressed into the box, without ink.
+        val raised = Stamp.raised(grey, headings, lean)?.let { r -> with(lines(picture(r.picture)).map { l -> l.boundingBox!!.let { b -> r.place(l.text, b.left, b.top, b.right, b.bottom) } }) }
+        return plain() + listOfNotNull(raised) + PENS.mapNotNull { pen ->
             val stamp = Stamp.ready(grey, headings, lean, pen) ?: return@mapNotNull null
-            val pixels = IntArray(stamp.picture.v.size) { stamp.picture.v[it].let { v -> android.graphics.Color.rgb(v, v, v) } }
-            val drawn = Bitmap.createBitmap(pixels, stamp.picture.w, stamp.picture.h, Bitmap.Config.ARGB_8888)
-            val read = lines(InputImage.fromBitmap(drawn, 0)).groupBy { stamp.place(it.boundingBox!!.centerY()) }
+            val read = lines(picture(stamp.picture)).groupBy { stamp.place(it.boundingBox!!.centerY()) }
                 .mapNotNull { (place, l) -> place?.copy(text = l.sortedBy { it.boundingBox!!.left }.joinToString(" ") { it.text }) }
-            // In place of what was made of the same dots before, often only some of them.
-            Layout.text(prints.filter { p -> headings.any { it.left == p.left && it.top == p.top } || read.none { it.left < p.right && p.left < it.right && p.middle in it.top..it.bottom } } + read)
+            with(read)
         }
+    }
+
+    /** Only the red of [b], as a grey picture. */
+    private fun red(b: Bitmap): Bitmap = Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888).also { out ->
+        val only = android.graphics.ColorMatrix(floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
+        android.graphics.Canvas(out).drawBitmap(b, 0f, 0f, android.graphics.Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(only) })
     }
 
     private fun grey(b: Bitmap): Grey {

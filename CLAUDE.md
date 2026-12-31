@@ -147,6 +147,9 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
 - **0.5.1** (user, 2026-12-30): "Dont show the username in someone also scanned this product, or someone cross checked": only the count, and the app
   doesn't ask for names. "still facing issues with OCR", with three pictures: a dotted 9 read as S (`4970SO` again), "350 mL" on a bottle, and a date
   and lot printed away from LOT and EXP. `tools/smoke/wide.png`, `bottle.png` and `away.png` copy their layouts, the bottle with other numbers.
+  Then three of a Tylenol box: "120 eZ TABS", "120 FaciliT" under "comprimés", and a lot pressed in without ink that lost its last letter
+  (`tabs.png`, `comprimes.png`, `pressed.png`; `Stamp.raised`).
+  Then a Sleep-Eze box: "2027-0C" with a zero-like O (`october.png`), and a pink 20 on purple that vanishes without its colour (`pink.png`; read by its red).
 
 ## Gotchas
 
