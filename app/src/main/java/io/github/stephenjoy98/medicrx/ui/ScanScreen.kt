@@ -95,6 +95,7 @@ import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.scan.ScanState
 import io.github.stephenjoy98.medicrx.scan.ScanStep
 import io.github.stephenjoy98.medicrx.scan.Symbology
+import java.time.LocalDate
 import java.util.concurrent.Executors
 
 /** ML Kit's two readers, on the phone. Made for one visit to the scanner and closed after it. */
@@ -507,7 +508,7 @@ private fun BoxCard(s: ScanState, onPick: () -> Unit, onCheck: () -> Unit) {
 private fun ExpiryCard(s: ScanState) {
     val (date, printed) = s.expiryAsk ?: return
     Title("Is this the expiry date?")
-    Quiet("EXP is printed somewhere else on the label, so check that this date goes with it.")
+    Quiet(if (date < LocalDate.now()) "This date has passed. Check it against the box, as a stamped number is easily misread." else "EXP is printed somewhere else on the label, so check that this date goes with it.")
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(printed, style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Monospace))

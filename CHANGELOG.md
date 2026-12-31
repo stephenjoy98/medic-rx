@@ -17,6 +17,7 @@ Everything that changes in MedicRx, newest first. The format follows
 
 ### Fixed
 
+- **A date that has already passed** is asked about before it's used, as a stamped 2028 can look like 2020.
 - **Several Data Matrix codes**: one that isn't a product's no longer ends the search, and the others are read for the date and lot while you
   scan the rest of the box.
 - **Lot numbers stamped in dots**: a 9 with a small loop was read as an S.

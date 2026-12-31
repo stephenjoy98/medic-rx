@@ -34,6 +34,8 @@ def box(name, lines, code=None):
 
 box("barcode", [("Pepcid AC", 64)], ("upca", "06260038892"))
 box("date", [("80 TABLETS", 56), ("DIN 02273357", 48), ("LOT: K23A17", 56), ("EXP: 2028 SE", 56)])
+# A date long gone, asked about before it is used.
+box("passed", [("DIN 02273357", 48), ("EXP: 2020 JA", 56)])
 # March or April? The app must leave this one alone.
 box("unsure", [("(L) B4471", 56), ("EXP: 03/04/2028", 56)])
 

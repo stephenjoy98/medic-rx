@@ -188,7 +188,8 @@ object Stamp {
         val across = nearest.values.toSet()
         for (p in near.indices) {
             val q = near[p]
-            if (q < 0 || p !in across && (near[q] < 0 || abs(near[q] % w - p % w) > 1 || abs(near[q] / w - p / w) > 1)) continue
+            // A loop is left open at its corners. Straight down are two rows of a 5, which would get a box on top and be read as a 3.
+            if (q < 0 || p !in across && (abs(p % w - q % w) * 2 < abs(p / w - q / w) || near[q] < 0 || abs(near[q] % w - p % w) > 1 || abs(near[q] / w - p / w) > 1)) continue
             for (k in 0..gap) {
                 val t = k / gap.toFloat()
                 val x = (p % w + t * (q % w - p % w)).roundToInt(); val j = (p / w + t * (q / w - p / w)).roundToInt()

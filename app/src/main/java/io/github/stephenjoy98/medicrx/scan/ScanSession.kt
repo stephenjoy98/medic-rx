@@ -301,9 +301,12 @@ object ScanSession {
         // Read twice the same is enough, also with a picture in between that showed nothing; not when the ways of reading it disagree.
         fun <T> kept(of: (Label) -> T?): T? = of(now) ?: if (read.any { of(it) != null }) null else of(before)
         lastLabel = Label(kept { it.expiry }, din = kept { it.din }, size = kept { it.size }, maybe = kept { it.maybe })
-        val expiry = now.expiry?.takeIf { it == before.expiry && s.expiry == null }
+        val twice = now.expiry?.takeIf { it == before.expiry && s.expiry == null && it !in s.notExpiry }
+        // A date that has passed is asked about: a stamped 2028 is read as 2020 now and then.
+        val passed = twice?.takeIf { it < LocalDate.now() }
+        val expiry = twice.takeIf { passed == null }
         val ask = if (s.lot == null && s.lotAsk == null) vote(read.filter { it.lot !in s.notLot }) else null
-        val maybe = now.maybe?.takeIf { it.first == before.maybe?.first && s.expiry == null && s.expiryAsk == null && it.first !in s.notExpiry }
+        val maybe = (passed?.let { it to now.expiryText.orEmpty() } ?: now.maybe?.takeIf { it.first == before.maybe?.first })?.takeIf { s.expiry == null && s.expiryAsk == null && it.first !in s.notExpiry }
         val din = now.din?.takeIf { it == before.din && s.din == null }
         val size = now.size?.takeIf { it == before.size && s.size == null }
         if (expiry == null && ask == null && maybe == null && din == null && size == null) return

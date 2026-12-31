@@ -83,10 +83,10 @@ object Layout {
         return out - used
     }
 
-    /** "1 0 5 2 3 K" and "10523 K" → "10523K". A date that can be read as it is stays so. */
+    /** "1 0 5 2 3 K", "10523 K" and "1052 3K" → "10523K". A date that can be read as it is stays so. */
     private fun closed(s: String): String {
         val parts = s.split(' ')
-        return if (parts.size < 2 || LabelText.date(s) != null || parts.none { it.length == 1 } || parts.any { p -> p.any { !it.isLetterOrDigit() && it !in "-/." } }) s else s.replace(" ", "")
+        return if (parts.size < 2 || LabelText.date(s) != null || parts.none { it.length == 1 } && !Regex("\\d[A-Z]").matches(parts.last()) || parts.any { p -> p.any { !it.isLetterOrDigit() && it !in "-/." } }) s else s.replace(" ", "")
     }
 
     /** The words ("LOT:", "EXP:") in [prints] when one of them has no value: there may be a stamp that wasn't read ([Stamp]). */

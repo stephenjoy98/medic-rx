@@ -50,7 +50,7 @@ class LayoutTest {
     /** Pressed into the box with much room between the letters: the last one is often read as a line of its own. */
     @Test fun lastLetterApart() {
         val a = Print("LOT", 135, 740, 210, 770); val b = Print("EXP", 130, 820, 210, 850); val d = Print("2028-05", 290, 800, 680, 850)
-        for (n in listOf(listOf(Print("10527", 290, 715, 540, 760), Print("K", 570, 705, 608, 745)), listOf(Print("10527 K", 290, 710, 608, 760)), listOf(Print("1 0 5 2 7 K", 290, 710, 608, 760)))) {
+        for (n in listOf(listOf(Print("10527", 290, 715, 540, 760), Print("K", 570, 705, 608, 745)), listOf(Print("10527 K", 290, 710, 608, 760)), listOf(Print("1 0 5 2 7 K", 290, 710, 608, 760)), listOf(Print("1052 7K", 290, 710, 608, 760)), listOf(Print("1052 7 K", 290, 710, 608, 760)))) {
             val l = read(a, b, d, *n.toTypedArray())
             assertEquals("10527K", l.lot); assertEquals("LOT 10527K", l.lotText)
             assertEquals(LocalDate.of(2028, 5, 31), l.expiry)
