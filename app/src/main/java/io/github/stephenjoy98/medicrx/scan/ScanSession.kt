@@ -113,7 +113,7 @@ object ScanSession {
     private var lastLabel = Label()
 
     /** How often each lot was read. A picture counts for 1, shared by the ways it was read. */
-    private val lots = mutableMapOf<String, Float>()
+    private val lots = LotVote()
 
     fun reset() {
         scope.coroutineContext.cancelChildren()
@@ -271,25 +271,9 @@ object ScanSession {
 
     private fun forgetLabel() { lastLabel = Label(); lots.clear(); unknown = 0 }
 
-    /**
-     * The lot, once enough pictures agree: some letters of a stamp look alike (9 and S), and each picture is read in a few ways that
-     * don't all make the same mistake. The first way is the box as it is, the same every time, so it can make its mistake every time: what
-     * was made easier to read counts twice as much. Null while it's too close to say; after six pictures the one read most is asked about.
-     */
-    private fun vote(read: List<Label>): Pair<String, String>? {
-        val ways = read.mapIndexed { i, l -> l to if (i == 0) 1f else 2f }.filter { it.first.lot != null }
-        val found = ways.map { it.first }
-        val sum = ways.map { it.second }.sum()
-        for ((l, weight) in ways) lots.merge(l.lot!!, weight / sum, Float::plus)
-        val order = lots.entries.sortedByDescending { it.value }
-        val all = lots.values.sum()
-        // A last letter that stands apart is often missed, but not made up: "10523" speaks for "10523K" as well.
-        val votes = order.map { (lot, n) -> lot to n + if (lot.last().isLetter()) lots[lot.dropLast(1)] ?: 0f else 0f }.sortedByDescending { it.second }
-        val (first, most) = votes.firstOrNull() ?: return null
-        val next = votes.drop(1).firstOrNull { it.first != first.dropLast(1) }?.second ?: 0f
-        if (most < 1.6f || most < 1.9f * next && all < 5.9f) return null
-        return found.firstOrNull { it.lot == first }?.let { first to it.lotText.orEmpty() }
-    }
+    /** The lot to ask about and how it's printed, once enough pictures agree ([LotVote]). */
+    private fun vote(read: List<Label>): Pair<String, String>? =
+        lots.add(read.map { it.lot })?.let { lot -> read.firstOrNull { it.lot == lot }?.let { lot to it.lotText.orEmpty() } }
 
     /** Words the camera read in one picture, in each way it was read: as it is, then with a stamp drawn anew. */
     fun onText(context: Context, texts: List<String>) {

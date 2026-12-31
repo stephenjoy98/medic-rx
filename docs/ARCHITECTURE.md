@@ -42,7 +42,7 @@ add it to `Page`, give it a key in `PLAIN`, and draw it in the `when`. Notificat
    agree before `ScanSession` takes it.
    `Stamp` closes only the gaps between dots, so the loops of a 4 or 9 stay open, and draws the letters with more than one `Pen` (one way for each picture, in turn, as reading takes time): ML Kit takes a 9
    for an S now and then, but seldom in every drawing. `Stamp.raised` brings out letters pressed in without ink. Until the count is known, every other
-   picture is also read by its red alone: pink on purple has no contrast without its colour. `ScanSession.vote` asks about a lot once enough readings agree. A date printed away
+   picture is also read by its red alone: pink on purple has no contrast without its colour. `LotVote` asks about a lot once enough readings agree. A date printed away
    from its EXP (`Layout.away`) is only a question, `ScanState.expiryAsk`. A date with only a month means its last day, as does day 00 in GS1.
    What may be a lot goes to `ScanState.lotAsk` and becomes the lot only through `onLot(true)`; left unanswered, the form shows it in
    yellow. `ScanState.missing` decides what the camera asks for next.
