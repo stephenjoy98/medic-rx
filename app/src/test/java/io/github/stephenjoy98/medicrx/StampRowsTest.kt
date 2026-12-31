@@ -27,6 +27,8 @@ class StampRowsTest {
 
     @Test fun halfALot() = assertNull(StampRows.found(listOf(read("497090", whole = false)), both).lot)
 
+    @Test fun twoLots() = assertNull(StampRows.found(listOf(read("497090"), read("K23A17", 0.7f)), both).lot)
+
     /** It can't be told which of two is the expiry date, nor whether one is the date it was made. */
     @Test fun twoDates() {
         assertNull(StampRows.found(listOf(read("2026-01"), read("2028-01", 0.7f)), both).date)
@@ -49,6 +51,7 @@ class StampRowsTest {
         val din = word("DIN 02273357", 600f)
         assertNull(StampRows.found(listOf(read("02273357", at = din)), both + din).lot)
         assertNull(StampRows.found(listOf(read("02273357")), both, setOf("02273357")).lot)
+        assertNull(StampRows.found(listOf(read("2273357")), both, setOf("02273357")).lot)
     }
 
     @Test fun datesAndLots() {

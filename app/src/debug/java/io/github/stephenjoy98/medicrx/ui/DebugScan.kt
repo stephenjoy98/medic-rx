@@ -32,17 +32,17 @@ import io.github.stephenjoy98.medicrx.scan.ScanStep
  * `--es image_search <url>` searches pictures there instead of on Google, and
  * `--es releases <url>` looks for updates there instead of on GitHub, and
  * `--ez no_list true` leaves the shared product list out, and
- * `--es bench <folder>` reads every picture in that folder and logs what would be shown (tools/bench), and
+ * `--es bench <folder>` reads every picture in that folder and logs what would be shown (tools/bench; `--ez without_stamps true`: with the text reader alone), and
  * `--ez sign_in true` signs in to the test's own Firebase (see [TestFirebase]).
  */
 object DebugScan {
     /** Reads [all] one after the other, up to six times each, and logs what the app would show and how long each picture took. */
-    private fun bench(app: Context, all: List<File>) {
+    private fun bench(app: Context, all: List<File>, stamps: Boolean) {
         val file = all.firstOrNull() ?: run { Log.i("Bench", "END"); return }
         val read = BitmapFactory.decodeFile(file.path)
         ScanSession.reset()
         ScanSession.state.value = ScanState(step = ScanStep.DATE, gtin = "00000000000000", skipped = setOf(1))
-        val readers = Readers(); val times = mutableListOf<Long>(); var start = System.nanoTime()
+        val readers = Readers(stamps); val times = mutableListOf<Long>(); var start = System.nanoTime()
         fun again(n: Int) {
             if (readers.stamping) { Handler(Looper.getMainLooper()).postDelayed({ again(n) }, 20); return }
             val s = ScanSession.state.value
@@ -50,7 +50,7 @@ object DebugScan {
             val got = (s.lot != null || s.lotAsk != null) && (s.expiry != null || s.expiryAsk != null)
             if (n == 0 || n <= 3 && got) {
                 Log.i("Bench", "DONE ${file.name}|${s.lot ?: s.lotAsk?.first ?: ""}|${s.expiry ?: s.expiryAsk?.first ?: ""}|${if (s.expiry != null) "taken" else "asked"}|${6 - n}|${readers.stampTime}|${times.joinToString(",")}")
-                readers.close(); bench(app, all.drop(1)); return
+                readers.close(); bench(app, all.drop(1), stamps); return
             }
             start = System.nanoTime()
             readers.read(app, InputImage.fromBitmap(read, 0), { read }) { again(n - 1) }
@@ -66,7 +66,7 @@ object DebugScan {
         intent.getStringExtra("drug_api")?.let { HealthCanada.api = it }
         intent.getStringExtra("image_search")?.let { ImageSearch.api = it }
         intent.getStringExtra("releases")?.let { Updater.releases = it }
-        intent.getStringExtra("bench")?.let { bench(app, File(app.filesDir, it).listFiles().orEmpty().filter { f -> f.name.endsWith(".jpg") }.sorted()); return }
+        intent.getStringExtra("bench")?.let { bench(app, File(app.filesDir, it).listFiles().orEmpty().filter { f -> f.name.endsWith(".jpg") }.sorted(), !intent.getBooleanExtra("without_stamps", false)); return }
         val name = intent.getStringExtra("scan_image") ?: return
         val read = BitmapFactory.decodeFile(File(app.filesDir, name).path)
         if (read == null) { Log.w("DebugScan", "No picture $name"); return }

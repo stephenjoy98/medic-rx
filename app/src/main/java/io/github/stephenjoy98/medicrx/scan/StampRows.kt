@@ -11,7 +11,7 @@ import kotlin.math.tan
 /**
  * Finds the stamped rows beside "LOT" and "EXP", or away from them, and reads them with [StampNet]. The text reader finds those words but
  * often not what's stamped beside them, or takes it for something else. This follows tools/stamps/read.py step by step, where it was tried out: change
- * one and the other has to follow. Pure Kotlin, no Android.
+ * one and the other has to follow. Only [other] is not in it. Pure Kotlin, no Android.
  */
 class StampRows(private val net: StampNet) {
     /** A line the text reader found, with how it leans in degrees (down to the right is more). */
@@ -26,8 +26,8 @@ class StampRows(private val net: StampNet) {
     /** What one picture gave: a [lot], and a [date] with how it's printed; [certain] when it's beside a word for expiry. */
     data class Found(val lot: String? = null, val date: Pair<java.time.LocalDate, String>? = null, val certain: Boolean = false)
 
-    /** A row in [strip]: rows [top] until [bottom] and columns [left] until [right] of it. */
-    private class Row(val strip: Shades, val top: Int, val bottom: Int, val left: Int, val right: Int, val whole: Boolean)
+    /** A row in [strip]: rows [top] until [bottom] and columns [left] until [right] of it. In the picture it starts at ([x], [y]) and is [high]. */
+    private class Row(val strip: Shades, val top: Int, val bottom: Int, val left: Int, val right: Int, val whole: Boolean, val x: Float, val y: Float, val high: Float)
 
     /** Every row found in [g] (0 is black, 1 white), with what it says; [Line.sure] is the mean over the cuts it was read in. */
     fun read(g: Shades, words: List<Word>): List<Read> {
@@ -45,12 +45,12 @@ class StampRows(private val net: StampNet) {
                 val line = heads.filter { w -> heads.any { it !== w && level(it, w) } }
                 for (w in line) {
                     val end = heads.filter { it.left > w.right && level(it, w) }.minOfOrNull { it.left - 0.3f * high } ?: (grey.w - 1f)
-                    if (end - w.right > 2 * high) rows(grey, w.right + 0.1f * high, w.middle, min(32 * high, end - w.right), 1.4f * high, w.lean, high).take(3).mapTo(got) { look(it, true) }
+                    if (end - w.right > 2 * high) rows(grey, w.right + 0.1f * high, w.middle, min(32 * high, end - w.right), 1.4f * high, w.lean, high).take(3).filter { !other(it, all) }.mapTo(got) { look(it, true) }
                 }
                 val from = column.maxOf { it.right } + 0.2f * high
                 val top = column.minOf { it.top }; val bottom = column.maxOf { it.bottom }
                 val wide = min(32 * high, grey.w - from)
-                if (line.isEmpty() && wide > 3 * high) rows(grey, from, (top + bottom) / 2, wide, (bottom - top) / 2 + 2.2f * high, column.map { it.lean }.average().toFloat(), high).mapTo(got) { look(it, true) }
+                if (line.isEmpty() && wide > 3 * high) rows(grey, from, (top + bottom) / 2, wide, (bottom - top) / 2 + 2.2f * high, column.map { it.lean }.average().toFloat(), high).filter { !other(it, all) }.mapTo(got) { look(it, true) }
             }
         }
         // Away from its words, as on a bottle: where the text reader saw figures.
@@ -60,6 +60,17 @@ class StampRows(private val net: StampNet) {
             rows(grey, w.left - 0.4f * h, w.middle, w.right - w.left + 0.9f * h, 0.95f * h, w.lean, h).firstOrNull()?.let { got += look(it, false).copy(at = w) }
         }
         return got
+    }
+
+    /**
+     * Whether [row] is something else that's printed there: the end of a line that starts further left, such as "DIN 02273357" right above "LOT", or a line
+     * that says what its number is.
+     */
+    private fun other(row: Row, words: List<Word>) = words.any { w ->
+        val x = row.x + 1.5f * row.high
+        x > w.left && x < w.right && !HEADED.containsMatchIn(w.text) &&
+            abs(w.middle + (row.x - (w.left + w.right) / 2) * tan(Math.toRadians(w.lean.toDouble())).toFloat() - row.y) < 0.5f * max(row.high, w.height) &&
+            (w.left < row.x - 0.7f * row.high || LABEL.containsMatchIn(w.text))
     }
 
     /** One row read in five cuts, as a letter that's cut close is easily taken for another. */
@@ -135,6 +146,11 @@ class StampRows(private val net: StampNet) {
         // One machine stamps the lot and the date, so also the rows as tall as the best one: two that nearly touch come apart by this.
         bands.firstOrNull()?.high?.let { n -> bands += choose(found.filter { it.high / n.toFloat() > 0.85f && it.high / n.toFloat() < 1.18f }, 4).filter { it !in bands } }
         val out = mutableListOf<Row>()
+        val a = Math.toRadians((lean + more).toDouble()); val c = cos(a).toFloat(); val s = sin(a).toFloat()
+        fun row(b: Band, xs: List<Int>, whole: Boolean): Row {
+            val dx = xs.first() / k; val dy = (b.top + b.bottom) / 2f / k - half
+            return Row(strip, b.top, b.bottom, xs.first(), xs.last() + 1, whole, x0 + dx * c - dy * s, y0 + dx * s + dy * c, b.high / k)
+        }
         for (b in bands) {
             val n = b.high; val sums = FloatArray(w)
             for (y in b.top until b.bottom) for (x in 0 until w) sums[x] += ink.v[y * w + x]
@@ -144,10 +160,10 @@ class StampRows(private val net: StampNet) {
             val part = parts(xs, 2.5f * n).maxBy { it.size }
             // One that runs off the strip may have lost its last letters: nothing is better than half a lot.
             if (part.last() >= w - 2) continue
-            if (part.last() - part.first() > 1.2f * n) out += Row(strip, b.top, b.bottom, part.first(), part.last() + 1, true)
+            if (part.last() - part.first() > 1.2f * n) out += row(b, part, true)
             // Something else may stand behind a date. A date's shape shows that it's whole, a lot's doesn't, so this end is for dates only.
             val less = parts(part, 0.9f * n).first()
-            if (less.size < part.size && less.last() - less.first() > 2.5f * n) out += Row(strip, b.top, b.bottom, less.first(), less.last() + 1, false)
+            if (less.size < part.size && less.last() - less.first() > 2.5f * n) out += row(b, less, false)
         }
         // A barcode beside the rows gets taken for one: also what's there without it.
         val code = if (again) block(ink) else null
@@ -226,12 +242,19 @@ class StampRows(private val net: StampNet) {
             val date = dates.maxByOrNull { it.line.sure }?.takeIf { d -> words.none { MADE.containsMatchIn(it.text.uppercase()) } && dates.all { LabelText.date(it.line.text)?.first == LabelText.date(d.line.text)?.first } }
             // Any number with a few figures looks like a lot. Away from "LOT" it's only the one printed right above or below the date.
             fun near(w: Word) = dates.any { d -> d.at != null && d.at !== w && w.left < d.at.right && w.right > d.at.left && abs(w.middle - d.at.middle) <= 2 * max(w.height, d.at.height) }
-            val lot = sure.filter { it.whole && isLot(it.line.text) && it.line.text !in notLots && (it.beside || it.at != null && near(it.at)) }.maxByOrNull { it.line.sure }
+            // Two different ones: one of them is something else, and it can't be told which.
+            val lot = sure.filter { it.whole && isLot(it.line.text) && notLots.none { n -> same(n, it.line.text) } && (it.beside || it.at != null && near(it.at)) }.distinctBy { it.line.text }.singleOrNull()
             val expires = words.any { EXPIRES.containsMatchIn(it.text.trim().uppercase()) }
             return Found(lot?.line?.text, date?.let { LabelText.date(it.line.text) }, date != null && expires && dates.any { it.beside })
         }
 
+        /** Whether [lot] is [number], or that with a figure or two lost at an end. */
+        private fun same(number: String, lot: String) = number == lot || lot.length >= 5 && lot.length >= number.length - 2 && lot in number
+
         private val MADE = Regex("""\b(?:MFG|MFD|MAN|FAB|PROD|MADE|MANUF[A-Z]*)\b""")
+        /** A line that starts with one of these is no other line, even when the text reader ran it together with its value. */
+        private val HEADED = Regex("""^(?:EXP|USE|BEST|LOT|BATCH|\(L\))""")
+        private val LABEL = Regex("""\b(?:DIN|NPN|UPC|NDC|GTIN|REF|TEL|RX)\b""")
         private val EXPIRES = Regex("""^(?:EXP|USE|BEST)""")
 
         /** A reading counts from here on. */

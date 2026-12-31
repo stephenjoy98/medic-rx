@@ -122,7 +122,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 /** ML Kit's two readers, on the phone. Made for one visit to the scanner and closed after it. */
-class Readers {
+class Readers(private val withStamps: Boolean = true) {
     private val barcodes = BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(KINDS.keys.first(), *KINDS.keys.drop(1).toIntArray()).build())
     private val words = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
@@ -156,7 +156,7 @@ class Readers {
             return
         }
         val main = ContextCompat.getMainExecutor(context)
-        ScanSession.hasStamps = true
+        ScanSession.hasStamps = withStamps
         val round = ScanSession.round
         worker.execute {
             // Closed in the middle of it, the reader throws.
@@ -169,7 +169,7 @@ class Readers {
 
     /** Reads the stamps on [grey] in the background, unless one is still being read. */
     private fun stamp(context: Context, main: Executor, round: Int, grey: () -> Grey, all: List<StampRows.Word>) {
-        if (stamping) return
+        if (stamping || !withStamps) return
         stamping = true
         val g = grey()
         stamper.execute {

@@ -131,7 +131,7 @@ object ScanSession {
     private var stamp = StampRows.Found()
     private var stamps = 0
     private val stampDates = mutableSetOf<LocalDate>()
-    private val textDates = mutableSetOf<LocalDate>()
+    private val textDates = mutableMapOf<LocalDate, String>()
     /** The lots the text reader saw, for the one thing it knows better: an O from a zero. */
     private val textLots = mutableSetOf<String>()
 
@@ -322,7 +322,7 @@ object ScanSession {
         // Read twice the same is enough, also with a picture in between that showed nothing; not when the ways of reading it disagree.
         fun <T> kept(of: (Label) -> T?): T? = of(now) ?: if (read.any { of(it) != null }) null else of(before)
         lastLabel = Label(kept { it.expiry }, din = kept { it.din }, size = kept { it.size }, maybe = kept { it.maybe })
-        read.forEach { l -> textDates += listOfNotNull(l.expiry, l.maybe?.first) }; read.mapNotNullTo(textLots) { it.lot }
+        read.forEach { l -> l.expiry?.let { textDates.putIfAbsent(it, l.expiryText.orEmpty()) }; l.maybe?.let { textDates.putIfAbsent(it.first, it.second) } }; read.mapNotNullTo(textLots) { it.lot }
         // A stamp is read by another reader too, which is slower. A date counts once that one has had a look and saw no other.
         val looked = !hasStamps || stamps > 0
         val twice = now.expiry?.takeIf { it == before.expiry && s.expiry == null && it !in s.notExpiry && looked && (stampDates - it).isEmpty() }
@@ -350,7 +350,7 @@ object ScanSession {
         val before = stamp
         stamp = found; stamps++
         found.date?.let { stampDates += it.first }
-        val date = found.date?.takeIf { it.first == before.date?.first && s.expiry == null && s.expiryAsk == null && it.first !in s.notExpiry && (textDates + stampDates - it.first).isEmpty() }
+        val date = found.date?.takeIf { it.first == before.date?.first && s.expiry == null && s.expiryAsk == null && it.first !in s.notExpiry && (textDates.keys + stampDates - it.first).isEmpty() }?.let { it.first to (textDates[it.first] ?: it.second) }
         val sure = date != null && found.certain && date.first >= LocalDate.now()
         val lot = found.lot?.takeIf { it == before.lot && s.lot == null && s.lotAsk == null && it !in s.notLot }?.let { LotVote.withLetterO(it, textLots) }?.takeIf { it !in s.notLot }
         if (date == null && lot == null) return
