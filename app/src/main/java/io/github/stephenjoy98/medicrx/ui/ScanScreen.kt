@@ -180,6 +180,8 @@ class Readers(private val withStamps: Boolean = true) {
                 StampRows.found(rows.read(Shades(g.w, g.h, FloatArray(g.v.size) { g.v[it] / 255f }), all), all, setOfNotNull(s.din, s.gtin) + s.notLot)
             }.onFailure { Log.w("Readers", "No stamp read: $it") }.getOrDefault(StampRows.Found())
             stampTime = (System.nanoTime() - start) / 1_000_000
+            // Only the time, never what was read: "adb logcat -s Readers" shows how fast a phone is.
+            Log.i("Readers", "Stamp read in $stampTime ms")
             main.execute { ScanSession.onStamp(context, round, found); stamping = false }
         }
     }

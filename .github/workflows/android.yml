@@ -210,6 +210,11 @@ jobs:
           tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" --jq '.[0].tag_name')
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*-debug.apk' --dir previous
 
+      # That suite looks at a saved picture's colours.
+      - name: Get Python's picture library
+        if: matrix.suite == 'camera'
+        run: sudo apt-get install -y -q python3-pil
+
       # The emulator needs hardware acceleration, which GitHub's Linux runners allow once KVM is opened up.
       - name: Enable KVM
         run: |

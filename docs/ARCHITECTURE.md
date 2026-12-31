@@ -59,6 +59,15 @@ add it to `Page`, give it a key in `PLAIN`, and draw it in the `when`. Notificat
 5. `ScanSession.draft()` makes a `Draft` that says where each value is from; `FormScreen` shows it. `Draft.needs` are the boxes shown in yellow, and
    `Draft.canSave` is false without an expiry date. Only Save calls `Meds.save`.
 
+### Stamps
+
+Lots and dates stamped with ink dots or pressed in are read a second time, by a small network of our own. `StampRows` finds the rows beside "LOT" and "EXP"
+from the text reader's words, `StampNet` reads them (`assets/stamps.bin`, which holds its letters too; plain Kotlin, on a thread of its own, one picture at
+a time), and `ScanSession.onStamp` decides. It's surer about stamps than the text reader, so its lot goes first, and is still asked. A date counts only when
+it's found twice in a row and neither reader saw another one; otherwise it's left to pick. `StampNetTest` checks it against the Python that trained it.
+`tools/bench` reads 182 made-up boxes with the whole app on emulators. How long a stamp takes on a phone: `adb logcat -s Readers` while scanning a box,
+which logs "Stamp read in … ms" and never what was read.
+
 ## Pictures
 
 `PictureSheet` offers the four ways. The sheet, the camera, the photo picker, the Google Images page and the colour mixer are app-common's (`pictures/`,
