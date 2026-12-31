@@ -158,7 +158,7 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   (better on some boxes, worse on others, 20-30 MB). Don't propose it again.
 - **0.7.0: our own small reader for stamps** (user, 2026-12-30: "can we train the ML based on user submissions? Similar to CAPTCHA?", then
   "Yes" to a first version trained on generated stamps only). It goes in the app only if it beats today's reading, which it did (the user chose the
-  version that knows the letter Q, 2026-12-31, in the leader's chat). The Training chat makes the model; `assets/stamps.bin` is its `stamps-q.bin`. A wrong year is the worst mistake: if the two
+  version that knows the letter Q, 2026-12-31, in the leader's chat). The Training chat makes the model; `assets/stamps.bin` is its `tools/stamps/stamps.bin` (abdfa8d). A wrong year is the worst mistake: if the two
   readers disagree on a date, neither counts. `scan/StampRows` follows its `read.py`: change both or neither, and measure with `tools/bench` (runs when it or the model changes). Collecting
   crops from people is a later step that needs its own mockup and the user's yes: opt-in, off by default, never pharmacy labels or names.
 
