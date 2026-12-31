@@ -79,7 +79,7 @@ class StampRows(private val net: StampNet) {
         for ((i, cut) in CUTS.withIndex()) {
             val (up, down, side) = cut
             val y0 = max(0, (row.top - up * n).toInt()); val y1 = min(row.strip.h, (row.bottom + down * n).toInt() + 1)
-            val x0 = max(0, (row.left - side * n).toInt()); val x1 = min(row.strip.w, (row.right + side * n).toInt() + 1)
+            val x0 = max(0, (row.left - side * n).toInt()); val x1 = min(row.strip.w, (row.right + side * n).toInt())
             val piece = Shades(x1 - x0, y1 - y0).also { p -> for (y in 0 until p.h) System.arraycopy(row.strip.v, (y0 + y) * row.strip.w + x0, p.v, y * p.w, p.w) }
             val line = net.read(StampNet.even(piece))
             got.merge(line.text, line.sure / CUTS.size, Float::plus); doubts.getOrPut(line.text) { mutableListOf() } += line.doubt

@@ -4,7 +4,7 @@ name: Stamp bench
 on:
   push:
     branches: ["claude/**"]
-    paths: [tools/bench/**, .github/workflows/bench.yml, app/src/main/assets/stamps.bin]
+    paths: [tools/bench/**, .github/workflows/bench.yml, app/src/main/assets/stamps.bin, app/src/main/java/io/github/stephenjoy98/medicrx/scan/Stamp*.kt]
   workflow_dispatch:
 permissions:
   contents: read
