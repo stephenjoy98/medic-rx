@@ -76,6 +76,9 @@ The guard costs right lots with a 0: without it the version with Q has 84 / 0 / 
 holds back a lot that's read right. The vial's date and the box are the same with both files. In `fresh2` and `busy` a third of the lots have a Q, far
 more than on real boxes. MedicRx's own reading was never run on them, and the places of "LOT" and "EXP" are where they were drawn, not ML Kit's.
 
+The guard can tip when a row is cut one pixel differently (16 of 404 sure lots, on 448 newly made boxes), as one loose cut out of the five often decides.
+The highest, second highest, median, trimmed and geometric mean were tried there at several limits: none was clearly better, so the mean above 0.01 stays.
+
 ## How today's reading is measured
 
 ML Kit runs only on Android, so it's measured on CI's emulators: `look_at <box>` in `tools/emulator-smoke.sh` gives the app a picture from
