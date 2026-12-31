@@ -129,9 +129,10 @@ class Readers {
 
     /**
      * Reads [image] for the step the scan is at; [done] always comes, after which the image may go. [upright] gives the same
-     * picture as a bitmap, only asked for when a stamp needs preparing. [onWords] is for the smoke test.
+     * picture as a bitmap, only asked for when a stamp needs preparing. [onWords] and [place] are for the smoke test, which shows its pictures
+     * on a taller one.
      */
-    fun read(context: Context, image: InputImage, upright: () -> Bitmap, onWords: (String) -> Unit = {}, done: () -> Unit) {
+    fun read(context: Context, image: InputImage, upright: () -> Bitmap, onWords: (String) -> Unit = {}, place: (InView) -> InView = { it }, done: () -> Unit) {
         if (ScanSession.state.value.step != ScanStep.DATE) {
             barcodes.process(image)
                 .addOnSuccessListener { ScanSession.onBarcodes(context, codes(it)) }
@@ -144,7 +145,7 @@ class Readers {
             val text = runCatching { read(image, upright) }.onFailure { Log.d("Readers", "Not read: $it") }.getOrNull()
             // A box can have several codes, and the date and lot may be in any of them.
             val more = runCatching { codes(Tasks.await(barcodes.process(image))) }.getOrDefault(emptyList())
-            main.execute { ScanSession.onBarcodes(context, more); if (text != null) { onWords(text.first.joinToString(" || ")); ScanSession.onText(context, text.first); ScanSession.onView(context, text.second) }; done() }
+            main.execute { ScanSession.onBarcodes(context, more); if (text != null) { onWords(text.first.joinToString(" || ")); ScanSession.onText(context, text.first); ScanSession.onView(context, place(text.second)) }; done() }
         }
     }
 
@@ -209,7 +210,7 @@ class Readers {
         val grey = grey(whole)
         fun picture(g: Grey) = InputImage.fromBitmap(Bitmap.createBitmap(IntArray(g.v.size) { g.v[it].let { v -> android.graphics.Color.rgb(v, v, v) } }, g.w, g.h, Bitmap.Config.ARGB_8888), 0)
         /** The box with what was [read] in place of what was made of the same letters before, often only some of them. */
-        fun with(read: List<Print>) = Layout.text(prints.filter { p -> headings.any { it.left == p.left && it.top == p.top } || read.none { it.left < p.right && p.left < it.right && p.middle in it.top..it.bottom } } + read)
+        fun with(read: List<Print>) = prints.partition { p -> headings.any { it.left == p.left && it.top == p.top } }.let { (words, rest) -> Layout.text(words + Layout.without(rest, read) + read) }
         if (turn % 3 == 0) {
             // Letters pressed into the box, without ink.
             val r = Stamp.raised(grey, headings, lean) ?: return plain()
@@ -476,7 +477,8 @@ private fun Finder(s: ScanState, at: Int?, quiet: Boolean) = BoxWithConstraints(
         if (!quiet && !asking(s, at)) Box(Modifier.fillMaxWidth().offset(y = top + h - 52.dp), contentAlignment = Alignment.TopCenter) { Tag(s, at, Modifier) }
     }
     // While something is typed there's little room, and nothing to do for the camera.
-    if (!quiet) Text(
+    // On the same dark pill as the title: there can be print right behind it.
+    if (!quiet) Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp).offset(y = top - 50.dp), contentAlignment = Alignment.TopCenter) { Text(
         when {
             step == ScanStep.BARCODE || step == ScanStep.ONE -> "Point at the barcode on the box"
             step == ScanStep.CODES -> "Turn the box: show every side"
@@ -489,8 +491,9 @@ private fun Finder(s: ScanState, at: Int?, quiet: Boolean) = BoxWithConstraints(
                 else -> "Last, how many are in it"
             }
         }, color = Color.White, textAlign = TextAlign.Center,
-        style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).offset(y = top - 44.dp),
-    )
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 14.dp, vertical = 6.dp),
+    ) }
 }
 
 /** Whether a card with a question is open. What's seen for the lot and date is only asked about when it's their turn. */

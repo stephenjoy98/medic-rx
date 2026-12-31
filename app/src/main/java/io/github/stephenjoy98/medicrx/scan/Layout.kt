@@ -89,6 +89,12 @@ object Layout {
         return if (parts.size < 2 || LabelText.date(s) != null || parts.none { it.length == 1 } && !Regex("\\d[A-Z]").matches(parts.last()) || parts.any { p -> p.any { !it.isLetterOrDigit() && it !in "-/." } }) s else s.replace(" ", "")
     }
 
+    /**
+     * [before] without what was made of the same letters as something in [anew], which was read off a stamp drawn again. The two seldom have
+     * the very same place, so it's enough that the middle of one is within the other.
+     */
+    fun without(before: List<Print>, anew: List<Print>): List<Print> = before.filter { p -> anew.none { it.left < p.right && p.left < it.right && (p.middle in it.top..it.bottom || it.middle in p.top..p.bottom) } }
+
     private val DIN = Regex("""\bDIN\b(?!-)""")
     private val AMOUNT = Regex("""^\d{1,4}\s+(?:[A-Z-]+\s+){0,2}(?:${LabelText.COUNTED})\b|^\d{2,4}\s?(?:ML|G)$""")
 

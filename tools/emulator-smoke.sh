@@ -205,13 +205,13 @@ expect() {
     else note "FAILED: expected ${not:+$not }\"$want\""; FAILED=1; fi
 }
 
-# Shows the scanner the box $1 (tools/smoke/$1.png).
+# Shows the scanner the box $1 (tools/smoke/$1.png), in $2 pictures (6).
 look_at() {
     adb push "tools/smoke/$1.png" "/data/local/tmp/$1.png" > /dev/null
     adb shell "cat /data/local/tmp/$1.png | run-as $PKG sh -c 'cat > files/$1.png'"
     local before now try
     before=$(adb logcat -d -s DebugScan | grep -c "ScanState" || true)
-    adb shell am start -n "$PKG/.ui.MainActivity" --es scan_image "$1.png" > /dev/null
+    adb shell am start -n "$PKG/.ui.MainActivity" --es scan_image "$1.png" --ei scan_times "${2:-6}" > /dev/null
     # It logs a line once it has read the picture: a second or two, but the first time on a busy emulator takes far longer.
     for try in $(seq 60); do
         now=$(adb logcat -d -s DebugScan | grep -c "ScanState" || true)
@@ -302,7 +302,7 @@ suite_scan() {
     expect "You have one of these already"
     shot 08-known 2
     tap text "Next: the rest of the box"
-    look_at unsure
+    look_at unsure 4
     expect "It goes with (L) on the box"
     expect 'text="B4471"'
     tap text "Yes, that's it"
@@ -560,7 +560,7 @@ suite_boxes() {
     tap desc "Scan a package"
     look_at barcode
     tap text "Next: the rest of the box"
-    look_at blurry
+    look_at blurry 3
     expect "Blurry: hold still"
     shot 10k-blurry 0
     for i in 1 2 3 4 5; do
