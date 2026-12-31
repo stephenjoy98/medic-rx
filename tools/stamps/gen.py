@@ -37,7 +37,9 @@ Y 10001 10001 01010 00100 00100 00100 00100
 Z 11111 00001 00010 00100 01000 10000 11111
 - 00000 00000 00000 01110 00000 00000 00000|00000 00000 00000 00000 01100 00000 00000|00000 00000 00000 11111 00000 00000 00000
 / 00001 00001 00010 00100 01000 10000 10000|00000 00001 00010 00100 01000 10000 00000
-. 00000 00000 00000 00000 00000 01100 01100|00000 00000 00000 00000 00000 00000 00100'''
+. 00000 00000 00000 00000 00000 01100 01100|00000 00000 00000 00000 00000 00000 00100
+Q 01110 10001 10001 10001 10101 10010 01101|01110 10001 10001 10001 10001 10101 01110|11111 10001 10001 10001 10101 10010 11101|01110 10001 10001 10001 10101 10011 01111'''
+# Q comes last, so that the other letters kept their numbers when it was added.
 G={l[0]:[[[c=='1' for c in r] for r in v.split()] for v in l[2:].split('|')] for l in F5.split('\n')}
 CH=''.join(G); ID={c:i+1 for i,c in enumerate(CH)}
 # More letter shapes from Google Fonts, all under the SIL Open Font License (fonts.sh fetches them). Not here on purpose: the fonts of
@@ -52,7 +54,7 @@ def text(r):
     if k<.24: return f'{m:02d}{s or "/"}{y}'
     if k<.3: return r.choice([f'{y}{s}{three}',f'{three}{y}',f'{r.randint(1,31):02d}{three}{y}',f'{y}{s}{m:02d}{s}{r.randint(1,31):02d}'])
     if k<.34: return f'{y}.{m:02d}.{r.randint(1,31):02d}'
-    n=r.randint(4,10); d='0123456789'; a='ABCDEFGHJKLMNPRSTUVWXYZ'
+    n=r.randint(4,10); d='0123456789'; a='ABCDEFGHJKLMNPQQRSTUVWXYZ'
     if k<.62: return ''.join(r.choice(d) for _ in range(n))
     if k<.92:
         t=[r.choice(d) for _ in range(n)]
