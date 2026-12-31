@@ -127,6 +127,21 @@ object ScanSession {
     /** How often each lot was read. A picture counts for 1, shared by the ways it was read. */
     private val lots = LotVote()
 
+    /** What [StampRows] found in the last picture it read, how many it has read, and every date it or the text reader saw. */
+    private var stamp = StampRows.Found()
+    private var stamps = 0
+    private val stampDates = mutableSetOf<LocalDate>()
+    private val textDates = mutableSetOf<LocalDate>()
+    /** The lots the text reader saw, for the one thing it knows better: an O from a zero. */
+    private val textLots = mutableSetOf<String>()
+
+    /** Goes up when what was read is forgotten: a stamp still being read then is of no use any more. */
+    var round = 0
+        private set
+
+    /** Whether there's a [StampRows] to wait for. */
+    var hasStamps = false
+
     /** For how long each thing has been in view without being read, in ms, and when the last picture came. */
     private val tried = mutableMapOf<Look, Long>()
     private var last = 0L
@@ -288,7 +303,7 @@ object ScanSession {
         }
     }
 
-    private fun forgetLabel() { lastLabel = Label(); lots.clear(); tried.clear(); unknown = 0 }
+    private fun forgetLabel() { lastLabel = Label(); lots.clear(); tried.clear(); unknown = 0; stamp = StampRows.Found(); stamps = 0; stampDates.clear(); textDates.clear(); textLots.clear(); round++ }
 
     /** The lot to ask about and how it's printed, once enough pictures agree ([LotVote]). */
     private fun vote(read: List<Label>): Pair<String, String>? =
@@ -307,11 +322,14 @@ object ScanSession {
         // Read twice the same is enough, also with a picture in between that showed nothing; not when the ways of reading it disagree.
         fun <T> kept(of: (Label) -> T?): T? = of(now) ?: if (read.any { of(it) != null }) null else of(before)
         lastLabel = Label(kept { it.expiry }, din = kept { it.din }, size = kept { it.size }, maybe = kept { it.maybe })
-        val twice = now.expiry?.takeIf { it == before.expiry && s.expiry == null && it !in s.notExpiry }
+        read.forEach { l -> textDates += listOfNotNull(l.expiry, l.maybe?.first) }; read.mapNotNullTo(textLots) { it.lot }
+        // A stamp is read by another reader too, which is slower. A date counts once that one has had a look and saw no other.
+        val looked = !hasStamps || stamps > 0
+        val twice = now.expiry?.takeIf { it == before.expiry && s.expiry == null && it !in s.notExpiry && looked && (stampDates - it).isEmpty() }
         // A date that has passed is asked about: a stamped 2028 is read as 2020 now and then.
         val passed = twice?.takeIf { it < LocalDate.now() }
         val expiry = twice.takeIf { passed == null }
-        val ask = if (s.lot == null && s.lotAsk == null) vote(read.map { if (it.lot in s.notLot) it.copy(lot = null) else it }) else null
+        val ask = if (s.lot == null && s.lotAsk == null) vote(read.map { if (it.lot in s.notLot) it.copy(lot = null) else it })?.takeIf { looked && (stamp.lot == null || stamps > 4) } else null
         val maybe = (passed?.let { it to now.expiryText.orEmpty() } ?: now.maybe?.takeIf { it.first == before.maybe?.first })?.takeIf { s.expiry == null && s.expiryAsk == null && it.first !in s.notExpiry }
         val din = now.din?.takeIf { it == before.din && s.din == null }
         val size = now.size?.takeIf { it == before.size && s.size == null }
@@ -319,6 +337,28 @@ object ScanSession {
         state.update { it.copy(expiry = expiry ?: it.expiry, expiryText = if (expiry != null) now.expiryText else it.expiryText, lotAsk = ask ?: it.lotAsk, expiryAsk = if (expiry != null) null else maybe ?: it.expiryAsk, size = size ?: it.size) }
         Haptics.play(context, if (expiry != null || ask != null || maybe != null) Haptic.CONFIRM else Haptic.TAP)
         if (din != null) onDin(din)
+    }
+
+    /**
+     * What [StampRows] found in a picture of this [round]. It's right more often than the text reader about stamps, but a wrong year is the worst
+     * mistake there is: a date counts when it's found twice in a row and nothing in view was ever read as another date. When the two
+     * don't agree, neither counts, and the date is left for the person to pick.
+     */
+    fun onStamp(context: Context, round: Int, found: StampRows.Found) {
+        val s = state.value
+        if (s.step != ScanStep.DATE || round != this.round) return
+        val before = stamp
+        stamp = found; stamps++
+        found.date?.let { stampDates += it.first }
+        val date = found.date?.takeIf { it.first == before.date?.first && s.expiry == null && s.expiryAsk == null && it.first !in s.notExpiry && (textDates + stampDates - it.first).isEmpty() }
+        val sure = date != null && found.certain && date.first >= LocalDate.now()
+        val lot = found.lot?.takeIf { it == before.lot && s.lot == null && s.lotAsk == null && it !in s.notLot }?.let { LotVote.withLetterO(it, textLots) }?.takeIf { it !in s.notLot }
+        if (date == null && lot == null) return
+        state.update { it.copy(
+            expiry = if (sure) date?.first else it.expiry, expiryText = if (sure) date?.second else it.expiryText,
+            expiryAsk = if (date != null && !sure) date else it.expiryAsk, lotAsk = lot?.let { l -> l to "LOT $l" } ?: it.lotAsk,
+        ) }
+        Haptics.play(context, Haptic.CONFIRM)
     }
 
     /**
