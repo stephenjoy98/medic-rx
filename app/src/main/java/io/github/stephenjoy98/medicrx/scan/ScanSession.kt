@@ -279,10 +279,13 @@ object ScanSession {
         val found = read.filter { it.lot != null }
         for (l in found) lots.merge(l.lot!!, 1f / found.size, Float::plus)
         val order = lots.entries.sortedByDescending { it.value }
-        val first = order.firstOrNull() ?: return null
-        val next = order.getOrNull(1)?.value ?: 0f
-        if (first.value < 1.6f || first.value < 1.9f * next && lots.values.sum() < 5.9f) return null
-        return found.firstOrNull { it.lot == first.key }?.let { first.key to it.lotText.orEmpty() }
+        val all = lots.values.sum()
+        // A last letter that stands apart is often missed, but not made up: "10523" speaks for "10523K" as well.
+        val votes = order.map { (lot, n) -> lot to n + if (lot.last().isLetter()) lots[lot.dropLast(1)] ?: 0f else 0f }.sortedByDescending { it.second }
+        val (first, most) = votes.firstOrNull() ?: return null
+        val next = votes.drop(1).firstOrNull { it.first != first.dropLast(1) }?.second ?: 0f
+        if (most < 1.6f || most < 1.9f * next && all < 5.9f) return null
+        return found.firstOrNull { it.lot == first }?.let { first to it.lotText.orEmpty() }
     }
 
     /** Words the camera read in one picture, in each way it was read: as it is, then with a stamp drawn anew. */
@@ -295,7 +298,9 @@ object ScanSession {
         val dated = same { it.expiry }
         val now = Label(dated?.expiry, dated?.expiryText, din = same { it.din }?.din, size = same { it.size }?.size, maybe = if (read.all { it.expiry == null }) same { it.maybe }?.maybe else null)
         val before = lastLabel
-        lastLabel = now
+        // Read twice the same is enough, also with a picture in between that showed nothing; not when the ways of reading it disagree.
+        fun <T> kept(of: (Label) -> T?): T? = of(now) ?: if (read.any { of(it) != null }) null else of(before)
+        lastLabel = Label(kept { it.expiry }, din = kept { it.din }, size = kept { it.size }, maybe = kept { it.maybe })
         val expiry = now.expiry?.takeIf { it == before.expiry && s.expiry == null }
         val ask = if (s.lot == null && s.lotAsk == null) vote(read.filter { it.lot !in s.notLot }) else null
         val maybe = now.maybe?.takeIf { it.first == before.maybe?.first && s.expiry == null && s.expiryAsk == null && it.first !in s.notExpiry }

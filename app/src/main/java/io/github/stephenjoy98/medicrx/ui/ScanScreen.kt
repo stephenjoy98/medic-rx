@@ -102,6 +102,8 @@ class Readers {
     private val barcodes = BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(KINDS.keys.first(), *KINDS.keys.drop(1).toIntArray()).build())
     private val words = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
+    private var turns = 0
+
     /** Preparing a stamp takes about a tenth of a second, too long for the screen to wait. */
     private val worker = Executors.newSingleThreadExecutor()
 
@@ -129,8 +131,9 @@ class Readers {
     private fun codes(found: List<com.google.mlkit.vision.barcode.common.Barcode>) = found.mapNotNull { b -> KINDS[b.format]?.let { kind -> b.rawValue?.let { kind to it } } }
 
     /**
-     * The words in [image] as text for [ScanSession.onText]; and once more for each way a stamp beside "LOT" and "EXP" is drawn, as the
-     * reader takes one letter for another now and then, but seldom the same in each.
+     * The words in [image] as text for [ScanSession.onText]; and once more in another way, which changes from picture to picture: the
+     * stamp beside "LOT" and "EXP" drawn anew, or the red of the picture. The reader takes one letter for another now and then, but
+     * seldom the same in each.
      */
     private fun read(image: InputImage, upright: () -> Bitmap): List<String> {
         fun lines(i: InputImage) = Tasks.await(words.process(i)).textBlocks.flatMap { it.lines }.filter { it.boundingBox != null }
@@ -146,9 +149,10 @@ class Readers {
         var found = lines(image); var scale = 1f
         val s = ScanSession.state.value
         val whole by lazy(upright)
-        // Pink on purple is as dark as the purple to the reader, which hardly looks at colours. By its red alone it's white on grey.
-        val red by lazy { if (s.size != null) null else Layout.text(lines(InputImage.fromBitmap(red(whole), 0)).map { it.print(1f) }) }
-        fun plain() = listOfNotNull(Layout.text(found.map { it.print(scale) }), red)
+        // One more way of reading for each picture, in turn: all of them on every picture would make the camera lag.
+        val turn = turns++
+        /** The words as they are; every other time, while the count isn't known, also by the picture's red alone: pink on purple is as dark as the purple. */
+        fun plain(red: Boolean = s.size == null && turn % 2 == 0) = listOfNotNull(Layout.text(found.map { it.print(scale) }), if (red) Layout.text(lines(InputImage.fromBitmap(red(whole), 0)).map { it.print(1f) }) else null)
         if ((s.expiry != null || s.expiryAsk != null) && (s.lot != null || s.lotAsk != null)) return plain()
         // Dots and shade can hide even the words. In a smaller picture they're often found.
         if (found.size < 3 && Layout.words(found.flatMap { it.parts(1f) }).isEmpty()) {
@@ -164,14 +168,14 @@ class Readers {
         fun picture(g: Grey) = InputImage.fromBitmap(Bitmap.createBitmap(IntArray(g.v.size) { g.v[it].let { v -> android.graphics.Color.rgb(v, v, v) } }, g.w, g.h, Bitmap.Config.ARGB_8888), 0)
         /** The box with what was [read] in place of what was made of the same letters before, often only some of them. */
         fun with(read: List<Print>) = Layout.text(prints.filter { p -> headings.any { it.left == p.left && it.top == p.top } || read.none { it.left < p.right && p.left < it.right && p.middle in it.top..it.bottom } } + read)
-        // Letters pressed into the box, without ink.
-        val raised = Stamp.raised(grey, headings, lean)?.let { r -> with(lines(picture(r.picture)).map { l -> l.boundingBox!!.let { b -> r.place(l.text, b.left, b.top, b.right, b.bottom) } }) }
-        return plain() + listOfNotNull(raised) + PENS.mapNotNull { pen ->
-            val stamp = Stamp.ready(grey, headings, lean, pen) ?: return@mapNotNull null
-            val read = lines(picture(stamp.picture)).groupBy { stamp.place(it.boundingBox!!.centerY()) }
-                .mapNotNull { (place, l) -> place?.copy(text = l.sortedBy { it.boundingBox!!.left }.joinToString(" ") { it.text }) }
-            with(read)
+        if (turn % 3 == 0) {
+            // Letters pressed into the box, without ink.
+            val r = Stamp.raised(grey, headings, lean) ?: return plain()
+            return plain(false) + with(lines(picture(r.picture)).map { l -> l.boundingBox!!.let { b -> r.place(l.text, b.left, b.top, b.right, b.bottom) } })
         }
+        val stamp = Stamp.ready(grey, headings, lean, PENS[turn % 3 - 1]) ?: return plain()
+        return plain(false) + with(lines(picture(stamp.picture)).groupBy { stamp.place(it.boundingBox!!.centerY()) }
+            .mapNotNull { (place, l) -> place?.copy(text = l.sortedBy { it.boundingBox!!.left }.joinToString(" ") { it.text }) })
     }
 
     /** Only the red of [b], as a grey picture. */

@@ -151,8 +151,8 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   (`tabs.png`, `comprimes.png`, `pressed.png`; `Stamp.raised`).
   Then a Sleep-Eze box: "2027-0C" with a zero-like O (`october.png`), and a pink 20 on purple that vanishes without its colour (`pink.png`; read by its red).
   "There could also be multiple Data Matrix barcode, so don't dismiss after one": `ScanSession.onBarcodes`; `own.png`, `matrices.png`.
-- **0.6.0, not approved yet** (user, 2026-12-30): "have them be scanned in DIN, LOT and Expiry, Quantity order", "a green box displayed as it was being recognized, yellow
-  if some issue such as out of focus and then turns to red if not able to determine". Mockup `guided-scan-mockup.png` (`mock_guided.py`).
+- **0.6.0** (user, 2026-12-30): "have them be scanned in DIN, LOT and Expiry, Quantity order", "a green box displayed as it was being recognized, yellow
+  if some issue such as out of focus and then turns to red if not able to determine". Mockup `guided-scan-mockup.png` (`mock_guided.py`), **approved** the same day.
 
 ## Gotchas
 
