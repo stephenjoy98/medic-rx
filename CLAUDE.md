@@ -167,7 +167,7 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
 ## Working here
 
 - Android SDK in `/opt/android-sdk` (cmdline-tools, platform 36, build-tools 35 and 36); `local.properties` has `sdk.dir`.
-- No emulator locally: CI's suites (scan, boxes, medicines, app, backup, shared, together, names) put pictures on `ci-screenshots`; look at them before saying it works.
+- No emulator locally: CI's suites (scan, boxes, medicines, app, backup, shared, together, names, camera) put pictures on `ci-screenshots`; look at them before saying it works.
   Boxes to "scan" are in `tools/smoke` (made by `make_boxes.py`); `seed.py` fills the database: keep it in step with the schema.
 - Chat updates start with a bar of 20 blocks in backticks (not 16, as older notes in other apps say), with times in the user's own
   time zone (user, 2026-12-28): app-common's CLAUDE.md, `TZ=America/Vancouver python3 -I app-common/tools/ci_progress.py`.

@@ -54,7 +54,7 @@ Your medicines stay on your phone. These are the only things that leave it:
   effort, find out if a certain account added a certain product.
 - **Your username, if you make one**, and the barcode numbers of the products you put it on. They're kept by my own
   [usernames service](https://github.com/stephenjoy98/app-common/tree/main/server), with your Google account's id scrambled, never your email or real name. MedicRx doesn't show names
-  to people who scan a product, but 0.5.0 did, and the service still tells someone signed in who asks it. Whoever runs the service can see in its database which products a username is on. While you're signed in, the app asks the service if you have a username.
+  to people who scan a product, and the service no longer tells anyone who asks it (0.5.0 did show them). Whoever runs the service can see in its database which products a username is on. While you're signed in, the app asks the service if you have a username.
 - **Your backup, only if you sign in**: your packages with their history, notes and pictures, kept in this app's Google Firebase
   project under your account. Its [rules](firestore.rules) let nobody else's account read it. It isn't end-to-end encrypted, so whoever runs the
   project could technically see it. Signed out, nothing is backed up.

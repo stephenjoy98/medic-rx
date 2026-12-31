@@ -61,9 +61,8 @@ add it to `Page`, give it a key in `PLAIN`, and draw it in the `when`. Notificat
 
 ## Pictures
 
-`PictureSheet` offers the four ways. A photo (through `FileProvider`, `res/xml/files.xml`), one of the phone's pictures and one from
-the web (`FindPictureScreen`, a WebView on Google Images whose long press downloads the picture) all go through `CropSheet`, which saves what app-common's `PictureCropSheet` returns. An icon is
-a `Kind` drawn in a colour (`IconScreen`). All of them end as a JPEG in `cache/drafts/`, `Draft.picture`, so the database doesn't know
+`PictureSheet` offers the four ways. The sheet, the camera, the photo picker, the Google Images page and the colour mixer are app-common's (`pictures/`,
+`ui/ColourMixer`); `ui/PictureSheets.kt` gives them this app's words, and `Fitted` saves the square that comes out. An icon is a `Kind` drawn in a colour (`IconScreen`). All of them end as a JPEG in `cache/drafts/`, `Draft.picture`, so the database doesn't know
 the difference.
 
 ## Swiping
@@ -166,7 +165,7 @@ also updates from the last release, to see that the choices stay.
 ## Tests
 
 `./gradlew testDebugUnitTest` covers barcodes, print, the services' answers, marks and reminders. CI
-(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs eight smoke test suites on emulators (scan, boxes, medicines, app, backup, shared, together, names) and
+(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs nine smoke test suites on emulators (scan, boxes, medicines, app, backup, shared, together, names, camera) and
 puts their pictures on the `ci-screenshots` branch. The smoke test asks UPCitemdb about one ordinary
 product, and `tools/fake_health_canada.py` in place of Health Canada, Google Images and GitHub's releases, whose first answer there is an error on purpose. It also stands in for the usernames service (`TestFirebase` sets the address), so no test writes to the real one. The backup, shared and names suites use
 Firebase's local emulators with the real `firestore.rules`, never the real project, and the others leave the shared list out (`no_list`): sign-in with a real Google account can only be tried by hand.

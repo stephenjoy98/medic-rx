@@ -464,7 +464,7 @@ private fun Tag(s: ScanState, at: Int, modifier: Modifier) {
     val (tone, icon, text) = when {
         looks.none { it in s.missing } && read.isNotEmpty() -> Triple(GREEN, R.drawable.ic_check_circle, read.joinToString(" · "))
         looks.any { it in s.failed } -> Triple(RED, R.drawable.ic_error, "Couldn't read it")
-        problem != null -> Triple(YELLOW, R.drawable.ic_document_scanner, problem.help)
+        problem != null -> Triple(YELLOW, R.drawable.ic_center_focus_weak, problem.help)
         else -> return
     }
     val colour by animateColorAsState(tone, effectsSpring(), label = "tag")

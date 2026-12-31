@@ -6,7 +6,7 @@
 #
 #   tools/emulator-smoke.sh <debug.apk> <version> [output dir] [suite]
 #
-# suite = scan, boxes, medicines, app, backup, shared, together, names or all (default). backup, shared and names need Firebase's own emulators on this computer:
+# suite = scan, boxes, medicines, app, backup, shared, together, names, camera (needs an emulator with one: -camera-back emulated) or all (default). backup, shared and names need Firebase's own emulators on this computer:
 #   npx firebase-tools emulators:start --only auth,firestore --project demo-medicrx
 # CI runs the suites at the same time, each on its own emulator (app-common docs/CI.md); screenshot names don't
 # overlap, so they can share one folder.
@@ -1461,8 +1461,38 @@ suite_names() {
     shot 113-signed-out 1
 }
 
+# Suite camera: a photo with the phone's own camera app, and one of the phone's own pictures, for a package's picture (app-common's PictureSheet).
+suite_camera() {
+    adb shell pm grant com.android.camera2 android.permission.CAMERA 2> /dev/null
+    adb shell pm grant com.android.camera2 android.permission.ACCESS_FINE_LOCATION 2> /dev/null
+    adb shell pm grant com.android.camera2 android.permission.ACCESS_COARSE_LOCATION 2> /dev/null
+    adb push tools/smoke/count.png /sdcard/Pictures/count.png > /dev/null
+    adb shell content call --uri content://media --method scan_file --arg /sdcard/Pictures/count.png > /dev/null 2>&1
+    adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/count.png > /dev/null
+    tap desc "Scan a package"
+    tap text "Type it in"
+    tap desc "Add a picture"
+    tap text "Take a photo"
+    shot 120-camera-app 6
+    adb shell input keyevent KEYCODE_CAMERA
+    shot 121-photo-taken 5
+    tap desc "Done"
+    expect "Use this picture?"
+    shot 122-photo-fit 1
+    tap text "Use it"
+    sleep 2
+    expect "Change the picture"
+    shot 123-photo-used 1
+    # Nothing of the photo stays behind but the square.
+    note "left in the camera's folder: $(adb shell "run-as $PKG ls cache/common-pictures" 2> /dev/null | tr -d '\r' | wc -w)"
+    tap desc "Change the picture"
+    tap text "Choose from your photos"
+    shot 124-photo-picker 4
+}
+
 case "$SUITE" in
     names) suite_names ;;
+    camera) suite_camera ;;
     scan) suite_scan ;;
     boxes) suite_boxes ;;
     medicines) suite_medicines ;;

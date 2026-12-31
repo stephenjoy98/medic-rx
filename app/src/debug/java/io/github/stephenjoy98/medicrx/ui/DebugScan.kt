@@ -18,6 +18,7 @@ import io.github.stephenjoy98.medicrx.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import io.github.stephenjoy98.common.pictures.ImageSearch
 import java.io.File
 import android.os.Handler
 import android.os.Looper
