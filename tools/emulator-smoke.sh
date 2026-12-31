@@ -6,7 +6,7 @@
 #
 #   tools/emulator-smoke.sh <debug.apk> <version> [output dir] [suite]
 #
-# suite = scan, boxes, medicines, app, backup, shared, together, names or all (default). backup, shared and names need Firebase's own emulators on this computer:
+# suite = scan, boxes, medicines, app, backup, shared, together, names, camera (needs an emulator with one: -camera-back emulated) or all (default). backup, shared and names need Firebase's own emulators on this computer:
 #   npx firebase-tools emulators:start --only auth,firestore --project demo-medicrx
 # CI runs the suites at the same time, each on its own emulator (app-common docs/CI.md); screenshot names don't
 # overlap, so they can share one folder.
@@ -1461,8 +1461,83 @@ suite_names() {
     shot 113-signed-out 1
 }
 
+# Suite camera: a photo with the phone's own camera app, and one of the phone's own pictures, for a package's picture (app-common's PictureSheet).
+suite_camera() {
+    adb shell pm grant com.android.camera2 android.permission.CAMERA 2> /dev/null
+    adb shell pm grant com.android.camera2 android.permission.ACCESS_FINE_LOCATION 2> /dev/null
+    adb shell pm grant com.android.camera2 android.permission.ACCESS_COARSE_LOCATION 2> /dev/null
+    # Saying no to the camera the first time: the sheet says why there's no photo. Taking the permission away stops the app.
+    adb shell pm revoke "$PKG" android.permission.CAMERA
+    sleep 1
+    adb shell am start -W -n "$PKG/.ui.MainActivity" > /dev/null
+    sleep 2
+    tap text "Type it in"
+    tap desc "Add a picture"
+    tap text "Take a photo"
+    shot 119-camera-asked 3
+    tap text "Don’t allow"
+    expect "The camera is off for MedicRx, in Android's settings"
+    shot 119b-camera-refused 1
+    adb shell pm grant "$PKG" android.permission.CAMERA
+    adb shell am force-stop "$PKG"
+    adb shell am start -W -n "$PKG/.ui.MainActivity" > /dev/null
+    sleep 2
+    tap desc "Scan a package"
+    tap text "Type it in"
+    tap desc "Add a picture"
+    tap text "Take a photo"
+    shot 120-camera-app 6
+    adb shell input keyevent KEYCODE_CAMERA
+    shot 121-photo-taken 5
+    tap desc "Done"
+    expect "Use this picture?"
+    shot 122-photo-fit 1
+    tap text "Use it"
+    sleep 2
+    expect "Change the picture"
+    shot 123-photo-used 1
+    # Nothing of the photo stays behind but the square.
+    note "left in the camera's folder: $(adb shell "run-as $PKG ls cache/common-pictures" 2> /dev/null | tr -d '\r' | wc -w)"
+    tap desc "Change the picture"
+    # One of the phone's own photos, which lies on its side with a note to turn it, as phones save them.
+    adb push tools/smoke/turned.jpg /sdcard/Pictures/turned.jpg > /dev/null
+    adb shell content call --uri content://media/ --method scan_volume --arg external_primary > /dev/null 2>&1
+    tap text "Choose from your photos"
+    shot 124-photo-picker 4
+    local xy
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb shell cat /sdcard/ui.xml > "$OUT/.ui.xml"
+    xy=$(python3 -I - "$OUT/.ui.xml" <<'PY'
+import re, sys
+for tag in re.findall(r"<node [^>]*>", open(sys.argv[1], errors="replace").read()):
+    if re.search(r'content-desc="[^"]*(Photo taken|Media taken)', tag):
+        a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag).groups())
+        print((a + c) // 2, (b + d) // 2); break
+PY
+)
+    if [ -z "$xy" ]; then note "FAILED: no photo in the photo picker"; FAILED=1; cp "$OUT/.ui.xml" "$OUT/missing-photo.xml"; return; fi
+    # shellcheck disable=SC2086
+    adb shell input tap $xy
+    expect "Use this picture?"
+    shot 125-turned-fit 2
+    tap text "Use it"
+    sleep 2
+    shot 126-turned-used 1
+    # What was kept has to be upright: red above blue.
+    adb exec-out "run-as $PKG sh -c 'cat \$(ls -t cache/drafts/square-*.jpg | head -n1)'" > "$OUT/127-turned-kept.jpg"
+    if python3 -I - "$OUT/127-turned-kept.jpg" <<'PY'
+import sys
+from PIL import Image
+i = Image.open(sys.argv[1]).convert("RGB"); w, h = i.size
+(r1, _, b1), (r2, _, b2) = i.getpixel((w // 4, h // 10)), i.getpixel((w // 4, h * 9 // 10))
+print("top", r1, b1, "bottom", r2, b2); sys.exit(not (r1 > b1 and b2 > r2))
+PY
+    then note "ok: the turned photo is kept upright"; else note "FAILED: the turned photo isn't upright"; FAILED=1; fi
+}
+
 case "$SUITE" in
     names) suite_names ;;
+    camera) suite_camera ;;
     scan) suite_scan ;;
     boxes) suite_boxes ;;
     medicines) suite_medicines ;;

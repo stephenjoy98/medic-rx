@@ -1,0 +1,75 @@
+# Reads the made-up boxes of stephenjoy98/training with the whole app on emulators, as ML Kit runs only on Android, and counts what's right.
+# Takes about four hours of machine time, so only when what it measures has changed.
+name: Stamp bench
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [tools/bench/**, .github/workflows/bench.yml, app/src/main/assets/stamps.bin, app/src/main/java/io/github/stephenjoy98/medicrx/scan/Stamp*.kt]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # The boxes, kept to one version so that results can be compared.
+  BOXES: 699b0f4d7f4c5333b1b3cac4006bce4f8af98e8d
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { submodules: recursive }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v5
+      - run: ./gradlew --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: bench-apk, path: app/build/outputs/apk/debug/app-debug.apk }
+  read:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        # Without: with the text reader alone, to see what the stamp reader brings and costs.
+        how: [with, without]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: { repository: stephenjoy98/training, ref: "${{ env.BOXES }}", path: training }
+      - uses: actions/download-artifact@v4
+        with: { name: bench-apk }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tools/bench/read.sh app-debug.apk training/stamps ${{ matrix.part }} 10 ${{ matrix.how }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "read-${{ matrix.how }}-${{ matrix.part }}", path: out }
+  table:
+    needs: read
+    if: always() && needs.build.result != 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: { repository: stephenjoy98/training, ref: "${{ env.BOXES }}", path: training }
+      - uses: actions/download-artifact@v4
+        with: { pattern: read-with-*, merge-multiple: true, path: with }
+      - uses: actions/download-artifact@v4
+        with: { pattern: read-without-*, merge-multiple: true, path: without }
+      - run: for d in without with; do echo "===== $d the stamp reader"; python3 -I tools/bench/table.py $d training/stamps; done | tee table.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: bench-table, path: table.txt }

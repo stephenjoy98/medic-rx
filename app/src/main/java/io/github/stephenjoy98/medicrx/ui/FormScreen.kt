@@ -241,7 +241,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
                         if (name != null && share && d.corrected.isEmpty()) {
                             ShareAs(name, named, { named = it }, Modifier.padding(horizontal = 16.dp))
                             Text(
-                                if (named) "MedicRx doesn't show @$name when someone scans it, but someone signed in could still look it up. Whoever runs the usernames service can see every product your name is on." else "Nobody sees that it was you.",
+                                if (named) "MedicRx doesn't show @$name when someone scans it. Whoever runs the usernames service can see every product your name is on." else "Nobody sees that it was you.",
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 16.dp),
                             )
                         }

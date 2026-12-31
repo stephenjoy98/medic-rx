@@ -1,7 +1,7 @@
 # Stamp reader
 
 A small network that reads one stamped line (a lot or an expiry date) that ML Kit gets wrong: dots, thin lines, letters pressed in
-without ink. Nothing here is in the app yet.
+without ink. It's in MedicRx since 0.7.0, beside today's reading: `app/src/main/assets/stamps.bin` and `scan/StampNet.kt`, `scan/StampRows.kt`.
 
 ## Rules (the user's)
 
@@ -33,25 +33,25 @@ shapes the network never saw, fixed before tuning, read once at the end). Today 
 ## Files
 
 - `stamps.bin`: the model, 257 KB, 8-bit weights. `export.py` writes it, says its format, and has a reader of it in numpy alone, which is what
-  the Kotlin has to do. `check.json`: six lines with the expected answers.
+  the Kotlin does. `check.json`: six lines with the expected answers.
 - `read.py`: finds the rows beside "LOT" and "EXP" in a whole picture from ML Kit's words, reads each in five cuts and says which is a lot and
   which a date. Also EXP and LOT on one line, sideways, and with a barcode beside them. Its answers count from 0.6 sure.
 - `gen.py` makes the stamps, and `norm` is how a line goes into the network: 32 high, 40 to 400 wide, light and contrast evened out.
   Run it to see 72 of them in `gen.png`. `fonts.sh` fetches the letter shapes it draws with (SIL Open Font License 1.1); it also uses DejaVu and Liberation when installed.
 - `net.py`: the network (convolutions only, about 252,700 numbers) and how its answer is read. An O is always `0`, as stamps draw both alike. Q is known since the second version.
 - `train.py <minutes> [weights]` trains, or goes on from weights, and writes `net.pt`. `test.py` reads each test line cropped 20 slightly different ways.
-  `stamps.bin` had 22 minutes and then 40 more with the harder stamps.
+  The first `stamps.bin` had 22 minutes and then 40 more with the harder stamps, the one with Q twice 45 more.
 
 Needs Python 3 with numpy, Pillow and torch (the CPU version is enough: about 190 steps of 64 lines a minute on 4 cores). Training isn't
 repeatable to the letter.
 
 ## Still to do
 
-1. In the app (the MedicRx chat): `norm`, the network and `read.py` in Kotlin. Not timed on a phone; the network takes about 15 ms a line in numpy.
+1. Time it on a phone; the network takes about 15 ms a line in numpy.
    ML Kit's barcode boxes could replace `block`, and a sideways word's angle hasn't been tried with ML Kit's own numbers.
 2. The Doto kind of dots, overlapping letters, and fresh real packages.
 
-## What the app needs
+## What the app asked for
 
 - One model file of at most 1 MB, and whatever runs it adding at most 5 MB to the APK. As the network has convolutions only, plain weights and a
   page of Kotlin may do, with no library; otherwise a `.tflite` file. The licence has to fit GPL-3.0-or-later. Android 8 (API 26) and later,
@@ -67,7 +67,7 @@ could as well be a Q, the lot isn't sure (`export.doubt`, `read.Q_OR_0`), so tod
 
 | Sure from 0.6 | | first version | with Q |
 |---|---|---|---|
-| 106 test boxes, no Q (second look) | with today's reading for the rest: both right / wrong lot / wrong date | 100 / 1 / 0 | 100 / 1 / 0 |
+| 106 test boxes, no Q (the third look at them) | with today's reading for the rest: both right / wrong lot / wrong date | 100 / 1 / 0 | 100 / 1 / 0 |
 | the same | alone | 85 / 0 / 0 | 81 / 0 / 0 |
 | 112 new boxes, 41 lots with a Q (`stamps/fresh2`) | alone | 61 / 37 / 0 | 85 / 2 / 0 |
 | 112 with other print around the stamp, 40 with a Q (`stamps/busy`) | alone | 56 / 29 / 0 | 83 / 2 / 0 |
@@ -76,6 +76,7 @@ The guard costs right lots with a 0: without it the version with Q has 84 / 0 / 
 holds back a lot that's read right. The vial's date and the box are the same with both files. In `fresh2` and `busy` a third of the lots have a Q, far
 more than on real boxes. MedicRx's own reading was never run on them, and the places of "LOT" and "EXP" are where they were drawn, not ML Kit's.
 
+The app gives the same answers as `read.py` on 811 of 812. At first it was 805: its cut was one pixel too large, a mistake in the port, since mended.
 The guard can tip when a row is cut one pixel differently (16 of 404 sure lots, on 448 newly made boxes), as one loose cut out of the five often decides.
 The highest, second highest, median, trimmed and geometric mean were tried there at several limits: none was clearly better, so the mean above 0.01 stays.
 
