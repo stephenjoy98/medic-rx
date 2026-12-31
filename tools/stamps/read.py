@@ -11,6 +11,9 @@ from gen import CH, norm
 from net import decode
 
 HEAD = re.compile(r'^(?:EXP(?:IRY|IRES|IRATION|IRE)?(?:\s+DATE)?|USE\s+BY|BEST\s+BEFORE|LOT|BATCH|\(L\))(?:\s*(?:NO|NUMBER|#|DATE))?[\s.:#]*$')
+HEADED = re.compile(r'^(?:EXP|USE|BEST|LOT|BATCH|\(L\))')   # no other line, even when ML Kit ran it together with its value
+LABEL = re.compile(r'\b(?:DIN|NPN|UPC|NDC|GTIN|REF|TEL|RX)\b')
+SURE = .6
 MONTHS = {m: i + 1 for i, a in enumerate('JAN/JA FEB/FE MAR/MR APR/AL MAY/MA JUN/JN JUL/JL AUG/AU SEP/SE 0CT/0C N0V/N0 DEC/DE'.split()) for m in a.split('/')}
 SHAPE = [(re.compile(r'^(20[2-4]\d)[-/.]?(' + '|'.join(MONTHS) + r')(\d\d)?$'), (1, 2, 3)), (re.compile(r'^(\d\d)?(' + '|'.join(MONTHS) + r')[-/.]?(20[2-4]\d)$'), (3, 2, 1)),
          (re.compile(r'^(20[2-4]\d)[-/.](\d\d)(?:[-/.](\d\d))?$'), (1, 2, 3)), (re.compile(r'^(\d\d)[-/.](20[2-4]\d)$'), (2, 1, None))]
@@ -82,7 +85,10 @@ def rows(g, x0, y0, wide, half, lean, high, again=True):
     out = choose(found, 5)
     # The lot and the date are stamped by one machine, so also the rows as tall as the best one: two that nearly touch come apart by this.
     if out: n = out[0][2] - out[0][1]; out += [r for r in choose([r for r in found if .85 < (r[2] - r[1]) / n < 1.18], 4) if r not in out]
-    res = []
+    res = []; c, s = math.cos(math.radians(lean + best)), math.sin(math.radians(lean + best))
+    def where(a, b, l):
+        """Where the row starts in the picture, and how high it is there."""
+        x, y = l / k, (a + b) / 2 / k - half; return x0 + x * c - y * s, y0 + x * s + y * c, (b - a) / k
     for q, a, b in out:
         n = b - a; col = m[a:b].sum(0) > .06 * n
         xs = np.flatnonzero(col)
@@ -91,10 +97,10 @@ def rows(g, x0, y0, wide, half, lean, high, again=True):
         cut = np.flatnonzero(np.diff(xs) > 2.5 * n); parts = np.split(xs, cut + 1); part = max(parts, key=len)
         # One that runs off the strip may have lost its last letters: nothing is better than half a lot.
         if part[-1] >= w - 2: continue
-        if part[-1] - part[0] > 1.2 * n: res.append((lean + best, p, a, b, part[0], part[-1] + 1, True))
+        if part[-1] - part[0] > 1.2 * n: res.append((lean + best, p, a, b, part[0], part[-1] + 1, True, where(a, b, part[0])))
         # Something else may stand behind a date. A date's shape shows that it's whole, a lot's doesn't, so this end is for dates only.
         less = np.split(part, np.flatnonzero(np.diff(part) > .9 * n) + 1)[0]
-        if len(less) < len(part) and less[-1] - less[0] > 2.5 * n: res.append((lean + best, p, a, b, less[0], less[-1] + 1, False))
+        if len(less) < len(part) and less[-1] - less[0] > 2.5 * n: res.append((lean + best, p, a, b, less[0], less[-1] + 1, False, where(a, b, less[0])))
     # A barcode beside the rows gets taken for one: also what's there without it.
     x = block(m, H) if again else None
     if x and x > 3 * H: res += rows(g, x0, y0, (x + 2) / k, half, lean, high, False)
@@ -108,7 +114,7 @@ Q_OR_0 = .01
 letters = CH
 def look(net, row):
     """One row read in five cuts: (text, how sure). Sure is the mean over all cuts of how sure those with this text were of their least sure letter."""
-    _, p, a, b, l, r, _ = row; n = b - a; got = {}; q_or_0 = {}
+    _, p, a, b, l, r = row[:6]; n = b - a; got = {}; q_or_0 = {}
     for up, down, side in CUTS:
         c = p[max(0, int(a - up * n)):int(b + down * n) + 1, max(0, int(l - side * n)):int(r + side * n)]
         with torch.no_grad(): o = net(torch.from_numpy(norm(c))[None, None])[0]
@@ -125,10 +131,17 @@ def upright(g, words):
         W = g.shape[1]; g = np.rot90(g); words = [[w[1], W - w[2], w[3], W - w[0], w[4] - 90, w[5]] for w in words]
     return np.ascontiguousarray(g), [[*w[:4], (w[4] + 180) % 360 - 180, w[5]] for w in words]
 
+def other(row, words):
+    """Whether a row is something else that's printed there: the end of a line that starts further left, such as "DIN 02273357" right above "LOT", or a
+    line that says what its number is."""
+    x, y, high = row[7]
+    return any(w[0] < x + 1.5 * high < w[2] and not HEADED.match(w[5]) and abs((w[1] + w[3]) / 2 + (x - (w[0] + w[2]) / 2) * math.tan(math.radians(w[4])) - y) < .5 * max(high, w[3] - w[1])
+               and (w[0] < x - .7 * high or LABEL.search(w[5])) for w in words)
+
 def read(net, g, words):
     """What's beside the words in [g] (grey, 0 to 1): dict(lot=(text, sure), date=(text, sure))."""
     g, words = upright(g, [w[:5] + [w[5].strip().upper()] for w in words]); heads = [w for w in words if HEAD.match(w[5])]; got = []
-    def pick(seen): got.extend((*look(net, row), row[6]) for row in seen)
+    def pick(seen, at=None): got.extend((*look(net, row), row[6], at) for row in seen if at or not other(row, words))
     if heads:
         islot = lambda w: w[5][0] in 'LB(' and not w[5].startswith('BEST')
         first = next((w for w in heads if islot(w)), heads[0]); high = max(w[3] - w[1] for w in heads)
@@ -145,9 +158,15 @@ def read(net, g, words):
             if not one and wide > 3 * high: pick(rows(g, x0, y0, wide, half, lean, high))
     whole = [v for v in got if v[2]]
     # Away from its words, as on a bottle: where ML Kit saw figures.
-    if not any(date(t) for t, _, _ in got) or not any(lot(t) for t, _, _ in whole):
+    if not any(date(v[0]) for v in got) or not any(lot(v[0]) for v in whole):
         for w in words:
             if w[5] and not HEAD.match(w[5]) and sum(c.isdigit() for c in w[5]) >= 3 and w[3] - w[1] >= 8:
-                h = w[3] - w[1]; pick(rows(g, w[0] - .4 * h, (w[1] + w[3]) / 2, w[2] - w[0] + .9 * h, .95 * h, w[4], h)[:1])
+                h = w[3] - w[1]; pick(rows(g, w[0] - .4 * h, (w[1] + w[3]) / 2, w[2] - w[0] + .9 * h, .95 * h, w[4], h)[:1], w)
     best = lambda ok, of: max((v[:2] for v in of if ok(v[0])), key=lambda v: v[1], default=('', 0.))
-    return dict(lot=best(lot, [v for v in got if v[2]]), date=best(date, got), all=[v[:2] for v in got])
+    # Any number with a few figures looks like a lot. Away from "LOT" it's only the one right above or below the date.
+    dated = [v[3] for v in got if v[3] and v[1] >= SURE and date(v[0])]
+    near = lambda w: any(d is not w and w[0] < d[2] and w[2] > d[0] and abs(w[1] + w[3] - d[1] - d[3]) / 2 <= 2 * max(w[3] - w[1], d[3] - d[1]) for d in dated)
+    lots = [v for v in got if v[2] and lot(v[0]) and (not v[3] or near(v[3]))]
+    # Two different ones: one of them is something else, and it can't be told which.
+    if len({v[0] for v in lots if v[1] >= SURE}) > 1: lots = []
+    return dict(lot=best(lot, lots), date=best(date, got), all=[v[:2] for v in got])
