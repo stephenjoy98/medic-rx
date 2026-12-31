@@ -153,6 +153,8 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   "There could also be multiple Data Matrix barcode, so don't dismiss after one": `ScanSession.onBarcodes`; `own.png`, `matrices.png`.
 - **0.6.0** (user, 2026-12-30): "have them be scanned in DIN, LOT and Expiry, Quantity order", "a green box displayed as it was being recognized, yellow
   if some issue such as out of focus and then turns to red if not able to determine". Mockup `guided-scan-mockup.png` (`mock_guided.py`), **approved** the same day.
+- **ML Kit stays the only text reader** (user, 2026-12-30: "Nope, skip PaddleOCR"), after a comparison with Tesseract (worst on stamps) and PaddleOCR
+  (better on some boxes, worse on others, 20-30 MB). Don't propose it again.
 
 ## Gotchas
 
