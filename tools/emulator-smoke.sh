@@ -492,6 +492,10 @@ suite_scan() {
     expect "Add a picture"
     tap desc "Close"
     tap text "Discard"
+    for i in 1 2 3 4 5 6 7 8; do
+        tap desc "Scan a package"; look_at barcode; tap text "Next: the rest of the box"; look_at try$i; tap desc "Close"
+        adb logcat -d -s DebugScan | grep "try$i.png reads" >> "$NOTES"
+    done
 }
 
 # Drags the card called $1 sideways from x $2 to x $3, slowly enough not to be a fling.
