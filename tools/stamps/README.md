@@ -38,7 +38,7 @@ shapes the network never saw, fixed before tuning, read once at the end). Today 
   which a date. Also EXP and LOT on one line, sideways, and with a barcode beside them. Its answers count from 0.6 sure.
 - `gen.py` makes the stamps, and `norm` is how a line goes into the network: 32 high, 40 to 400 wide, light and contrast evened out.
   Run it to see 72 of them in `gen.png`. `fonts.sh` fetches the letter shapes it draws with (SIL Open Font License 1.1); it also uses DejaVu and Liberation when installed.
-- `net.py`: the network (convolutions only, 252,650 numbers) and how its answer is read. An O is always `0`, as stamps draw both alike.
+- `net.py`: the network (convolutions only, 252,650 numbers) and how its answer is read. An O is always `0`, as stamps draw both alike. There's no Q yet: a lot with one can't be read right.
 - `train.py <minutes> [weights]` trains, or goes on from weights, and writes `net.pt`. `test.py` reads each test line cropped 20 slightly different ways.
   `stamps.bin` had 22 minutes and then 40 more with the harder stamps.
 
