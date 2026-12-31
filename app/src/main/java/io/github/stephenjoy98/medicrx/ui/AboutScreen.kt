@@ -76,6 +76,7 @@ private val FEATURES = listOf(
     R.drawable.ic_inventory_2 to "Counts what's left: swipe a card to note what you used and when, put the count right, and see when a package runs low",
     R.drawable.ic_notifications to "Reminds you 30, 60 or 90 days before a package expires, once it has expired, and when it's time for a refill, at the time you choose",
     R.drawable.ic_rule to "Shows everything it found, and where from, for you to check before anything is saved; what needs a look is yellow",
+    R.drawable.ic_center_focus_weak to "Reads lots and dates stamped in dots or pressed into the box with a reader made for them, on your phone",
     R.drawable.ic_health_and_safety to "Lists every ingredient with its strength, looked up by DIN in Health Canada's Drug Product Database",
     R.drawable.ic_group to "Fills in products other people have checked, and shares what you check if you sign in: never dates or counts, and anonymously unless you choose otherwise",
     R.drawable.ic_alternate_email to "One username for all my apps, to put on what you share if you like; take it off, change it or delete it at any time",

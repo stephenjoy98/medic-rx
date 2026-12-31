@@ -30,4 +30,15 @@ class LotVote {
         if (most < 1.6f || most < 1.9f * next && votes.values.sum() < 5.9f) return null
         return first
     }
+
+    companion object {
+        /**
+         * [lot] as [StampNet] read it, which takes every O for a zero, with the letter back where the text reader saw one among letters in the
+         * same lot. Beside a figure it stays a zero: there the text reader is the one that mixes them up.
+         */
+        fun withLetterO(lot: String, seen: Collection<String>): String {
+            val other = seen.firstOrNull { it != lot && it.replace('O', '0') == lot } ?: return lot
+            return String(CharArray(lot.length) { i -> if (other[i] == 'O' && listOfNotNull(other.getOrNull(i - 1), other.getOrNull(i + 1)).all(Char::isLetter)) 'O' else lot[i] })
+        }
+    }
 }

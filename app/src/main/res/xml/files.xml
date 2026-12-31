@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- What the phone's camera app may write to: the photo for a package's picture, and nothing else. -->
-<paths>
-    <cache-path name="drafts" path="drafts/" />
-</paths>

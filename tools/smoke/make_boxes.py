@@ -239,3 +239,12 @@ for y, word, value in ((180, "LOT:", "7K2041"), (330, "EXP:", "2028 SE")):
 img = img.filter(ImageFilter.GaussianBlur(5))
 img.paste(smear.filter(ImageFilter.GaussianBlur(16)).crop((290, 0, 1080, 720)), (290, 0))
 img.save(HERE / "blurry.png", optimize=True)
+
+
+# A photo as a phone saves it when held upright: lying on its side, with a note to turn it. Upright, red is at the top and blue at the bottom.
+img = Image.new("RGB", (900, 1200), "#2040C0")
+ImageDraw.Draw(img).rectangle((0, 0, 900, 599), "#C02020")
+ImageDraw.Draw(img).text((250, 200), "TOP", "#FFFFFF", font(200))
+exif = Image.Exif()
+exif[0x0112] = 6
+img.transpose(Image.Transpose.ROTATE_90).save(HERE / "turned.jpg", quality=85, exif=exif)

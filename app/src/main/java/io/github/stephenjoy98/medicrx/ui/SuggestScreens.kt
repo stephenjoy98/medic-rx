@@ -22,7 +22,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.stephenjoy98.common.crop.PictureCropSheet
 import io.github.stephenjoy98.common.haptics.*
+import io.github.stephenjoy98.common.pictures.rememberPhotos
 import io.github.stephenjoy98.common.settings.SettingRow
 import io.github.stephenjoy98.common.settings.SettingsGroup
 import io.github.stephenjoy98.medicrx.R
@@ -237,6 +239,7 @@ fun ChangeScreen(onClose: () -> Unit, onScan: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val photos = rememberPhotos()
+    val fitted = rememberFitted()
     var busy by remember { mutableStateOf(false) }
     var ingredient by rememberSaveable { mutableStateOf<Int?>(null) }
     fun edit(change: Change.() -> Change) = Changes.current.update { it?.change() }
@@ -294,7 +297,9 @@ fun ChangeScreen(onClose: () -> Unit, onScan: () -> Unit) {
             }
         }
     }
-    photos.crop?.let { bmp -> CropSheet(bmp, null, onDismiss = photos.forget, take = { f -> edit { copy(picture = f) } }) { photos.forget() } }
+    photos.picture?.let { bmp ->
+        PictureCropSheet(bmp, photos.forget, onUse = fitted::save, onDone = { fitted.used { f -> edit { copy(picture = f) } }; photos.forget() }, words = SQUARE)
+    }
     ingredient?.let { at ->
         IngredientDialog(c.parts.getOrNull(at), { ingredient = null }) { v ->
             ingredient = null

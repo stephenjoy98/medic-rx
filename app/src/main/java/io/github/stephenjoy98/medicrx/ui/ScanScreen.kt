@@ -89,6 +89,9 @@ import io.github.stephenjoy98.medicrx.scan.Layout
 import io.github.stephenjoy98.medicrx.scan.Look
 import io.github.stephenjoy98.medicrx.scan.Print
 import io.github.stephenjoy98.medicrx.scan.ScanSession
+import io.github.stephenjoy98.medicrx.scan.Shades
+import io.github.stephenjoy98.medicrx.scan.StampNet
+import io.github.stephenjoy98.medicrx.scan.StampRows
 import io.github.stephenjoy98.medicrx.cloud.SharedList
 import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.store.Amounts
@@ -115,10 +118,11 @@ import io.github.stephenjoy98.medicrx.scan.Sighting
 import kotlin.math.max
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 /** ML Kit's two readers, on the phone. Made for one visit to the scanner and closed after it. */
-class Readers {
+class Readers(private val withStamps: Boolean = true) {
     private val barcodes = BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(KINDS.keys.first(), *KINDS.keys.drop(1).toIntArray()).build())
     private val words = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
@@ -126,6 +130,18 @@ class Readers {
 
     /** Preparing a stamp takes about a tenth of a second, too long for the screen to wait. */
     private val worker = Executors.newSingleThreadExecutor()
+
+    /** Reads stamps with the app's own small network, one picture at a time and beside the rest, as that takes longer. */
+    private val stamper = Executors.newSingleThreadExecutor()
+    private var stamps: StampRows? = null
+
+    /** A stamp is being read; pictures that come meanwhile are only read by the text reader. */
+    @Volatile var stamping = false
+        private set
+
+    /** How long the last stamp took, in ms, for the smoke test. */
+    @Volatile var stampTime = 0L
+        private set
 
     /**
      * Reads [image] for the step the scan is at; [done] always comes, after which the image may go. [upright] gives the same
@@ -140,12 +156,33 @@ class Readers {
             return
         }
         val main = ContextCompat.getMainExecutor(context)
+        ScanSession.hasStamps = withStamps
+        val round = ScanSession.round
         worker.execute {
             // Closed in the middle of it, the reader throws.
-            val text = runCatching { read(image, upright) }.onFailure { Log.d("Readers", "Not read: $it") }.getOrNull()
+            val text = runCatching { read(image, upright) { grey, all -> stamp(context, main, round, grey, all) } }.onFailure { Log.d("Readers", "Not read: $it") }.getOrNull()
             // A box can have several codes, and the date and lot may be in any of them.
             val more = runCatching { codes(Tasks.await(barcodes.process(image))) }.getOrDefault(emptyList())
             main.execute { ScanSession.onBarcodes(context, more); if (text != null) { onWords(text.first.joinToString(" || ")); ScanSession.onText(context, text.first); ScanSession.onView(context, place(text.second)) }; done() }
+        }
+    }
+
+    /** Reads the stamps on [grey] in the background, unless one is still being read. */
+    private fun stamp(context: Context, main: Executor, round: Int, grey: () -> Grey, all: List<StampRows.Word>) {
+        if (stamping || !withStamps) return
+        stamping = true
+        val g = grey()
+        stamper.execute {
+            val start = System.nanoTime()
+            val found = runCatching {
+                val rows = stamps ?: StampRows(StampNet(context.assets.open("stamps.bin").use { it.readBytes() })).also { stamps = it }
+                val s = ScanSession.state.value
+                StampRows.found(rows.read(Shades(g.w, g.h, FloatArray(g.v.size) { g.v[it] / 255f }), all), all, setOfNotNull(s.din, s.gtin) + s.notLot)
+            }.onFailure { Log.w("Readers", "No stamp read: $it") }.getOrDefault(StampRows.Found())
+            stampTime = (System.nanoTime() - start) / 1_000_000
+            // Only the time, never what was read: "adb logcat -s Readers" shows how fast a phone is.
+            Log.i("Readers", "Stamp read in $stampTime ms")
+            main.execute { ScanSession.onStamp(context, round, found); stamping = false }
         }
     }
 
@@ -156,9 +193,9 @@ class Readers {
      * stamp beside "LOT" and "EXP" drawn anew, or the red of the picture. The reader takes one letter for another now and then, but
      * seldom the same in each.
      */
-    private fun read(image: InputImage, upright: () -> Bitmap): Pair<List<String>, InView> {
+    private fun read(image: InputImage, upright: () -> Bitmap, stamp: (() -> Grey, List<StampRows.Word>) -> Unit): Pair<List<String>, InView> {
         val prints = mutableListOf<Print>()
-        val texts = texts(image, upright, prints)
+        val texts = texts(image, upright, prints, stamp)
         val s = ScanSession.state.value
         val turned = image.rotationDegrees % 180 != 0
         val w = if (turned) image.height else image.width; val h = if (turned) image.width else image.height
@@ -176,8 +213,8 @@ class Readers {
         return Sight.problem(grey(Bitmap.createBitmap(b, left, top, right - left, bottom - top)), p.height)
     }
 
-    /** [seen] gets the lines with their places. */
-    private fun texts(image: InputImage, upright: () -> Bitmap, seen: MutableList<Print>): List<String> {
+    /** [seen] gets the lines with their places, and [stamp] the picture with them when the lot or the date is still to be found. */
+    private fun texts(image: InputImage, upright: () -> Bitmap, seen: MutableList<Print>, stamp: (() -> Grey, List<StampRows.Word>) -> Unit): List<String> {
         fun lines(i: InputImage) = Tasks.await(words.process(i)).textBlocks.flatMap { it.lines }.filter { it.boundingBox != null }
         // Lines with their places: a stamped date is often a line of its own, away from its "EXP".
         fun print(text: String, b: android.graphics.Rect, scale: Float) = Print(text, (b.left * scale).roundToInt(), (b.top * scale).roundToInt(), (b.right * scale).roundToInt(), (b.bottom * scale).roundToInt())
@@ -202,12 +239,13 @@ class Readers {
             val again = lines(InputImage.fromBitmap(Bitmap.createScaledBitmap(whole, whole.width * 3 / 4, whole.height * 3 / 4, true), 0))
             if (Layout.words(again.flatMap { it.parts(4 / 3f) }).isNotEmpty()) { found = again; scale = 4 / 3f; seen.clear(); seen += found.map { it.print(scale) } }
         }
+        val grey by lazy { grey(whole) }
+        stamp({ grey }, found.flatMap { l -> l.parts(scale).map { StampRows.Word(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat(), l.angle, it.text) } })
         val prints = found.flatMap { it.parts(scale) }
         val headings = Layout.words(prints)
         if (headings.isEmpty()) return plain()
         val lean = found.filter { l -> l.parts(scale).any { p -> headings.any { it.left == p.left && it.top == p.top } } }.map { it.angle }.average().toFloat()
         if (abs(lean) >= 30) return plain()
-        val grey = grey(whole)
         fun picture(g: Grey) = InputImage.fromBitmap(Bitmap.createBitmap(IntArray(g.v.size) { g.v[it].let { v -> android.graphics.Color.rgb(v, v, v) } }, g.w, g.h, Bitmap.Config.ARGB_8888), 0)
         /** The box with what was [read] in place of what was made of the same letters before, often only some of them. */
         fun with(read: List<Print>) = prints.partition { p -> headings.any { it.left == p.left && it.top == p.top } }.let { (words, rest) -> Layout.text(words + Layout.without(rest, read) + read) }
@@ -234,7 +272,7 @@ class Readers {
         return Grey(b.width, b.height, p)
     }
 
-    fun close() { barcodes.close(); words.close(); worker.shutdown() }
+    fun close() { barcodes.close(); words.close(); worker.shutdown(); stamper.shutdown() }
 
     private companion object {
         /** How a stamp is drawn to be read. */
@@ -428,7 +466,7 @@ private fun Tag(s: ScanState, at: Int, modifier: Modifier) {
     val (tone, icon, text) = when {
         looks.none { it in s.missing } && read.isNotEmpty() -> Triple(GREEN, R.drawable.ic_check_circle, read.joinToString(" · "))
         looks.any { it in s.failed } -> Triple(RED, R.drawable.ic_error, "Couldn't read it")
-        problem != null -> Triple(YELLOW, R.drawable.ic_document_scanner, problem.help)
+        problem != null -> Triple(YELLOW, R.drawable.ic_center_focus_weak, problem.help)
         else -> return
     }
     val colour by animateColorAsState(tone, effectsSpring(), label = "tag")
