@@ -51,6 +51,9 @@ class StampRowsTest {
         val din = word("DIN 02273357", 600f)
         assertNull(StampRows.found(listOf(read("02273357", at = din)), both + din).lot)
         assertNull(StampRows.found(listOf(read("02273357")), both, setOf("02273357")).lot)
+        // Right below the date, but it says itself what it is.
+        val date = word("09/2027", 300f); val below = word("DIN 99052758", 340f)
+        assertNull(StampRows.found(listOf(read("09/2027", at = date), read("DIN99052758", at = below)), both + date + below).lot)
         assertNull(StampRows.found(listOf(read("2273357")), both, setOf("02273357")).lot)
     }
 

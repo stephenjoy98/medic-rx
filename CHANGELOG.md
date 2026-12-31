@@ -4,6 +4,20 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-31
+
+### Added
+
+- **A second reader for stamped lots and dates**, made for numbers stamped in dots or pressed into the box. It runs on your phone, beside the
+  one that reads everything else, and nothing is sent anywhere. It learned from made-up stamps only, never from anybody's photos.
+
+### Changed
+
+- **Expiry dates**: when the two readers see different dates, neither is filled in and you pick the date yourself.
+- **Lot numbers**: a number that belongs to something else on the box, such as the DIN right above "LOT", isn't offered as the lot.
+- **"Blurry: hold still"** has an icon of its own.
+- **Sharing with your username** now says that people who scan a product can't look it up either.
+
 ## [0.6.0] - 2026-12-30
 
 ### Added

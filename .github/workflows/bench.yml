@@ -1,5 +1,5 @@
 # Reads the made-up boxes of stephenjoy98/training with the whole app on emulators, as ML Kit runs only on Android, and counts what's right.
-# Takes about an hour of machine time, so only when what it measures has changed.
+# Takes about four hours of machine time, so only when what it measures has changed.
 name: Stamp bench
 on:
   push:
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 env:
   # The boxes, kept to one version so that results can be compared.
-  BOXES: 966640d2d760204e47504e22f38ab98b1f29e4b3
+  BOXES: 699b0f4d7f4c5333b1b3cac4006bce4f8af98e8d
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -33,10 +33,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, 4, 5, 6, 7]
-        how: [with]
-        # One part without the stamp reader too, to see what it costs in time.
-        include: [{ part: 0, how: without }]
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        # Without: with the text reader alone, to see what the stamp reader brings and costs.
+        how: [with, without]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/checkout@v5
@@ -55,7 +54,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash tools/bench/read.sh app-debug.apk training/stamps ${{ matrix.part }} 8 ${{ matrix.how }}
+          script: bash tools/bench/read.sh app-debug.apk training/stamps ${{ matrix.part }} 10 ${{ matrix.how }}
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "read-${{ matrix.how }}-${{ matrix.part }}", path: out }
@@ -68,12 +67,9 @@ jobs:
       - uses: actions/checkout@v5
         with: { repository: stephenjoy98/training, ref: "${{ env.BOXES }}", path: training }
       - uses: actions/download-artifact@v4
-        with: { pattern: read-with-*, merge-multiple: true, path: out }
+        with: { pattern: read-with-*, merge-multiple: true, path: with }
       - uses: actions/download-artifact@v4
-        with: { name: read-without-0, path: without }
-      - run: |
-          python3 -I tools/bench/table.py out training/stamps | tee table.txt
-          mkdir same; cp out/0.txt same/
-          for d in same without; do echo "Part 0, $d:"; python3 -I tools/bench/table.py $d training/stamps | tail -2; done | tee -a table.txt
+        with: { pattern: read-without-*, merge-multiple: true, path: without }
+      - run: for d in without with; do echo "===== $d the stamp reader"; python3 -I tools/bench/table.py $d training/stamps; done | tee table.txt
       - uses: actions/upload-artifact@v4
         with: { name: bench-table, path: table.txt }

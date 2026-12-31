@@ -4,7 +4,7 @@
 # <boxes> is the folder stamps of github.com/stephenjoy98/training: made-up boxes, no photos.
 set -u
 PKG=io.github.stephenjoy98.medicrx; rm -rf in; mkdir -p out in
-i=0; for f in "$2"/test/*.jpg "$2"/dev/*.jpg; do s=$(basename "$(dirname "$f")"); [ $((i % $4)) = "$3" ] && cp "$f" "in/$s-$(basename "$f")"; i=$((i + 1)); done
+i=0; for f in "$2"/test/*.jpg "$2"/fresh2/*.jpg "$2"/busy/*.jpg; do s=$(basename "$(dirname "$f")"); [ $((i % $4)) = "$3" ] && cp "$f" "in/$s-$(basename "$f")"; i=$((i + 1)); done
 adb logcat -G 16M; adb install -g "$1" > /dev/null
 adb shell am start -W -n $PKG/.ui.MainActivity > /dev/null; sleep 8
 adb push in /data/local/tmp/ > /dev/null; adb shell chmod -R a+rX /data/local/tmp/in

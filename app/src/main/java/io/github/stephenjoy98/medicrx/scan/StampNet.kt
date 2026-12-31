@@ -10,8 +10,11 @@ import kotlin.math.min
 /** A grey picture of [w] x [h], with room for shades finer than a byte. */
 class Shades(val w: Int, val h: Int, val v: FloatArray = FloatArray(w * h))
 
-/** What a line says, and how [sure] that is of its least sure letter: 0 to 1. */
-data class Line(val text: String, val sure: Float)
+/**
+ * What a line says, and how [sure] that is of its least sure letter: 0 to 1. [doubt]: how likely a Q still is where a 0 was read, or a 0 where
+ * a Q was, at the likeliest place. A stamp's Q may differ from its 0 by a single dot.
+ */
+data class Line(val text: String, val sure: Float, val doubt: Float = 0f)
 
 /**
  * The small network that reads one stamped line. It has convolutions only, so this page of code runs it and no library is needed. The file
@@ -70,18 +73,20 @@ class StampNet(file: ByteArray) {
 
     /** The likeliest letter of each column; the same one in a row counts once, and "no letter" (0) between two sets them apart. */
     private fun text(scores: FloatArray, w: Int): Line {
-        val n = letters.length + 1
+        val n = letters.length + 1; val zero = letters.indexOf('0') + 1; val q = letters.indexOf('Q') + 1; var doubt = 0f
         val out = StringBuilder(); val sure = mutableListOf<Float>(); var before = 0
         for (c in 0 until w) {
             var best = 0
             for (i in 1 until n) if (scores[i * w + c] > scores[best * w + c]) best = i
             var sum = 0f
             for (i in 0 until n) sum += exp(scores[i * w + c] - scores[best * w + c])
+            // A model that doesn't know Q has no doubt about it either.
+            if (q > 0 && (best == zero || best == q)) doubt = max(doubt, exp(scores[(zero + q - best) * w + c] - scores[best * w + c]) / sum)
             if (best != 0 && best == before) sure[sure.lastIndex] = max(sure.last(), 1 / sum)
             else if (best != 0) { out.append(letters[best - 1]); sure += 1 / sum }
             before = best
         }
-        return Line(out.toString(), sure.minOrNull() ?: 0f)
+        return Line(out.toString(), sure.minOrNull() ?: 0f, doubt)
     }
 
     companion object {

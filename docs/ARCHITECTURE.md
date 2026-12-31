@@ -65,7 +65,8 @@ Lots and dates stamped with ink dots or pressed in are read a second time, by a 
 from the text reader's words, `StampNet` reads them (`assets/stamps.bin`, which holds its letters too; plain Kotlin, on a thread of its own, one picture at
 a time), and `ScanSession.onStamp` decides. It's surer about stamps than the text reader, so its lot goes first, and is still asked. A date counts only when
 it's found twice in a row and neither reader saw another one; otherwise it's left to pick. `StampNetTest` checks it against the Python that trained it.
-`tools/bench` reads 182 made-up boxes with the whole app on emulators. How long a stamp takes on a phone: `adb logcat -s Readers` while scanning a box,
+A lot where a 0 could be a Q isn't sure
+(`Line.doubt`). `tools/bench` reads 330 made-up boxes with the whole app on emulators. How long a stamp takes on a phone: `adb logcat -s Readers` while scanning a box,
 which logs "Stamp read in … ms" and never what was read.
 
 ## Pictures

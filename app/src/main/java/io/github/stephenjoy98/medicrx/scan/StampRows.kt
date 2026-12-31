@@ -11,7 +11,7 @@ import kotlin.math.tan
 /**
  * Finds the stamped rows beside "LOT" and "EXP", or away from them, and reads them with [StampNet]. The text reader finds those words but
  * often not what's stamped beside them, or takes it for something else. This follows tools/stamps/read.py step by step, where it was tried out: change
- * one and the other has to follow. Only [other] is not in it. Pure Kotlin, no Android.
+ * one and the other has to follow. Pure Kotlin, no Android.
  */
 class StampRows(private val net: StampNet) {
     /** A line the text reader found, with how it leans in degrees (down to the right is more). */
@@ -75,18 +75,21 @@ class StampRows(private val net: StampNet) {
 
     /** One row read in five cuts, as a letter that's cut close is easily taken for another. */
     private fun look(row: Row, beside: Boolean): Read {
-        val n = row.bottom - row.top; val got = LinkedHashMap<String, Float>()
+        val n = row.bottom - row.top; val got = LinkedHashMap<String, Float>(); val doubts = HashMap<String, MutableList<Float>>()
         for ((i, cut) in CUTS.withIndex()) {
             val (up, down, side) = cut
             val y0 = max(0, (row.top - up * n).toInt()); val y1 = min(row.strip.h, (row.bottom + down * n).toInt() + 1)
             val x0 = max(0, (row.left - side * n).toInt()); val x1 = min(row.strip.w, (row.right + side * n).toInt() + 1)
             val piece = Shades(x1 - x0, y1 - y0).also { p -> for (y in 0 until p.h) System.arraycopy(row.strip.v, (y0 + y) * row.strip.w + x0, p.v, y * p.w, p.w) }
             val line = net.read(StampNet.even(piece))
-            got.merge(line.text, line.sure / CUTS.size, Float::plus)
-            // Most rows are paper or print: no need to go on once it can't get sure enough any more.
+            got.merge(line.text, line.sure / CUTS.size, Float::plus); doubts.getOrPut(line.text) { mutableListOf() } += line.doubt
+            // Most rows are paper or print: no need to go on once it can't get sure enough any more. What does get there has been read in all cuts.
             if (got.values.max() + (CUTS.size - 1 - i) / CUTS.size.toFloat() < SURE) break
         }
-        return got.maxBy { it.value }.let { (text, sure) -> Read(Line(text, sure), row.whole, beside) }
+        return got.maxBy { it.value }.let { (text, sure) ->
+            val doubt = doubts.getValue(text).average().toFloat()
+            Read(Line(text, if (doubt > Q_OR_0 && isLot(text)) min(sure, 0.5f) else sure, doubt), row.whole, beside)
+        }
     }
 
     /** The picture and its words turned so that "LOT" and "EXP" stand upright, when they're printed sideways. */
@@ -243,7 +246,7 @@ class StampRows(private val net: StampNet) {
             // Any number with a few figures looks like a lot. Away from "LOT" it's only the one printed right above or below the date.
             fun near(w: Word) = dates.any { d -> d.at != null && d.at !== w && w.left < d.at.right && w.right > d.at.left && abs(w.middle - d.at.middle) <= 2 * max(w.height, d.at.height) }
             // Two different ones: one of them is something else, and it can't be told which.
-            val lot = sure.filter { it.whole && isLot(it.line.text) && notLots.none { n -> same(n, it.line.text) } && (it.beside || it.at != null && near(it.at)) }.distinctBy { it.line.text }.singleOrNull()
+            val lot = sure.filter { it.whole && isLot(it.line.text) && notLots.none { n -> same(n, it.line.text) } && (it.beside || it.at != null && !LABEL.containsMatchIn(it.at.text.uppercase()) && near(it.at)) }.distinctBy { it.line.text }.singleOrNull()
             val expires = words.any { EXPIRES.containsMatchIn(it.text.trim().uppercase()) }
             return Found(lot?.line?.text, date?.let { LabelText.date(it.line.text) }, date != null && expires && dates.any { it.beside })
         }
@@ -256,6 +259,9 @@ class StampRows(private val net: StampNet) {
         private val HEADED = Regex("""^(?:EXP|USE|BEST|LOT|BATCH|\(L\))""")
         private val LABEL = Regex("""\b(?:DIN|NPN|UPC|NDC|GTIN|REF|TEL|RX)\b""")
         private val EXPIRES = Regex("""^(?:EXP|USE|BEST)""")
+
+        /** From this much doubt between a 0 and a Q on, a lot isn't sure. Dates have no Q. From tools/stamps/read.py, where it was picked. */
+        private const val Q_OR_0 = 0.01f
 
         /** A reading counts from here on. */
         const val SURE = 0.6f

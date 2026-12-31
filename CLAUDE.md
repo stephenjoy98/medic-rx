@@ -15,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.6.0**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.7.0**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -103,6 +103,7 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   Product facts only (name, ingredient, strength, size, unit, DIN), never expiry, counts, lots, notes, or who added it: a list of who
   has which medicine must not exist. The check page always stays. Built 2026-12-28 with suggestions and the
   other codes (`suggest-and-codes-mockup.png`). The user published the new `firestore.rules` (2026-12-29).
+- **The picture menu, Google Images page and colour mixer** are app-common's since 0.7.0 (user, 2026-12-31: "Keep the drawn icons for yourself but share the rest").
 - **0.4.1 centring a picture** (user, 2026-12-29: "Have a line in the center too … snap towards the center … change the line color to Green if the
   image is properly centered … similar to how Instagram", then "Use a dotted or dashed line for the center lines" and "Add a haptic feedback when the image is centered": `SELECT` one way, `DROP` both). Mockup
   `docs/design/center-lines-mockup.png` (`mock_center.py`). It's the picture's own middle that's centred, not the package in it.
@@ -155,8 +156,10 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   if some issue such as out of focus and then turns to red if not able to determine". Mockup `guided-scan-mockup.png` (`mock_guided.py`), **approved** the same day.
 - **ML Kit stays the only text reader** (user, 2026-12-30: "Nope, skip PaddleOCR"), after a comparison with Tesseract (worst on stamps) and PaddleOCR
   (better on some boxes, worse on others, 20-30 MB). Don't propose it again.
-- **Next, after 0.6.0: our own small reader for stamps** (user, 2026-12-30: "can we train the ML based on user submissions? Similar to CAPTCHA?", then
-  "Yes" to a first version trained on generated stamps only). It goes in the app only if it beats today's reading of the boxes in `tools/smoke`. Collecting
+- **0.7.0: our own small reader for stamps** (user, 2026-12-30: "can we train the ML based on user submissions? Similar to CAPTCHA?", then
+  "Yes" to a first version trained on generated stamps only). It goes in the app only if it beats today's reading, which it did (the user chose the
+  version that knows the letter Q, 2026-12-31, in the leader's chat). The Training chat makes the model; `assets/stamps.bin` is its `stamps-q.bin`. A wrong year is the worst mistake: if the two
+  readers disagree on a date, neither counts. `scan/StampRows` follows its `read.py`: change both or neither, and measure with `tools/bench` (runs when it or the model changes). Collecting
   crops from people is a later step that needs its own mockup and the user's yes: opt-in, off by default, never pharmacy labels or names.
 
 ## Gotchas
@@ -168,7 +171,7 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
 
 - Android SDK in `/opt/android-sdk` (cmdline-tools, platform 36, build-tools 35 and 36); `local.properties` has `sdk.dir`.
 - No emulator locally: CI's suites (scan, boxes, medicines, app, backup, shared, together, names, camera) put pictures on `ci-screenshots`; look at them before saying it works.
-  Boxes to "scan" are in `tools/smoke` (made by `make_boxes.py`); `seed.py` fills the database: keep it in step with the schema.
+  `camera` has the only emulator with a camera. Boxes to "scan" are in `tools/smoke` (made by `make_boxes.py`); `seed.py` fills the database: keep it in step with the schema.
 - Chat updates start with a bar of 20 blocks in backticks (not 16, as older notes in other apps say), with times in the user's own
   time zone (user, 2026-12-28): app-common's CLAUDE.md, `TZ=America/Vancouver python3 -I app-common/tools/ci_progress.py`.
 - Before adding a control, read app-common's `docs/HAPTICS.md` (2026-12-28) for which buzz fits it.
