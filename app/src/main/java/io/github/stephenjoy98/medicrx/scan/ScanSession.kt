@@ -273,11 +273,14 @@ object ScanSession {
 
     /**
      * The lot, once enough pictures agree: some letters of a stamp look alike (9 and S), and each picture is read in a few ways that
-     * don't all make the same mistake. Null while it's too close to say; after six pictures the one read most is asked about.
+     * don't all make the same mistake. The first way is the box as it is, the same every time, so it can make its mistake every time: what
+     * was made easier to read counts twice as much. Null while it's too close to say; after six pictures the one read most is asked about.
      */
     private fun vote(read: List<Label>): Pair<String, String>? {
-        val found = read.filter { it.lot != null }
-        for (l in found) lots.merge(l.lot!!, 1f / found.size, Float::plus)
+        val ways = read.mapIndexed { i, l -> l to if (i == 0) 1f else 2f }.filter { it.first.lot != null }
+        val found = ways.map { it.first }
+        val sum = ways.map { it.second }.sum()
+        for ((l, weight) in ways) lots.merge(l.lot!!, weight / sum, Float::plus)
         val order = lots.entries.sortedByDescending { it.value }
         val all = lots.values.sum()
         // A last letter that stands apart is often missed, but not made up: "10523" speaks for "10523K" as well.
@@ -305,7 +308,7 @@ object ScanSession {
         // A date that has passed is asked about: a stamped 2028 is read as 2020 now and then.
         val passed = twice?.takeIf { it < LocalDate.now() }
         val expiry = twice.takeIf { passed == null }
-        val ask = if (s.lot == null && s.lotAsk == null) vote(read.filter { it.lot !in s.notLot }) else null
+        val ask = if (s.lot == null && s.lotAsk == null) vote(read.map { if (it.lot in s.notLot) it.copy(lot = null) else it }) else null
         val maybe = (passed?.let { it to now.expiryText.orEmpty() } ?: now.maybe?.takeIf { it.first == before.maybe?.first })?.takeIf { s.expiry == null && s.expiryAsk == null && it.first !in s.notExpiry }
         val din = now.din?.takeIf { it == before.din && s.din == null }
         val size = now.size?.takeIf { it == before.size && s.size == null }
