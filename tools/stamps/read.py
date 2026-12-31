@@ -60,16 +60,25 @@ def rows(g, x0, y0, wide, half, lean, high):
             # A row has ink up to its edges and none past them.
             found.append((min(inside, ends * 1.5) - edge, y, y + n))
     out = []; top = max(found, default=(0,))[0]
-    for q, a, b in sorted(found, reverse=True):
-        if q < top * .22 or len(out) == 6: break
-        if any(min(b, j) - max(a, i) > .45 * min(b - a, j - i) for _, i, j in out): continue
-        out.append((q, a, b))
+    found.sort(reverse=True)
+    def choose(some, most):
+        new = []
+        for q, a, b in some:
+            if q < top * .22 or len(new) == most: break
+            if any(min(b, j) - max(a, i) > .45 * min(b - a, j - i) for _, i, j in new): continue
+            new.append((q, a, b))
+        return new
+    out = choose(found, 5)
+    # The lot and the date are stamped by one machine, so also the rows as tall as the best one: two that nearly touch come apart by this.
+    if out: n = out[0][2] - out[0][1]; out += [r for r in choose([r for r in found if .85 < (r[2] - r[1]) / n < 1.18], 4) if r not in out]
     res = []
     for q, a, b in out:
         n = b - a; col = m[a:b].sum(0) > .06 * n; xs = np.flatnonzero(col)
         if not len(xs): continue
         # From the first letter on, up to where there's nothing for the width of two and a half.
         cut = np.flatnonzero(np.diff(xs) > 2.5 * n); parts = np.split(xs, cut + 1); part = max(parts, key=len)
+        # One that runs off the strip may have lost its last letters: nothing is better than half a lot.
+        if part[-1] >= w - 2: continue
         if part[-1] - part[0] > 1.2 * n: res.append((lean + best, p, a, b, part[0], part[-1] + 1))
     return res
 
@@ -90,8 +99,8 @@ def read(net, g, words):
     if heads:
         lots = [w for w in heads if w[5][0] in 'LB(' and not w[5].startswith('BEST')] or heads; first = lots[0]; high = max(w[3] - w[1] for w in heads)
         col = [w for w in heads if abs(w[0] - first[0]) <= 2 * high and abs(w[1] - first[1]) <= 6 * high]; lean = float(np.mean([w[4] for w in col])); high = max(w[3] - w[1] for w in col)
-        x0 = max(w[2] for w in col) + .2 * high; y0 = (min(w[1] for w in col) + max(w[3] for w in col)) / 2; half = (max(w[3] for w in col) - min(w[1] for w in col)) / 2 + 1.5 * high
-        wide = min(18 * high, g.shape[1] - x0)
+        x0 = max(w[2] for w in col) + .2 * high; y0 = (min(w[1] for w in col) + max(w[3] for w in col)) / 2; half = (max(w[3] for w in col) - min(w[1] for w in col)) / 2 + 2.2 * high
+        wide = min(32 * high, g.shape[1] - x0)
         if high >= 8 and wide > 3 * high: seen += rows(g, x0, y0, wide, half, lean, high)
     def pick():
         for row in seen: 
