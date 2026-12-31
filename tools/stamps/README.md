@@ -1,7 +1,7 @@
 # Stamp reader
 
 A small network that reads one stamped line (a lot or an expiry date) that ML Kit gets wrong: dots, thin lines, letters pressed in
-without ink. An experiment: nothing here is in the app yet.
+without ink. Nothing here is in the app yet.
 
 ## Rules (the user's)
 
@@ -11,28 +11,45 @@ without ink. An experiment: nothing here is in the app yet.
 - It goes into MedicRx only if it beats today's reading, and the user sees the comparison either way.
 - ML Kit stays the reader for everything else. PaddleOCR was turned down. The app never guesses an expiry, and always shows the check page.
 
+## Result (2026-12-31)
+
+Whole boxes, the same pictures for both, measured in [training](https://github.com/stephenjoy98/training) (`stamps/test`: 106 made-up boxes in letter
+shapes the network never saw, fixed before tuning, read once at the end). Today is MedicRx 0.6.0 on an emulator, up to six pictures a box.
+
+| 106 boxes | both right | wrong lot shown | wrong date shown |
+|---|---|---|---|
+| MedicRx today | 72 | 13 | 0 |
+| this reader alone, from 0.6 sure | 85 | 0 | 0 |
+| **this reader from 0.6 sure, else today's** | **100** | 1 | 0 |
+
+- **Use it with today's reading, not in place of it**: on one letter shape of separate round dots (Doto) it alone reads 2 of 16, today's 15.
+- Two wrong lots there were just under 0.6 sure, each with a letter missing. The check page stays necessary.
+- The one wrong lot is today's. Five of the six boxes missed had no "LOT" or "EXP" found by ML Kit, so there was nowhere to look.
+- `stamps.bin` gives the same counts as `net.pt`. Lines cut out by hand (`test.py`): 237 of 240, none sure and wrong.
+- Eight real packages of the user's, never trained on: still mixed. Plain ink, white on black and laser marks read well; letters that overlap, clear
+  letters pressed into clear plastic and hair-thin marks on shiny film mostly don't, and one half-read date was over 0.9 sure (no valid
+  date, so it isn't shown). Some made-up styles were added after seeing the first seven, so only the eighth is a fresh test, and it wasn't read.
+
 ## Files
 
-- `gen.py` makes the stamps, and `norm` is how a line goes into the network: 32 high, 40 to 320 wide, light and contrast evened out.
-  Run it to see 72 of them in `gen.png`.
+- `stamps.bin`: the model, 257 KB, 8-bit weights. `export.py` writes it, says its format, and has a reader of it in numpy alone, which is what
+  the Kotlin has to do. `check.json`: six lines with the expected answers.
+- `read.py`: finds the rows beside "LOT" and "EXP" in a whole picture from ML Kit's words, reads each in five cuts and says which is a lot and
+  which a date. Also EXP and LOT on one line, sideways, and with a barcode beside them. Its answers count from 0.6 sure.
+- `gen.py` makes the stamps, and `norm` is how a line goes into the network: 32 high, 40 to 400 wide, light and contrast evened out.
+  Run it to see 72 of them in `gen.png`. `fonts.sh` fetches the letter shapes it draws with (SIL Open Font License 1.1); it also uses DejaVu and Liberation when installed.
 - `net.py`: the network (convolutions only, 252,650 numbers) and how its answer is read. An O is always `0`, as stamps draw both alike.
-- `train.py <minutes>` trains and writes `net.pt`. `test.py` reads each test line cropped 20 slightly different ways.
+- `train.py <minutes> [weights]` trains, or goes on from weights, and writes `net.pt`. `test.py` reads each test line cropped 20 slightly different ways.
+  `stamps.bin` had 22 minutes and then 40 more with the harder stamps.
 
-Needs Python 3 with numpy, Pillow and torch (the CPU version is enough: about 375 steps a minute on 4 cores).
-
-## Known so far (2026-12-31)
-
-- After two minutes it read 6 of 8 lines from the user's real photos, cut out by hand. After about one minute it read 76 of 160 crops of them,
-  and 172 of 240 crops of the lines in `tools/smoke`.
-- It can be sure and wrong: `497090` read as `49Z090`, 0.99 sure. A wrong lot is worse than none, so count those apart (`sure and wrong`).
+Needs Python 3 with numpy, Pillow and torch (the CPU version is enough: about 190 steps of 64 lines a minute on 4 cores). Training isn't
+repeatable to the letter.
 
 ## Still to do
 
-1. Better on the shifted, tilted and blurred crops, with hardly any "sure and wrong". Lots are mostly digits, and dates have few
-   shapes: that can rule readings out.
-2. Find the lines in a whole picture. Here they are cut out by hand; the app has only what ML Kit and `scan/Stamp.kt` find.
-3. Compare with today's reading on the same pictures, whole and at several placements: ML Kit's answer changes with the framing.
-4. The model file, as below.
+1. In the app (the MedicRx chat): `norm`, the network and `read.py` in Kotlin. Not timed on a phone; the network takes about 15 ms a line in numpy.
+   ML Kit's barcode boxes could replace `block`, and a sideways word's angle hasn't been tried with ML Kit's own numbers.
+2. The Doto kind of dots, overlapping letters, and fresh real packages.
 
 ## What the app needs
 
