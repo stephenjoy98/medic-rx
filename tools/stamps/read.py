@@ -43,7 +43,17 @@ def ink(p, h):
     paper = box(box(p, h, 0), h, 1); d = np.abs(box(box(p, 1, 0), 1, 1) - paper); near = box(box(d, h, 0), h, 1)
     top = np.percentile(d, 99.5); return np.clip((d - .25 * top) / (.5 * top + 1e-6), 0, 1)
 
-def rows(g, x0, y0, wide, half, lean, high):
+def block(m, H):
+    """Where a square barcode starts in [m]: ink all the way down 2.6 [H], for the width of one. None when there's none."""
+    n = max(2, int(.52 * H)); h, w = m.shape
+    if h < 5 * n or w < H: return None
+    d = box(box(m, n // 2, 0), H // 2, 1); low = np.min([d[n // 2 + i * n:h - 5 * n + n // 2 + i * n + 1] for i in range(5)], 0).max(0)
+    x = np.flatnonzero(low > .25)
+    if not len(x): return None
+    # Its smoothed edge is about half a height off, so the emptiest column near it.
+    a, b = max(0, int(x[0]) - H // 2), min(w, int(x[0]) + H); s = box(m.sum(0)[None], 1, 1)[0][a:b]; return a + int(np.median(np.flatnonzero(s <= s.min() + .3)))
+
+def rows(g, x0, y0, wide, half, lean, high, again=True):
     """The likeliest rows there: [(lean, strip, top, bottom, left, right)], best first. [high] is the height of the words."""
     k = min(1.5, 30 / high); H = 30; p = strip(g, x0, y0, wide, half, lean, k); m = ink(p, H); h, w = m.shape
     xx = np.arange(w)
@@ -73,45 +83,64 @@ def rows(g, x0, y0, wide, half, lean, high):
     if out: n = out[0][2] - out[0][1]; out += [r for r in choose([r for r in found if .85 < (r[2] - r[1]) / n < 1.18], 4) if r not in out]
     res = []
     for q, a, b in out:
-        n = b - a; col = m[a:b].sum(0) > .06 * n; xs = np.flatnonzero(col)
+        n = b - a; col = m[a:b].sum(0) > .06 * n
+        xs = np.flatnonzero(col)
         if not len(xs): continue
         # From the first letter on, up to where there's nothing for the width of two and a half.
         cut = np.flatnonzero(np.diff(xs) > 2.5 * n); parts = np.split(xs, cut + 1); part = max(parts, key=len)
         # One that runs off the strip may have lost its last letters: nothing is better than half a lot.
         if part[-1] >= w - 2: continue
-        if part[-1] - part[0] > 1.2 * n: res.append((lean + best, p, a, b, part[0], part[-1] + 1))
+        if part[-1] - part[0] > 1.2 * n: res.append((lean + best, p, a, b, part[0], part[-1] + 1, True))
+        # Something else may stand behind a date. A date's shape shows that it's whole, a lot's doesn't, so this end is for dates only.
+        less = np.split(part, np.flatnonzero(np.diff(part) > .9 * n) + 1)[0]
+        if len(less) < len(part) and less[-1] - less[0] > 2.5 * n: res.append((lean + best, p, a, b, less[0], less[-1] + 1, False))
+    # A barcode beside the rows gets taken for one: also what's there without it.
+    x = block(m, H) if again else None
+    if x and x > 3 * H: res += rows(g, x0, y0, (x + 2) / k, half, lean, high, False)
     return res
 
 # How each row is cut out: paper above and below, and left and right, as parts of its height.
 CUTS = ((.12, .12, .2), (.02, .2, .1), (.22, .04, .3), (.28, .28, .4), (.0, .0, .15))
 def look(net, row):
     """One row read in five cuts: (text, how sure). Sure is the mean over all cuts of how sure those with this text were of their least sure letter."""
-    _, p, a, b, l, r = row; n = b - a; got = {}
+    _, p, a, b, l, r, _ = row; n = b - a; got = {}
     for up, down, side in CUTS:
         c = p[max(0, int(a - up * n)):int(b + down * n) + 1, max(0, int(l - side * n)):int(r + side * n)]
         with torch.no_grad(): t, q = decode(net(torch.from_numpy(norm(c))[None, None])[0])
         got[t] = got.get(t, 0) + q / len(CUTS)
     return max(got.items(), key=lambda v: v[1])
 
+def upright(g, words):
+    """The picture and its words turned so that "LOT" and "EXP" stand upright, when they're printed sideways."""
+    lean = [w[4] for w in words if HEAD.match(w[5])]; lean = float(np.median(lean)) if lean else 0.
+    k = int(round(lean / 90)) % 4   # quarter turns to undo
+    for _ in range(k):
+        W = g.shape[1]; g = np.rot90(g); words = [[w[1], W - w[2], w[3], W - w[0], w[4] - 90, w[5]] for w in words]
+    return np.ascontiguousarray(g), [[*w[:4], (w[4] + 180) % 360 - 180, w[5]] for w in words]
+
 def read(net, g, words):
     """What's beside the words in [g] (grey, 0 to 1): dict(lot=(text, sure), date=(text, sure))."""
-    words = [w[:5] + [w[5].strip().upper()] for w in words]; heads = [w for w in words if HEAD.match(w[5])]; seen = []
+    g, words = upright(g, [w[:5] + [w[5].strip().upper()] for w in words]); heads = [w for w in words if HEAD.match(w[5])]; got = []
+    def pick(seen): got.extend((*look(net, row), row[6]) for row in seen)
     if heads:
-        lots = [w for w in heads if w[5][0] in 'LB(' and not w[5].startswith('BEST')] or heads; first = lots[0]; high = max(w[3] - w[1] for w in heads)
+        islot = lambda w: w[5][0] in 'LB(' and not w[5].startswith('BEST')
+        first = next((w for w in heads if islot(w)), heads[0]); high = max(w[3] - w[1] for w in heads)
         col = [w for w in heads if abs(w[0] - first[0]) <= 2 * high and abs(w[1] - first[1]) <= 6 * high]; lean = float(np.mean([w[4] for w in col])); high = max(w[3] - w[1] for w in col)
         x0 = max(w[2] for w in col) + .2 * high; y0 = (min(w[1] for w in col) + max(w[3] for w in col)) / 2; half = (max(w[3] for w in col) - min(w[1] for w in col)) / 2 + 2.2 * high
-        wide = min(32 * high, g.shape[1] - x0)
-        if high >= 8 and wide > 3 * high: seen += rows(g, x0, y0, wide, half, lean, high)
-    def pick():
-        for row in seen: 
-            if len(row) == 6: got.append(look(net, row))
-    got = []; pick()
+        def end(w):
+            """Where the next of these words starts on the same line, or the picture's edge."""
+            return min([v[0] - .3 * high for v in heads if v[0] > w[2] and abs((v[1] + v[3]) - (w[1] + w[3])) / 2 < .8 * high] + [g.shape[1] - 1])
+        if high >= 8:
+            one = [w for w in heads if any(v is not w and abs((v[1] + v[3]) - (w[1] + w[3])) / 2 < .8 * high for v in heads)]
+            for w in one:   # "EXP … LOT …" on one line: each has its own piece
+                if end(w) - w[2] > 2 * high: pick(rows(g, w[2] + .1 * high, (w[1] + w[3]) / 2, min(32 * high, end(w) - w[2]), 1.4 * high, w[4], high)[:3])
+            wide = min(32 * high, g.shape[1] - x0)
+            if not one and wide > 3 * high: pick(rows(g, x0, y0, wide, half, lean, high))
+    whole = [v for v in got if v[2]]
     # Away from its words, as on a bottle: where ML Kit saw figures.
-    if not any(date(t) for t, _ in got) or not any(lot(t) for t, _ in got):
-        seen = []
+    if not any(date(t) for t, _, _ in got) or not any(lot(t) for t, _, _ in whole):
         for w in words:
             if w[5] and not HEAD.match(w[5]) and sum(c.isdigit() for c in w[5]) >= 3 and w[3] - w[1] >= 8:
-                h = w[3] - w[1]; seen += rows(g, w[0] - .4 * h, (w[1] + w[3]) / 2, w[2] - w[0] + .9 * h, .95 * h, w[4], h)[:1]
-        pick()
-    best = lambda ok: max((v for v in got if ok(v[0])), key=lambda v: v[1], default=('', 0.))
-    return dict(lot=best(lot), date=best(date), all=got)
+                h = w[3] - w[1]; pick(rows(g, w[0] - .4 * h, (w[1] + w[3]) / 2, w[2] - w[0] + .9 * h, .95 * h, w[4], h)[:1])
+    best = lambda ok, of: max((v[:2] for v in of if ok(v[0])), key=lambda v: v[1], default=('', 0.))
+    return dict(lot=best(lot, [v for v in got if v[2]]), date=best(date, got), all=[v[:2] for v in got])
