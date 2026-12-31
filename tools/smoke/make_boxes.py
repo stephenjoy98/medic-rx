@@ -43,7 +43,16 @@ DOTS = {
     "4": "00010 00110 01010 10010 11111 00010 00010", "7": "11111 00001 00010 00100 00100 01000 01000",
     "8": "01110 10001 10001 01110 10001 10001 01110", "9": "01110 10001 10001 01111 00001 00001 01110",
     "-": "00000 00000 00000 01110 00000 00000 00000", "J": "00111 00010 00010 00010 00010 10010 01100",
-    "A": "01110 10001 10001 11111 10001 10001 10001",
+    "A": "01110 10001 10001 11111 10001 10001 10001", "1": "00100 01100 00100 00100 00100 00100 01110",
+    "5": "11111 10000 11110 00001 00001 10001 01110", "6": "01110 10000 10000 11110 10001 10001 01110",
+    "/": "00001 00001 00010 00100 01000 10000 10000", "S": "01111 10000 10000 01110 00001 00001 11110",
+    "K": "10001 10010 10100 11000 10100 10010 10001", "3": "11110 00001 00001 01110 00001 00001 11110",
+}
+# As the machine that stamped the user's box makes them: a 4 with its beam in the middle, a 9 with a short hook.
+WIDE = DOTS | {
+    "4": "00010 00110 01010 10010 11111 00010 00010", "9": "01110 10001 10001 01111 00001 00010 01100",
+    "2": "01110 10001 00001 00110 01000 10000 11111", "7": "11111 00001 00001 00110 01000 01000 01000",
+    "J": "00001 00001 00001 00001 00001 10001 01110", "-": "00000 00000 00000 00000 01100 00000 00000",
 }
 
 
@@ -82,6 +91,55 @@ img = img.rotate(-1.5, Image.BICUBIC, fillcolor="#DAD5C6").filter(ImageFilter.Ga
 shade = Image.linear_gradient("L").rotate(90).resize(img.size).point(lambda v: 150 + v * 105 // 255)
 img = ImageChops.multiply(img, Image.merge("RGB", [shade] * 3))
 img.save(HERE / "askew.png", optimize=True)
+
+
+
+def wide(name, lot, exp, size=1.0, blur=1.0, sag=0.04, dot=3.3, lean=-2):
+    """A stamp as on the user's box again (2026-12-30): letters wider than high, dots that touch downwards and nearly do across, and a
+    line that sags. The loop of its 9 is small, and was read as an S."""
+    img = Image.new("RGB", (1080, 720), "#DDD8C6")
+    d = ImageDraw.Draw(img)
+    d.text((160, 250), "LOT:", "#444444", light(int(36 * size)))
+    d.text((160, 250 + 78 * size), "EXP:", "#444444", light(int(36 * size)))
+    for row, text in enumerate((lot, exp)):
+        x = 160 + 210 * size
+        for ch in text:
+            for r, line in enumerate(WIDE[ch].split()):
+                for c, on in enumerate(line):
+                    if on == "1":
+                        px, py = x + c * 8.6 * size, 250 + (row * 47 + r * 5.4) * size
+                        py += (px - x + (x - 370)) * sag
+                        d.ellipse([px - dot * size, py - dot * size, px + dot * size, py + dot * size], fill="#33282E")
+            x += 52 * size
+    img = img.rotate(lean, Image.BICUBIC, fillcolor="#DDD8C6").filter(ImageFilter.GaussianBlur(blur))
+    img.save(HERE / f"{name}.png", optimize=True)
+
+
+wide("wide", "497090", "2028-JA")
+
+# A bottle whose date and lot are printed away from "LOT" and "EXP", in thin light lines.
+img = Image.new("RGB", (1080, 720), "#F0407A")
+d = ImageDraw.Draw(img)
+for text, x, y in (("09/2027", 210, 150), ("5263181940", 170, 225)):
+    for ch in text:
+        on = [(c, r) for r, line in enumerate(DOTS[ch].split()) for c, v in enumerate(line) if v == "1"]
+        if ch == "0":
+            on += [(3, 2), (2, 3), (1, 4)]
+        for a in on:
+            for b in on:
+                if max(abs(a[0] - b[0]), abs(a[1] - b[1])) == 1:
+                    d.line([x + a[0] * 7, y + a[1] * 7.5, x + b[0] * 7, y + b[1] * 7.5], fill="#F6C9B8", width=4)
+        x += 49
+d.text((620, 380), "LOT", "#F6D0D8", font(34))
+d.text((860, 374), "EXP", "#F6D0D8", font(34))
+img.filter(ImageFilter.GaussianBlur(0.8)).save(HERE / "away.png", optimize=True)
+
+# Its front.
+img = Image.new("RGB", (1080, 720), "#0A3F94")
+d = ImageDraw.Draw(img)
+d.text((330, 300), "350 mL", "#FF4F80", font(96))
+d.text((760, 180), "UPSET STOMACH", "#C8D4EE", light(30))
+img.save(HERE / "bottle.png", optimize=True)
 
 # A big number with small words beside it.
 img = Image.new("RGB", (1080, 720), "#5B2A8C")

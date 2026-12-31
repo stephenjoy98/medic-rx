@@ -47,6 +47,26 @@ class LayoutTest {
         assertNull(read(mfg, made).expiry)
     }
 
+    /** A bottle with "LOT" and "EXP" in one corner and what's printed later in another: a question, never taken. */
+    @Test fun awayFromTheirWords() {
+        val a = Print("LOT", 620, 380, 690, 415)
+        val b = Print("EXP", 860, 374, 930, 409)
+        val on = Print("09/2027", 210, 150, 560, 200)
+        val no = Print("5263181940", 170, 225, 650, 275)
+        val l = read(a, b, on, no)
+        assertNull(l.expiry)
+        assertEquals(LocalDate.of(2027, 9, 30) to "09/2027", l.maybe)
+        assertEquals("5263181940", l.lot)
+        assertEquals("09/2027", read(a, b, on.copy(text = "0 9 / 2 0 2 7"), no).maybe?.second)
+        // Two dates, a word for when it was made, no word for expiry, or one that has its value.
+        assertNull(read(a, b, on, Print("09/2025", 210, 80, 560, 130)).maybe)
+        assertNull(read(a, b, on, no, Print("MFG", 400, 374, 470, 409)).maybe)
+        assertNull(read(a, on, no).maybe)
+        assertNull(read(lot, exp, number, date, Print("09/2027", 210, 50, 560, 100)).maybe)
+        // Two numbers near the date: which one is the lot can't be told.
+        assertNull(read(a, b, on, no, Print("778812", 210, 90, 560, 140)).lot)
+    }
+
     @Test fun underTheirWords() {
         val a = Print("LOT", 100, 100, 160, 130)
         val b = Print("EXP", 400, 100, 460, 130)

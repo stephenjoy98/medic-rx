@@ -15,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.5.0**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.5.1**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -144,6 +144,9 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   main since 1b2c8fa (its #50, merged and the service updated on 2026-12-30, with the user's yes in the leader's chat). Who may see the names: only people who are signed in, 300 products a day (user,
   2026-12-30, in the leader's chat: "Use 1 as we can later credit the users for contributions, sort of like top contributors"; such a list isn't to be built yet). Suggestions stay
   anonymous. Tests use a made-up service, never the live one. 0.4.0 shares anonymously only.
+- **0.5.1** (user, 2026-12-30): "Dont show the username in someone also scanned this product, or someone cross checked": only the count, and the app
+  doesn't ask for names. "still facing issues with OCR", with three pictures: a dotted 9 read as S (`4970SO` again), "350 mL" on a bottle, and a date
+  and lot printed away from LOT and EXP. `tools/smoke/wide.png`, `bottle.png` and `away.png` copy their layouts, the bottle with other numbers.
 
 ## Gotchas
 

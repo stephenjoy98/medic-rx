@@ -15,7 +15,7 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
 - **The MedicRx list**: products other people have checked against their box are filled in at once. Signed in, what you check
   helps the next person; one person can't change the list for everybody, a second has to agree.
 - **A username** (optional), one for all my apps. Put it on the products you check, or stay anonymous: you choose each time, and can take
-  it off again. Names are only shown to people who are signed in.
+  it off again. Whoever scans the product sees how many people checked it, not who.
 - **Every code on the box**: for a product nobody has scanned yet, the other codes can give the expiry date and lot.
 - **New name, new box or a new version?** Suggest it on the package's page, and be told when others did.
 - **Look up by DIN** in Health Canada's Drug Product Database for every ingredient with its strength. A product can
@@ -53,10 +53,8 @@ Your medicines stay on your phone. These are the only things that leave it:
   list keeps a scrambled mark for each account and product. No app can read those marks, but whoever runs the project could, with
   effort, find out if a certain account added a certain product.
 - **Your username, if you make one**, and the barcode numbers of the products you put it on. They're kept by my own
-  [usernames service](https://github.com/stephenjoy98/app-common/tree/main/server), with your Google account's id scrambled, never your email or real name. Anyone signed in who scans such
-  a product can see your username there, so they can tell you've had it, and whoever runs the service can see in its database which products a username is on. While you're signed in, the app asks the service if you have a username.
-- **The barcode number of a product from the list**, only while you're signed in, sent to the same service to see who put their name on it. It
-  keeps how many products you asked about that day, never which, and stops at 300, so nobody can go through all of them quickly.
+  [usernames service](https://github.com/stephenjoy98/app-common/tree/main/server), with your Google account's id scrambled, never your email or real name. MedicRx doesn't show names
+  to people who scan a product, but 0.5.0 did, and the service still tells someone signed in who asks it. Whoever runs the service can see in its database which products a username is on. While you're signed in, the app asks the service if you have a username.
 - **Your backup, only if you sign in**: your packages with their history, notes and pictures, kept in this app's Google Firebase
   project under your account. Its [rules](firestore.rules) let nobody else's account read it. It isn't end-to-end encrypted, so whoever runs the
   project could technically see it. Signed out, nothing is backed up.

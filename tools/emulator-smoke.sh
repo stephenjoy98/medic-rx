@@ -301,7 +301,7 @@ suite_scan() {
     shot 08-known 2
     tap text "Next: the rest of the box"
     look_at unsure
-    expect "Next to (L) on the box"
+    expect "It goes with (L) on the box"
     expect 'text="B4471"'
     tap text "Yes, that's it"
     # The lot is sure, the date isn't.
@@ -362,6 +362,37 @@ suite_scan() {
     look_at count
     expect "20 tablets"
     shot 10f-stamped 2
+    tap desc "Close"
+
+    # A bottle: how much is in it, and a date and lot printed away from "LOT" and "EXP". That's only asked, never taken.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at bottle
+    expect "350 mL"
+    look_at away
+    expect "Is this the expiry date?"
+    expect 'text="09/2027"'
+    shot 10h-expiry-question 2
+    tap text "Yes, that's it"
+    expect 'text="5263181940"'
+    tap text "Yes, that's it"
+    expect "2027-09-30"
+    expect "Lot 5263181940"
+    tap text "Check it"
+    expect "Read from the box: 09/2027"
+    tap desc "Close"
+    tap text "Discard"
+    sleep 1
+    tap desc "Close"
+
+    # A stamp of wide letters whose 9 has a small loop: not an S.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at wide
+    expect 'text="497090"'
+    expect "2028-01-31"
     tap desc "Close"
 
     # As a camera sees such a stamp: separate dots, askew, in the shade.
@@ -1249,7 +1280,8 @@ suite_names() {
     # Named: the list says whose name is on it already, and the page what naming gives away.
     tap desc "Scan a package"
     look_at barcode
-    expect "4 people checked it against their box, @maplefox among them."
+    expect "4 people checked it against their box."
+    expect "@maplefox" not
     shot 105-among-them 1
     tap text "Next: the rest of the box"
     look_at date
@@ -1261,7 +1293,7 @@ suite_names() {
     expect "Nobody sees that it was you."
     shot 106-anonymous 1
     tap text "@maplefoxy"
-    expect "Anyone signed in who scans it can see that @maplefoxy has had this medicine."
+    expect "MedicRx doesn't show @maplefoxy when someone scans it"
     shot 107-named 1
     tap text "Save"
     expect "Expires 2028-09-30"
@@ -1315,7 +1347,7 @@ suite_names() {
     expect "One name for all apps by @stephenjoy98"
     shot 112-deleted 1
 
-    # Signed out, only the count is shown: names are for people who signed in.
+    # Signed out it's the same.
     # Started afresh, as a barcode of one's own packages is never asked about.
     adb shell pm clear "$PKG" > /dev/null
     adb shell pm grant "$PKG" android.permission.CAMERA

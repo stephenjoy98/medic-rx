@@ -18,7 +18,7 @@ import java.io.File
 
 /**
  * Debug builds only, for tools/emulator-smoke.sh, as an emulator has nothing to point a camera at: `--es scan_image <name>`
- * reads a picture in the app's files with the same readers as the camera's frames, a few times, as two frames must agree.
+ * reads a picture in the app's files with the same readers as the camera's frames, a few times, as several frames must agree.
  * `--ez remind true` runs the daily check now, and `--es drug_api <url>` asks tools/fake_health_canada.py instead of Health Canada;
  * `--es image_search <url>` searches pictures there instead of on Google, and
  * `--es releases <url>` looks for updates there instead of on GitHub, and
@@ -42,6 +42,6 @@ object DebugScan {
             if (n == 0) { Log.i("DebugScan", "$name: ${ScanSession.state.value}"); readers.close() }
             else readers.read(app, InputImage.fromBitmap(bitmap, 0), { bitmap }, { Log.i("DebugScan", "$name reads: ${it.replace("\n", " | ")}") }) { again(n - 1) }
         }
-        again(3)
+        again(6)
     }
 }

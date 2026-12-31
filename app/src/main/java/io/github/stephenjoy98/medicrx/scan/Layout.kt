@@ -28,6 +28,11 @@ object Layout {
     /** What makes the number beside it a strength. */
     private val STRENGTH = Regex("""^(?:MG|MCG|UG|G|ML|IU|UNITS?|MM|CM|%)(?![A-Z])""")
 
+    private val EXPIRES = Regex("""^(?:EXP|USE|BEST)""")
+    private val LOT = Regex("""^(?:LOT|BATCH|\(L\))""")
+    private val MADE = Regex("""^(?:MFG|MFD|MAN|FAB|PROD|MADE|MANUF[A-Z]*)\b""")
+    private val NUMBERED = Regex("""^[A-Z0-9-]{4,20}$""")
+
     /** Stands where a word has no sure value: with something after it, [LabelText] doesn't look on the next line. */
     private const val NONE = " ?"
 
@@ -35,9 +40,33 @@ object Layout {
     fun text(prints: List<Print>): String {
         val all = prints.map { it.copy(text = it.text.trim().uppercase()) }.filter { it.text.isNotEmpty() }
         val headings = all.filter { HEADING.matches(it.text) }
-        val values = values(headings, all - headings.toSet())
+        val others = all - headings.toSet()
+        val values = values(headings, others).toMutableMap()
+        val away = away(headings, others, values)
+        away?.second?.let { (word, number) -> values[word] = number }
         val lines = all.map { p -> if (p in headings) p.text + (values[p]?.let { " " + it.text } ?: NONE) else p.text }
-        return (lines + counts(all)).joinToString("\n")
+        return (lines + counts(all) + listOfNotNull(away?.first)).joinToString("\n")
+    }
+
+    /**
+     * A date printed away from its word, as on a bottle whose label has "LOT" and "EXP" in one corner and what's printed later in
+     * another. It has to be the only date in view, with a word for expiry that has no value and none for when it was made. That's not
+     * sure enough to use, so [LabelText.read] gives it as a question. With it, when "LOT" has no value either, the one number printed
+     * right above or below the date: the person is asked about a lot anyway.
+     */
+    private fun away(headings: List<Print>, others: List<Print>, values: Map<Print, Print>): Pair<String, Pair<Print, Print>?>? {
+        if (headings.any { MADE.containsMatchIn(it.text) } || others.any { MADE.containsMatchIn(it.text) }) return null
+        if (headings.none { EXPIRES.containsMatchIn(it.text) && it !in values }) return null
+        // Printed with room between the figures, it's read with spaces.
+        fun plain(p: Print) = p.text.replace('Ø', '0').let { t -> if (t.all { it.isDigit() || it in " /.-" }) t.replace(" ", "") else t }
+        val dates = others.filter { p -> p !in values.values && LabelText.date(plain(p))?.second == plain(p) }
+        val date = dates.singleOrNull() ?: return null
+        val number = others.filter { p ->
+            p != date && p !in values.values && NUMBERED.matches(plain(p)) && plain(p).any(Char::isDigit) && p.left < date.right && p.right > date.left &&
+                abs(p.middle - date.middle) <= 2 * max(p.height, date.height) && min(p.height, date.height) * 2 >= max(p.height, date.height)
+        }.singleOrNull()
+        val lot = headings.singleOrNull { LOT.containsMatchIn(it.text) && it !in values }
+        return LabelText.AWAY + plain(date) to if (number != null && lot != null) lot to number.copy(text = plain(number)) else null
     }
 
     /** The words ("LOT:", "EXP:") in [prints] when one of them has no value: there may be a stamp that wasn't read ([Stamp]). */
@@ -48,6 +77,17 @@ object Layout {
         // Words of the same column only, as the stamp is beside those.
         return columns(headings).firstOrNull { c -> c.any { it !in values } }.orEmpty()
     }
+
+    /**
+     * The words to look beside for a stamp: those of [unanswered], else a column with "LOT" in it, as what the text reader made of the
+     * stamp may be wrong.
+     */
+    fun words(prints: List<Print>): List<Print> = unanswered(prints).ifEmpty {
+        columns(prints.map { it.copy(text = it.text.trim().uppercase()) }.filter { HEADING.matches(it.text) }).firstOrNull { c -> c.any { LOT.containsMatchIn(it.text) } }.orEmpty()
+    }
+
+    /** How many of the first [words] of a line are a heading ("LOT:" of "LOT: 497090"), 0 for none or when the line is no more than that. */
+    fun heading(words: List<String>): Int = (words.size - 1 downTo 1).firstOrNull { HEADING.matches(words.take(it).joinToString(" ").trim().uppercase()) } ?: 0
 
     private fun values(headings: List<Print>, others: List<Print>): Map<Print, Print> {
         val found = mutableMapOf<Print, Print>()

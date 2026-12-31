@@ -120,36 +120,50 @@ class Readers {
         worker.execute {
             // Closed in the middle of it, the reader throws.
             val text = runCatching { read(image, upright) }.onFailure { Log.d("Readers", "Not read: $it") }.getOrNull()
-            main.execute { if (text != null) { onWords(text); ScanSession.onText(context, text) }; done() }
+            main.execute { if (text != null) { onWords(text.joinToString(" || ")); ScanSession.onText(context, text) }; done() }
         }
     }
 
-    /** The words in [image], and the lot and date beside them if they're stamped in dots, as text for [ScanSession.onText]. */
-    private fun read(image: InputImage, upright: () -> Bitmap): String {
+    /**
+     * The words in [image] as text for [ScanSession.onText]; and once more for each way a stamp beside "LOT" and "EXP" is drawn, as the
+     * reader takes one letter for another now and then, but seldom the same in each.
+     */
+    private fun read(image: InputImage, upright: () -> Bitmap): List<String> {
         fun lines(i: InputImage) = Tasks.await(words.process(i)).textBlocks.flatMap { it.lines }.filter { it.boundingBox != null }
         // Lines with their places: a stamped date is often a line of its own, away from its "EXP".
-        fun Words.Line.print(scale: Float = 1f) = boundingBox!!.let { b -> Print(text, (b.left * scale).roundToInt(), (b.top * scale).roundToInt(), (b.right * scale).roundToInt(), (b.bottom * scale).roundToInt()) }
-        var found = lines(image).map { it.print() to it.angle }
+        fun print(text: String, b: android.graphics.Rect, scale: Float) = Print(text, (b.left * scale).roundToInt(), (b.top * scale).roundToInt(), (b.right * scale).roundToInt(), (b.bottom * scale).roundToInt())
+        fun Words.Line.print(scale: Float) = print(text, boundingBox!!, scale)
+        /** "LOT: 497090" as two, so there's something to look beside. */
+        fun Words.Line.parts(scale: Float): List<Print> {
+            val n = Layout.heading(elements.map { it.text })
+            if (n == 0 || elements.any { it.boundingBox == null }) return listOf(print(scale))
+            return listOf(elements.take(n), elements.drop(n)).map { l -> print(l.joinToString(" ") { it.text }, android.graphics.Rect(l.first().boundingBox!!).apply { l.forEach { union(it.boundingBox!!) } }, scale) }
+        }
+        var found = lines(image); var scale = 1f
         val s = ScanSession.state.value
-        if (s.expiry != null && (s.lot != null || s.lotAsk != null)) return Layout.text(found.map { it.first })
+        fun plain() = listOf(Layout.text(found.map { it.print(scale) }))
+        if ((s.expiry != null || s.expiryAsk != null) && (s.lot != null || s.lotAsk != null)) return plain()
         val whole by lazy(upright)
         // Dots and shade can hide even the words. In a smaller picture they're often found.
-        if (found.size < 3 && Layout.unanswered(found.map { it.first }).isEmpty()) {
-            val small = Bitmap.createScaledBitmap(whole, whole.width * 3 / 4, whole.height * 3 / 4, true)
-            val again = lines(InputImage.fromBitmap(small, 0)).map { it.print(4 / 3f) to it.angle }
-            if (Layout.unanswered(again.map { it.first }).isNotEmpty()) found = again
+        if (found.size < 3 && Layout.words(found.flatMap { it.parts(1f) }).isEmpty()) {
+            val again = lines(InputImage.fromBitmap(Bitmap.createScaledBitmap(whole, whole.width * 3 / 4, whole.height * 3 / 4, true), 0))
+            if (Layout.words(again.flatMap { it.parts(4 / 3f) }).isNotEmpty()) { found = again; scale = 4 / 3f }
         }
-        val prints = found.map { it.first }
-        val headings = Layout.unanswered(prints)
-        if (headings.isEmpty()) return Layout.text(prints)
-        val lean = found.filter { (p, _) -> headings.any { it.left == p.left && it.top == p.top } }.map { it.second }.average().toFloat()
-        val stamp = (if (abs(lean) < 30) Stamp.ready(grey(whole), headings, lean) else null) ?: return Layout.text(prints)
-        val pixels = IntArray(stamp.picture.v.size) { stamp.picture.v[it].let { v -> android.graphics.Color.rgb(v, v, v) } }
-        val drawn = Bitmap.createBitmap(pixels, stamp.picture.w, stamp.picture.h, Bitmap.Config.ARGB_8888)
-        val read = lines(InputImage.fromBitmap(drawn, 0)).groupBy { stamp.place(it.boundingBox!!.centerY()) }
-            .mapNotNull { (place, l) -> place?.copy(text = l.sortedBy { it.boundingBox!!.left }.joinToString(" ") { it.text }) }
-        // In place of what was made of the same dots before, often only some of them.
-        return Layout.text(prints.filter { p -> p in headings || read.none { it.left < p.right && p.left < it.right && p.middle in it.top..it.bottom } } + read)
+        val prints = found.flatMap { it.parts(scale) }
+        val headings = Layout.words(prints)
+        if (headings.isEmpty()) return plain()
+        val lean = found.filter { l -> l.parts(scale).any { p -> headings.any { it.left == p.left && it.top == p.top } } }.map { it.angle }.average().toFloat()
+        if (abs(lean) >= 30) return plain()
+        val grey = grey(whole)
+        return plain() + PENS.mapNotNull { pen ->
+            val stamp = Stamp.ready(grey, headings, lean, pen) ?: return@mapNotNull null
+            val pixels = IntArray(stamp.picture.v.size) { stamp.picture.v[it].let { v -> android.graphics.Color.rgb(v, v, v) } }
+            val drawn = Bitmap.createBitmap(pixels, stamp.picture.w, stamp.picture.h, Bitmap.Config.ARGB_8888)
+            val read = lines(InputImage.fromBitmap(drawn, 0)).groupBy { stamp.place(it.boundingBox!!.centerY()) }
+                .mapNotNull { (place, l) -> place?.copy(text = l.sortedBy { it.boundingBox!!.left }.joinToString(" ") { it.text }) }
+            // In place of what was made of the same dots before, often only some of them.
+            Layout.text(prints.filter { p -> headings.any { it.left == p.left && it.top == p.top } || read.none { it.left < p.right && p.left < it.right && p.middle in it.top..it.bottom } } + read)
+        }
     }
 
     private fun grey(b: Bitmap): Grey {
@@ -162,6 +176,8 @@ class Readers {
     fun close() { barcodes.close(); words.close(); worker.shutdown() }
 
     private companion object {
+        /** How a stamp is drawn to be read. */
+        val PENS = listOf(Stamp.Pen.LINE, Stamp.Pen.WIDE)
         val KINDS = mapOf(
             Barcode.FORMAT_UPC_A to Symbology.UPC_A, Barcode.FORMAT_UPC_E to Symbology.UPC_E, Barcode.FORMAT_EAN_13 to Symbology.EAN_13,
             Barcode.FORMAT_EAN_8 to Symbology.EAN_8, Barcode.FORMAT_CODE_128 to Symbology.CODE_128, Barcode.FORMAT_DATA_MATRIX to Symbology.DATA_MATRIX,
@@ -233,6 +249,7 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit, onOne: (String) -> Unit 
                     }
                     state.privateLabel -> PrivateCard(onDin = { ScanSession.onDin(it); ScanSession.toDate() }, onRead = ScanSession::toDate, onType = { typeAll() })
                     state.step == ScanStep.CODES -> CodesCard(state, onType = { typeAll() })
+                    state.step == ScanStep.DATE && state.expiryAsk != null -> ExpiryCard(state)
                     state.step == ScanStep.DATE && state.lotAsk != null -> LotCard(state, lotText) { lotText = it }
                     state.step == ScanStep.DATE -> BoxCard(state, onPick = { pickDate = true }, onCheck = { check() })
                     else -> BarcodeCard(state, onNext = { if (state.expiry != null) check() else ScanSession.toDate() }, onType = { typeAll() }, onDin = { typeDin = true })
@@ -331,7 +348,7 @@ private fun Finder(s: ScanState, quiet: Boolean) = BoxWithConstraints(Modifier.f
         when {
             step == ScanStep.BARCODE || step == ScanStep.ONE -> "Point at the barcode on the box"
             step == ScanStep.CODES -> "Turn the box: show every side"
-            s.lotAsk != null -> "Hold on, one question"
+            s.lotAsk != null || s.expiryAsk != null -> "Hold on, one question"
             s.missing.size == Look.entries.size -> "Point at any of these, in any order"
             else -> s.missing.firstOrNull()?.hint ?: "That's everything"
         }, color = Color.White, textAlign = TextAlign.Center,
@@ -442,7 +459,7 @@ private fun BoxCard(s: ScanState, onPick: () -> Unit, onCheck: () -> Unit) {
             val listed = s.listed?.facts
             if (s.size == null && twin == null && listed?.size != null) Found(R.drawable.ic_inventory_2, Amounts.show(listed.size, listed.unit), "From the MedicRx list")
             else if (s.size == null && twin != null) Found(R.drawable.ic_inventory_2, Amounts.show(twin.size, twin.unit), "From your other package")
-            else if (s.size == null) Wanted(R.drawable.ic_inventory_2, "How many are in it", "On the front, like “80 tablets”")
+            else if (s.size == null) Wanted(R.drawable.ic_inventory_2, "How many are in it", "On the front, like “80 tablets” or “350 mL”")
             else Found(R.drawable.ic_inventory_2, Amounts.show(s.size.first, s.size.second), "In the package")
         },
         {
@@ -465,6 +482,21 @@ private fun BoxCard(s: ScanState, onPick: () -> Unit, onCheck: () -> Unit) {
     if (n == 0) Button(onClick = tapped(onClick = onCheck), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Check it") }
     else if (s.expiry == null) Two("Pick the date", null, onPick, "Check it", null, true, onCheck)
     else Two("Type it in", null, onCheck, "Check it", null, true, onCheck)
+}
+
+/** "Is this the expiry date?" For a date that isn't next to its "EXP": never taken by itself. */
+@Composable
+private fun ExpiryCard(s: ScanState) {
+    val (date, printed) = s.expiryAsk ?: return
+    Title("Is this the expiry date?")
+    Quiet("EXP is printed somewhere else on the label, so check that this date goes with it.")
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(printed, style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Monospace))
+            Text(showDate(date), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    Two("No, it isn't", null, { ScanSession.onExpiry(false) }, "Yes, that's it", R.drawable.ic_check, true) { ScanSession.onExpiry(true) }
 }
 
 /**
@@ -499,7 +531,7 @@ private fun ColumnScope.LotCard(s: ScanState, typed: String?, onTyped: (String?)
     }
     // "LOT", "(L)" or "BATCH NO", whichever it's printed with.
     val word = printed.removeSuffix(value).trim(' ', '.', ':', '#').ifEmpty { "LOT" }
-    Quiet("Next to $word on the box. Letters and numbers can look alike: tap it to correct it.")
+    Quiet("It goes with $word on the box. Letters and numbers can look alike: tap it to correct it.")
     Surface(onClick = tapped { onTyped(value) }, color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(22.dp))

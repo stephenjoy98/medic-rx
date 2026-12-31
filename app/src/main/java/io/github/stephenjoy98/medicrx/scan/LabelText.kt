@@ -12,6 +12,8 @@ data class Label(
     val din: String? = null,
     /** How many are in the package, with their unit: "80 TABLETS". */
     val size: Pair<Double, String>? = null,
+    /** The only date in view when "EXP" stands somewhere else on the label: the person is asked whether it's the expiry date. */
+    val maybe: Pair<LocalDate, String>? = null,
 )
 
 /**
@@ -58,9 +60,16 @@ object LabelText {
     /** A line that says only how many there are, in English or both languages. Plural and 5 or more: "Take 2 tablets" is a dose. */
     private val COUNT = Regex("""^\d{1,4}\s+(?:[A-Z-]+\s+){0,2}(?:$COUNTED)(?:\s*/.*)?$""")
 
+    /** A line that's only a bottle's or tube's content: "350 mL", "30 g". Not less than 50 mL or 15 g: "15 mL" is a dose. */
+    private val CONTENT = Regex("""^(\d{2,4})\s?(ML|G)(?:\s*[/℮E].*)?$""")
+
+    /** Before a date that's printed away from its word, by [Layout]. No box has it. */
+    internal const val AWAY = "\u0001EXP "
+
     /** Reads everything it can be sure of in [text] (one or more lines). */
     fun read(text: String, today: LocalDate = LocalDate.now()): Label {
-        val lines = text.uppercase().lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val lines = text.uppercase().lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith(AWAY) }
+        val away = text.uppercase().lines().filter { it.startsWith(AWAY) }.mapNotNull { date(it.removePrefix(AWAY)) }
         val found = lines.indices.flatMap { i -> expiriesIn(lines, i) }.filter { (d, _) -> d.year in today.year - 20..today.year + 15 }
         // Two different expiry dates in view: two packages, or a misread. Not for the app to choose.
         val expiry = found.firstOrNull()?.takeIf { f -> found.all { it.first == f.first } }
@@ -69,7 +78,9 @@ object LabelText {
         val lots = lines.flatMap { l -> LOT.findAll(l).filter { it.groupValues[1].any(Char::isDigit) && date(it.groupValues[1]) == null } }.distinctBy { it.groupValues[1] }
         val dins = lines.mapNotNull { DIN.find(it)?.groupValues?.get(1) }.distinct()
         val sizes = lines.filter(COUNT::matches).mapNotNull { l -> Titles.size(l.substringBefore('/'))?.let { (n, unit) -> unit?.takeIf { n >= 5 }?.let { n to it } } }.distinct()
-        return Label(expiry?.first, expiry?.second, lots.singleOrNull()?.groupValues?.get(1), lots.singleOrNull()?.value?.trim(), dins.singleOrNull(), sizes.singleOrNull())
+        val contents = lines.mapNotNull { CONTENT.find(it) }.map { it.groupValues[1].toDouble() to if (it.groupValues[2] == "G") "g" else "mL" }.filter { (n, unit) -> n >= if (unit == "g") 15 else 50 }.distinct()
+        return Label(expiry?.first, expiry?.second, lots.singleOrNull()?.groupValues?.get(1), lots.singleOrNull()?.value?.trim(), dins.singleOrNull(), if (sizes.isEmpty()) contents.singleOrNull() else sizes.singleOrNull(),
+            away.singleOrNull()?.takeIf { found.isEmpty() && it.first.year in today.year - 20..today.year + 15 })
     }
 
     /** Dates after each word for expiry in line [i]; when a line has nothing after it, the start of the next line. */

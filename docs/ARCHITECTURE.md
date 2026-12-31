@@ -39,7 +39,10 @@ add it to `Page`, give it a key in `PLAIN`, and draw it in the `when`. Notificat
    (pure Kotlin) cuts out what's beside the words, sets it straight, joins the dots and draws its rows apart; ML Kit reads that
    picture, and what it finds goes back to its place on the box. `Readers` in `ui/ScanScreen.kt` runs these steps off the main thread.
    `Layout.text` puts values stamped away from their words back with them, then `LabelText.read` finds the date. It must follow a word such as EXP, and be readable in one way only. Two frames in a row must
-   agree before `ScanSession` takes it. A date with only a month means its last day, as does day 00 in GS1.
+   agree before `ScanSession` takes it.
+   `Stamp` closes only the gaps between dots, so the loops of a 4 or 9 stay open, and draws the letters with more than one `Pen`: ML Kit takes a 9
+   for an S now and then, but seldom in every drawing. `ScanSession.vote` asks about a lot once enough readings agree. A date printed away
+   from its EXP (`Layout.away`) is only a question, `ScanState.expiryAsk`. A date with only a month means its last day, as does day 00 in GS1.
    What may be a lot goes to `ScanState.lotAsk` and becomes the lot only through `onLot(true)`; left unanswered, the form shows it in
    yellow. `ScanState.missing` decides what the camera asks for next.
 4. `ScanSession` first looks among the packages already here, then asks `SharedList`, and `Lookups.products` and `HealthCanada` only for what that doesn't have. A list that can't be
@@ -121,8 +124,7 @@ and the pages are app-common's `names/`; `cloud/Names` gives it the Firebase sig
 - `ShareWorker` puts the name on last, and only when `SharedList.check` counted the person: a correction is a suggestion, and those are anonymous.
 - Sharing anonymously takes the name off a product that had it. The service is asked what the name is on, so it never hears about
   a product shared anonymously.
-- `Usernames.on` gives names only to someone signed in, for 300 items a day; otherwise nobody's, and the page shows just the count. It's asked when
-  a product from the list has been scanned, never for a list of them.
+- The app never asks whose names are on a product (`Usernames.on`) since 0.5.1: a scan shows only how many people checked it.
 - Signing out forgets the name and the choice, so the next person starts anonymous.
 
 ## Reminders
