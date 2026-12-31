@@ -39,7 +39,9 @@ object DebugScan {
         if (bitmap == null) { Log.w("DebugScan", "No picture $name"); return }
         val readers = Readers()
         fun again(n: Int) {
-            if (n == 0) { Log.i("DebugScan", "$name: ${ScanSession.state.value}"); readers.close() }
+            // A lot takes more pictures than the rest. With that and the date found there's no need for more, and an emulator takes 5 seconds for each.
+            val got = ScanSession.state.value.let { (it.lot != null || it.lotAsk != null) && (it.expiry != null || it.expiryAsk != null) }
+            if (n == 0 || n <= 3 && got) { Log.i("DebugScan", "$name: ${ScanSession.state.value}"); readers.close() }
             else readers.read(app, InputImage.fromBitmap(bitmap, 0), { bitmap }, { Log.i("DebugScan", "$name reads: ${it.replace("\n", " | ")}") }) { again(n - 1) }
         }
         again(6)
