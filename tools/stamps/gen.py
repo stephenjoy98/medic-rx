@@ -7,10 +7,10 @@ F5='''0 01110 10001 10001 10001 10001 10001 01110|01110 10001 10011 10101 11001 
 3 11111 00010 00100 00010 00001 10001 01110|11110 00001 00001 01110 00001 00001 11110|01110 10001 00001 00110 00001 10001 01110|11111 00001 00001 01111 00001 00001 11111
 4 00010 00110 01010 10010 11111 00010 00010|00100 01000 10010 10010 11111 00010 00010|10010 10010 10010 10010 11111 00010 00010|00010 00110 01010 11111 00010 00010 00010
 5 11111 10000 11110 00001 00001 10001 01110|11111 10000 10000 11110 00001 00001 11110|11111 10000 10000 11111 00001 00001 11111
-6 00110 01000 10000 11110 10001 10001 01110|01110 10000 10000 11110 10001 10001 01110|01110 10001 10000 11110 10001 10001 01110
+6 00110 01000 10000 11110 10001 10001 01110|10000 10000 10000 11111 10001 10001 11111|11111 10000 10000 11111 10001 10001 11111|01110 10000 10000 11110 10001 10001 01110|01110 10001 10000 11110 10001 10001 01110
 7 11111 00001 00010 00100 01000 01000 01000|11111 00001 00001 00010 00100 00100 00100|11111 00001 00001 00110 01000 01000 01000|11111 10001 00001 00010 00100 00100 00100
 8 01110 10001 10001 01110 10001 10001 01110|11111 10001 10001 01110 10001 10001 11111|01110 10001 10001 01110 10001 10001 11111
-9 01110 10001 10001 01111 00001 00010 01100|01110 10001 10001 01111 00001 00001 01110|01110 10001 10001 01111 00001 00001 00110|11111 10001 10001 11111 00001 00001 00111|01110 10001 10001 01111 00001 10001 01110
+9 01110 10001 10001 01111 00001 00010 01100|01110 10001 10001 01111 00001 00001 01110|01110 10001 10001 01111 00001 00001 00110|11111 10001 10001 11111 00001 00001 00111|11111 10001 10001 11111 00001 00001 00001|11111 10001 10001 11111 00001 00001 11111|01110 10001 10001 01111 00001 10001 01110
 A 01110 10001 10001 11111 10001 10001 10001|00100 01010 10001 10001 11111 10001 10001|11111 10001 10001 11111 10001 10001 10001
 B 11110 10001 10001 11110 10001 10001 11110|11110 01001 01001 01110 01001 01001 11110
 C 01110 10001 10000 10000 10000 10001 01110|01111 10000 10000 10000 10000 10000 01111
@@ -51,16 +51,18 @@ def text(r):
     if k<.17: return f'{y}{s}{m:02d}'
     if k<.24: return f'{m:02d}{s or "/"}{y}'
     if k<.3: return r.choice([f'{y}{s}{three}',f'{three}{y}',f'{r.randint(1,31):02d}{three}{y}',f'{y}{s}{m:02d}{s}{r.randint(1,31):02d}'])
+    if k<.34: return f'{y}.{m:02d}.{r.randint(1,31):02d}'
     n=r.randint(4,10); d='0123456789'; a='ABCDEFGHJKLMNPRSTUVWXYZ'
     if k<.62: return ''.join(r.choice(d) for _ in range(n))
     if k<.92:
         t=[r.choice(d) for _ in range(n)]
         for _ in range(r.randint(1,2)): t[r.choice([0,0,1,n-1,n-1,r.randrange(n)])]=r.choice(a)
-        return ''.join(t)
+        return ''.join(t)+(f'-{r.randint(0,99):02d}' if n<9 and r.random()<.15 else '')
     return ''.join(r.choice(CH) for _ in range(n))
 def dots(r,texts):
     """Letters as dots, or lines through them; white on black."""
     sy=r.uniform(6,9); sx=sy*r.uniform(.72,1.7); rad=r.uniform(.3,.72)*min(sx,sy); gap=r.uniform(1,3.4); skew=r.uniform(-.5,.5); wave=r.uniform(0,.5); sag=r.uniform(-1,1)*.0004*r.random()
+    if r.random()<.25: sx=sy*r.uniform(.42,.8); rad=r.uniform(.5,.75)*sx; gap=r.uniform(-.15,1.3)   # tall and narrow: dots run into bars, letters into each other
     line=r.random()<.3; var={c:r.randrange(len(v)) for c,v in G.items()}
     if line: rad=r.uniform(.12,.3)*sy
     L=max(len(t) for t in texts); W=int(L*(5+gap)*sx+40); pitch=r.uniform(7.6,10)*sy
@@ -110,6 +112,13 @@ def sample(r,hard=1.):
         ink=r.uniform(0,.2) if r.random()<.75 else min(1.1,float(bg.mean())+r.uniform(.2,.5))
         if abs(ink-bg.mean())<.2: ink=0
         q=r.uniform(.45,1); g=bg*(1-m*q)+ink*m*q; grain=r.uniform(0,.05)*r.random()
+    if hard==1 and r.random()<.08:   # printed on a pattern of small dots
+        s=r.uniform(3,7)*h/50; a=r.uniform(0,3.14); u,v=xx*np.cos(a)+yy*np.sin(a),yy*np.cos(a)-xx*np.sin(a); g=g+r.uniform(.03,.16)*np.sin(u*2*np.pi/s)*np.sin(v*2*np.pi/s)
+    if hard==1 and r.random()<.12:   # shiny: a light or two on it
+        for _ in range(r.randint(1,2)):
+            a=r.uniform(-.6,.6); u,v=xx-r.uniform(x,X),yy-r.uniform(rows[me][0]-h,rows[me][1]+h); u,v=u*np.cos(a)+v*np.sin(a),v*np.cos(a)-u*np.sin(a)
+            g=g+r.uniform(.15,.7)*np.exp(-((u/h/r.uniform(.3,2.5))**2+(v/h/r.uniform(.1,.5))**2)**r.choice([1,3]))
+        g=np.clip(g,0,1.05)
     g=g+rs.randn(H,W)*grain*hard
     if r.random()<.4*hard: g+=np.asarray(Image.fromarray((rs.randn(H//8+1,W//8+1)*grain).astype(np.float32)).resize((W,H)))
     t,b=rows[me]; h=b-t; want=ts[me]
