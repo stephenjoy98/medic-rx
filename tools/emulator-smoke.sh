@@ -265,8 +265,10 @@ suite_scan() {
     expect "UPC 062600388926"
     shot 03-barcode-read 4
     tap text "Next: the rest of the box"
-    expect "Looking for 4 things"
-    expect "Next to LOT, L or BATCH"
+    # One thing at a time: the DIN, then the lot and date, then how many.
+    expect "1 of 3 · DIN"
+    expect "8 digits, on the front"
+    expect "Next to LOT, L or BATCH" not
     shot 03b-looking-for 1
     look_at date
     # A number that may be the lot is only used once the person says it is.
@@ -309,9 +311,9 @@ suite_scan() {
     expect "2028" not
     shot 09-unsure 2
     # The size and DIN are known from the first box.
-    expect "1 thing left"
+    expect "2 of 3 · Lot and expiry"
     # Not a tap on "Pick the date": the form says what's needed.
-    tap text "Check it"
+    tap text "Type it in"
     expect "never filled in with a guess"
     expect "1 box needs a look"
     # Off without a date: a tap on it must leave the form as it is.
@@ -553,6 +555,29 @@ suite_boxes() {
         if [ $box = pink ]; then expect "20 tablets"; else expect "120 tablets"; fi
         tap desc "Close"
     done
+
+    # Words in view that can't be read: yellow with what to do, then red after a while, and the date can be picked.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at blurry
+    expect "Blurry: hold still"
+    shot 10k-blurry 0
+    for i in 1 2 3 4 5; do
+        adb shell uiautomator dump /data/local/tmp/red.xml > /dev/null 2>&1
+        adb shell cat /data/local/tmp/red.xml | grep -q "Couldn't read it" && break
+        look_at blurry
+    done
+    expect "The lot can't be read"
+    expect "Couldn't read it"
+    shot 10l-red 1
+    tap text "Try again"
+    expect "Couldn't read it" not
+    tap text "Skip"
+    tap text "Pick the date"
+    expect "Year"
+    back
+    tap desc "Close"
 
     # A date that has passed is asked about, not taken: a stamped 2028 can be read as 2020.
     tap desc "Scan a package"
@@ -1152,7 +1177,11 @@ suite_shared() {
     expect "found by this one too"
     shot 94-codes 2
     tap text "Done"
+    # No DIN and no count on this box: both steps are left out.
     expect "2028-09-30"
+    tap text "There's no DIN"
+    expect "3 of 3 · Quantity"
+    tap text "Skip"
     tap text "Check it"
     tap text "Name"
     adb shell input text "Cold%sand%ssinus"

@@ -96,6 +96,25 @@ import io.github.stephenjoy98.medicrx.scan.ScanState
 import io.github.stephenjoy98.medicrx.scan.ScanStep
 import io.github.stephenjoy98.medicrx.scan.Symbology
 import java.time.LocalDate
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateRectAsState
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import io.github.stephenjoy98.common.theme.effectsSpring
+import io.github.stephenjoy98.common.theme.fastSpatialSpring
+import io.github.stephenjoy98.medicrx.scan.InView
+import io.github.stephenjoy98.medicrx.scan.Problem
+import io.github.stephenjoy98.medicrx.scan.Sight
+import io.github.stephenjoy98.medicrx.scan.Sighting
+import kotlin.math.max
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.concurrent.Executors
 
 /** ML Kit's two readers, on the phone. Made for one visit to the scanner and closed after it. */
@@ -125,18 +144,39 @@ class Readers {
             val text = runCatching { read(image, upright) }.onFailure { Log.d("Readers", "Not read: $it") }.getOrNull()
             // A box can have several codes, and the date and lot may be in any of them.
             val more = runCatching { codes(Tasks.await(barcodes.process(image))) }.getOrDefault(emptyList())
-            main.execute { ScanSession.onBarcodes(context, more); if (text != null) { onWords(text.joinToString(" || ")); ScanSession.onText(context, text) }; done() }
+            main.execute { ScanSession.onBarcodes(context, more); if (text != null) { onWords(text.first.joinToString(" || ")); ScanSession.onText(context, text.first); ScanSession.onView(context, text.second) }; done() }
         }
     }
 
     private fun codes(found: List<com.google.mlkit.vision.barcode.common.Barcode>) = found.mapNotNull { b -> KINDS[b.format]?.let { kind -> b.rawValue?.let { kind to it } } }
 
     /**
-     * The words in [image] as text for [ScanSession.onText]; and once more in another way, which changes from picture to picture: the
+     * The words in [image] as text for [ScanSession.onText], with where they are; and once more in another way, which changes from picture to picture: the
      * stamp beside "LOT" and "EXP" drawn anew, or the red of the picture. The reader takes one letter for another now and then, but
      * seldom the same in each.
      */
-    private fun read(image: InputImage, upright: () -> Bitmap): List<String> {
+    private fun read(image: InputImage, upright: () -> Bitmap): Pair<List<String>, InView> {
+        val prints = mutableListOf<Print>()
+        val texts = texts(image, upright, prints)
+        val s = ScanSession.state.value
+        val turned = image.rotationDegrees % 180 != 0
+        val w = if (turned) image.height else image.width; val h = if (turned) image.width else image.height
+        val open = s.missing.filter { it.step == s.at }
+        val seen = Layout.seen(prints).filterKeys { it.step == s.at || it !in s.missing }.mapValues { (look, p) ->
+            Sighting(p.left / w.toFloat(), p.top / h.toFloat(), p.right / w.toFloat(), p.bottom / h.toFloat(), if (look in open) problem(upright(), p) else null)
+        }
+        return texts to InView(w / h.toFloat(), seen)
+    }
+
+    /** What's wrong with the picture at [p], and as far to the right of it as a value would be. */
+    private fun problem(b: Bitmap, p: Print): Problem? {
+        val left = (p.left - p.height / 2).coerceIn(0, b.width - 1); val top = (p.top - p.height / 2).coerceIn(0, b.height - 1)
+        val right = max(p.right + p.height / 2, p.left + 8 * p.height).coerceIn(left + 1, b.width); val bottom = (p.bottom + p.height / 2).coerceIn(top + 1, b.height)
+        return Sight.problem(grey(Bitmap.createBitmap(b, left, top, right - left, bottom - top)), p.height)
+    }
+
+    /** [seen] gets the lines with their places. */
+    private fun texts(image: InputImage, upright: () -> Bitmap, seen: MutableList<Print>): List<String> {
         fun lines(i: InputImage) = Tasks.await(words.process(i)).textBlocks.flatMap { it.lines }.filter { it.boundingBox != null }
         // Lines with their places: a stamped date is often a line of its own, away from its "EXP".
         fun print(text: String, b: android.graphics.Rect, scale: Float) = Print(text, (b.left * scale).roundToInt(), (b.top * scale).roundToInt(), (b.right * scale).roundToInt(), (b.bottom * scale).roundToInt())
@@ -148,6 +188,7 @@ class Readers {
             return listOf(elements.take(n), elements.drop(n)).map { l -> print(l.joinToString(" ") { it.text }, android.graphics.Rect(l.first().boundingBox!!).apply { l.forEach { union(it.boundingBox!!) } }, scale) }
         }
         var found = lines(image); var scale = 1f
+        seen += found.map { it.print(1f) }
         val s = ScanSession.state.value
         val whole by lazy(upright)
         // One more way of reading for each picture, in turn: all of them on every picture would make the camera lag.
@@ -158,7 +199,7 @@ class Readers {
         // Dots and shade can hide even the words. In a smaller picture they're often found.
         if (found.size < 3 && Layout.words(found.flatMap { it.parts(1f) }).isEmpty()) {
             val again = lines(InputImage.fromBitmap(Bitmap.createScaledBitmap(whole, whole.width * 3 / 4, whole.height * 3 / 4, true), 0))
-            if (Layout.words(again.flatMap { it.parts(4 / 3f) }).isNotEmpty()) { found = again; scale = 4 / 3f }
+            if (Layout.words(again.flatMap { it.parts(4 / 3f) }).isNotEmpty()) { found = again; scale = 4 / 3f; seen.clear(); seen += found.map { it.print(scale) } }
         }
         val prints = found.flatMap { it.parts(scale) }
         val headings = Layout.words(prints)
@@ -224,6 +265,10 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit, onOne: (String) -> Unit 
     // The lot as it's being corrected, or null.
     var lotText by rememberSaveable { mutableStateOf<String?>(null) }
 
+    // What's read is shown with its green box for a moment before the next thing is asked for.
+    var at by remember { mutableStateOf(state.at) }
+    LaunchedEffect(state.at, state.step) { if (state.step == ScanStep.DATE && at != null && state.at != at && at !in state.skipped) delay(GOT_IT); at = state.at }
+
     val one = if (state.step == ScanStep.ONE) state.gtin else null
     LaunchedEffect(one) { if (one != null) onOne(one) }
 
@@ -240,13 +285,13 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit, onOne: (String) -> Unit 
                     Button(onClick = tapped { if (refused) openAppSettings(context) else ask.launch(Manifest.permission.CAMERA) }) { Text("Allow the camera") }
                 }
             }
-            if (allowed) Finder(state, quiet = lotText != null)
+            if (allowed) Finder(state, at, quiet = lotText != null)
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalContentColor provides if (allowed) Color.White else MaterialTheme.colorScheme.onSurface) {
                     TipIconButton(R.drawable.ic_close, "Close", onClose)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         if (allowed) Text(when (state.step) {
-                            ScanStep.BARCODE -> "1 of 2 · Barcode"; ScanStep.CODES -> "All the codes"; ScanStep.ONE -> "The new barcode"; ScanStep.DATE -> "2 of 2 · The rest of the box"
+                            ScanStep.BARCODE -> "Barcode"; ScanStep.CODES -> "All the codes"; ScanStep.ONE -> "The new barcode"; ScanStep.DATE -> "The rest of the box"
                         }, style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 14.dp, vertical = 7.dp))
                     }
@@ -268,9 +313,9 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit, onOne: (String) -> Unit 
                     }
                     state.privateLabel -> PrivateCard(onDin = { ScanSession.onDin(it); ScanSession.toDate() }, onRead = ScanSession::toDate, onType = { typeAll() })
                     state.step == ScanStep.CODES -> CodesCard(state, onType = { typeAll() })
-                    state.step == ScanStep.DATE && state.expiryAsk != null -> ExpiryCard(state)
-                    state.step == ScanStep.DATE && state.lotAsk != null -> LotCard(state, lotText) { lotText = it }
-                    state.step == ScanStep.DATE -> BoxCard(state, onPick = { pickDate = true }, onCheck = { check() })
+                    state.step == ScanStep.DATE && state.expiryAsk != null && at != 1 -> ExpiryCard(state)
+                    state.step == ScanStep.DATE && state.lotAsk != null && at != 1 -> LotCard(state, lotText) { lotText = it }
+                    state.step == ScanStep.DATE -> BoxCard(state, at, onNext = { at = state.at }, onDin = { typeDin = true }, onPick = { pickDate = true }, onCheck = { check() })
                     else -> BarcodeCard(state, onNext = { if (state.expiry != null) check() else ScanSession.toDate() }, onType = { typeAll() }, onDin = { typeDin = true })
                 }
             }
@@ -279,8 +324,7 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit, onOne: (String) -> Unit 
     if (typeDin) DinDialog(onDismiss = { typeDin = false }) { typeDin = false; ScanSession.onDin(it); ScanSession.toDate() }
     if (pickDate) ExpiryDialog(state.expiry, { pickDate = false }) { d, noDay ->
         pickDate = false
-        Drafts.current.value = ScanSession.draft().let { it.copy(expiry = d, from = if (noDay) it.from + (From.EXPIRY to NO_DAY) else if (d == it.expiry) it.from else it.from - From.EXPIRY) }
-        onForm()
+        ScanSession.onPicked(d, noDay)
     }
 }
 
@@ -302,11 +346,13 @@ private fun CameraView(onCamera: (Camera?) -> Unit) {
         val main = ContextCompat.getMainExecutor(context)
         var gone = false
         var provider: ProcessCameraProvider? = null
-        val preview = Preview.Builder().build().apply { surfaceProvider = view.surfaceProvider }
+        // The same shape as the pictures that are read, or the boxes would be drawn beside the words.
+        val wide = ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY).build()
+        val preview = Preview.Builder().setResolutionSelector(wide).build().apply { surfaceProvider = view.surfaceProvider }
         // Small print needs more than the usual 640 x 480.
         val size = ResolutionSelector.Builder().setResolutionStrategy(ResolutionStrategy(Size(1920, 1080), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build()
         val analysis = ImageAnalysis.Builder().setResolutionSelector(size).build()
-        analysis.setAnalyzer(executor) { frame -> read(context, readers, frame) }
+        analysis.setAnalyzer(executor) { frame -> if (shownInstead.value != null) frame.close() else read(context, readers, frame) }
         ProcessCameraProvider.getInstance(context).also { future ->
             future.addListener({
                 if (gone) return@addListener
@@ -326,6 +372,69 @@ private fun CameraView(onCamera: (Camera?) -> Unit) {
         }
     }
     AndroidView({ view }, Modifier.fillMaxSize())
+    val instead by shownInstead.collectAsStateWithLifecycle()
+    instead?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    DisposableEffect(Unit) { onDispose { shownInstead.value = null } }
+}
+
+/** A picture in place of the camera's, for the smoke test (the debug build's DebugScan): an emulator has nothing to point a camera at. */
+internal val shownInstead = MutableStateFlow<Bitmap?>(null)
+
+/** How long something stays green before the next thing is asked for, in ms. */
+private const val GOT_IT = 1300L
+
+private val GREEN = Color(0xFF34C759)
+private val YELLOW = Color(0xFFFFC233)
+private val RED = Color(0xFFFF5A4F)
+
+/** Boxes on the words for step [at] in the camera's picture: green when they're being read, yellow when something is in the way, red when it's no use. */
+@Composable
+private fun Boxes(s: ScanState, at: Int) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val view = s.view ?: return@BoxWithConstraints
+    val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
+    // The picture fills the room and is cut off on two sides, as PreviewView does it.
+    val high = max(h, w / view.shape); val wide = high * view.shape
+    val room = with(LocalDensity.current) { 7.dp.toPx() }
+    for (look in Look.entries) if (look.step == at) key(look) {
+        val seen = view.seen[look]
+        val last = remember { mutableStateOf<Rect?>(null) }
+        val now = seen?.let { Rect((w - wide) / 2 + it.left * wide - room, (h - high) / 2 + it.top * high - room, (w - wide) / 2 + it.right * wide + room, (h - high) / 2 + it.bottom * high + room) }
+        SideEffect { if (now != null) last.value = now }
+        val rect = now ?: last.value
+        if (rect != null) {
+            val place by animateRectAsState(rect, fastSpatialSpring(), label = "place")
+            val tone by animateColorAsState(tone(s, look), effectsSpring(), label = "tone")
+            val shown by animateFloatAsState(if (seen != null) 1f else 0f, effectsSpring(), label = "shown")
+            Canvas(Modifier.fillMaxSize()) {
+                val round = CornerRadius(9.dp.toPx())
+                drawRoundRect(tone.copy(alpha = 0.27f * shown), place.topLeft, place.size, round, style = Stroke(9.dp.toPx()))
+                drawRoundRect(tone.copy(alpha = shown), place.topLeft, place.size, round, style = Stroke(3.dp.toPx()))
+            }
+        }
+    }
+}
+
+private fun tone(s: ScanState, look: Look) = when { look !in s.missing || look == Look.LOT && s.lotAsk != null || look == Look.EXPIRY && s.expiryAsk != null -> GREEN; look in s.failed -> RED; s.view?.seen?.get(look)?.problem != null -> YELLOW; else -> GREEN }
+
+/** What the boxes say, in words and with an icon, as not everyone can tell the colours apart. */
+@Composable
+private fun Tag(s: ScanState, at: Int, modifier: Modifier) {
+    val looks = Look.entries.filter { it.step == at }
+    val problem = looks.filter { it in s.missing }.firstNotNullOfOrNull { s.view?.seen?.get(it)?.problem }
+    val read = looks.filter { it !in s.missing }.mapNotNull {
+        when (it) { Look.DIN -> "DIN ${s.din}"; Look.LOT -> "Lot ${s.lot}"; Look.EXPIRY -> s.expiry?.let { d -> showDate(d) }; Look.SIZE -> s.size?.let { (n, unit) -> Amounts.show(n, unit) } }
+    }
+    val (tone, icon, text) = when {
+        looks.none { it in s.missing } && read.isNotEmpty() -> Triple(GREEN, R.drawable.ic_check_circle, read.joinToString(" · "))
+        looks.any { it in s.failed } -> Triple(RED, R.drawable.ic_error, "Couldn't read it")
+        problem != null -> Triple(YELLOW, R.drawable.ic_document_scanner, problem.help)
+        else -> return
+    }
+    val colour by animateColorAsState(tone, effectsSpring(), label = "tag")
+    Row(modifier.clip(RoundedCornerShape(18.dp)).background(colour).padding(horizontal = 14.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+        MaterialIcon(icon, null, Modifier.size(18.dp), Color(0xFF111111))
+        Text(text, color = Color(0xFF111111), style = MaterialTheme.typography.titleSmall)
+    }
 }
 
 @androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
@@ -344,7 +453,7 @@ private fun upright(frame: ImageProxy): Bitmap {
 
 /** Dims all but the middle, and says what to point at. */
 @Composable
-private fun Finder(s: ScanState, quiet: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun Finder(s: ScanState, at: Int?, quiet: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val step = s.step
     val w = minOf(maxWidth - 88.dp, 420.dp)
     // Below the page's title (8 + 48 dp under the status bar) and the words above the frame, also when a long card leaves the camera little room.
@@ -362,18 +471,30 @@ private fun Finder(s: ScanState, quiet: Boolean) = BoxWithConstraints(Modifier.f
         }
         clipPath(gap, ClipOp.Difference) { drawPath(path, Color.White, style = Stroke(4.dp.toPx())) }
     }
+    if (step == ScanStep.DATE && at != null) {
+        Boxes(s, at)
+        if (!quiet && !asking(s, at)) Box(Modifier.fillMaxWidth().offset(y = top + h - 52.dp), contentAlignment = Alignment.TopCenter) { Tag(s, at, Modifier) }
+    }
     // While something is typed there's little room, and nothing to do for the camera.
     if (!quiet) Text(
         when {
             step == ScanStep.BARCODE || step == ScanStep.ONE -> "Point at the barcode on the box"
             step == ScanStep.CODES -> "Turn the box: show every side"
-            s.lotAsk != null || s.expiryAsk != null -> "Hold on, one question"
-            s.missing.size == Look.entries.size -> "Point at any of these, in any order"
-            else -> s.missing.firstOrNull()?.hint ?: "That's everything"
+            asking(s, at) -> "Hold on, one question"
+            at == null -> if (s.missing.isEmpty()) "That's everything" else "That's all there is to look for"
+            at != s.at -> "Got it"
+            else -> s.failed.firstOrNull()?.failed ?: when (at) {
+                1 -> "First, the DIN"
+                2 -> if (Look.EXPIRY !in s.missing) "Now the lot number" else if (Look.LOT !in s.missing) "Now the expiry date" else "Now the lot and expiry date"
+                else -> "Last, how many are in it"
+            }
         }, color = Color.White, textAlign = TextAlign.Center,
         style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).offset(y = top - 44.dp),
     )
 }
+
+/** Whether a card with a question is open. What's seen for the lot and date is only asked about when it's their turn. */
+private fun asking(s: ScanState, at: Int?) = at != 1 && (s.lotAsk != null || s.expiryAsk != null)
 
 @Composable
 private fun Title(text: String) = Text(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 6.dp))
@@ -463,26 +584,28 @@ private fun CodesCard(s: ScanState, onType: () -> Unit) {
 @Composable
 private fun Tick() = MaterialIcon(R.drawable.ic_check_circle, "Read", Modifier.size(26.dp), if (Mark.SOON.color.red > 0.8f) Color(0xFF7FD18B) else Color(0xFF2E7D32))
 
-/** What the camera looks for: where each is printed until it's read, then what was read. */
+/**
+ * One step at a time: what the camera looks for now, what was read, and dimmed what's still to come. [at] is the step that's shown, which
+ * stays a moment after it's done; [onNext] doesn't wait for that.
+ */
 @Composable
-private fun BoxCard(s: ScanState, onPick: () -> Unit, onCheck: () -> Unit) {
-    val n = s.missing.size
-    Title(when (n) { 0 -> "Read from the box"; Look.entries.size -> "Looking for $n things"; 1 -> "1 thing left"; else -> "$n things left" })
+private fun BoxCard(s: ScanState, at: Int?, onNext: () -> Unit, onDin: () -> Unit, onPick: () -> Unit, onCheck: () -> Unit) {
+    Title(when (at) { 1 -> "1 of 3 · DIN"; 2 -> "2 of 3 · Lot and expiry"; 3 -> "3 of 3 · Quantity"; else -> "Read from the box" })
+    /** Not read yet: its turn, given up on, later, or left out. */
+    @Composable
+    fun Open(look: Look, icon: Int, title: String, where: String) = when {
+        look in s.failed -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SettingRow(icon, title, "Couldn't read it") }
+            MaterialIcon(R.drawable.ic_error, "Couldn't read it", Modifier.size(26.dp), MaterialTheme.colorScheme.error)
+            Spacer(Modifier.width(14.dp))
+        }
+        look.step == at -> Wanted(icon, title, where)
+        look.step in s.skipped || at == null -> Box(Modifier.alpha(0.6f)) { SettingRow(icon, title, "Not read") }
+        else -> Box(Modifier.alpha(0.45f)) { SettingRow(icon, title, if (look.step == (at ?: 0) + 1) "Next" else "Last") }
+    }
     val rows = listOf<@Composable () -> Unit>(
         {
-            if (s.expiry == null) Wanted(R.drawable.ic_event, "Expiry date", "Next to EXP, often on the end flap")
-            else Found(R.drawable.ic_event, showDate(s.expiry), s.expiryText?.let { "Printed as “$it”" } ?: "From the barcode", onAgain = ScanSession::forgetDate)
-        },
-        {
-            val twin = s.twin
-            val listed = s.listed?.facts
-            if (s.size == null && twin == null && listed?.size != null) Found(R.drawable.ic_inventory_2, Amounts.show(listed.size, listed.unit), "From the MedicRx list")
-            else if (s.size == null && twin != null) Found(R.drawable.ic_inventory_2, Amounts.show(twin.size, twin.unit), "From your other package")
-            else if (s.size == null) Wanted(R.drawable.ic_inventory_2, "How many are in it", "On the front, like “80 tablets” or “350 mL”")
-            else Found(R.drawable.ic_inventory_2, Amounts.show(s.size.first, s.size.second), "In the package")
-        },
-        {
-            if (s.din == null) Wanted(R.drawable.ic_health_and_safety, "DIN", "8 digits, on the front")
+            if (s.din == null) Open(Look.DIN, R.drawable.ic_health_and_safety, "DIN", "8 digits, on the front")
             else Found(R.drawable.ic_health_and_safety, "DIN ${s.din}", when {
                 s.lookingUpDin -> "Asking Health Canada…"
                 s.drug != null -> (listOf(s.drug.brand) + s.drug.ingredients).joinToString(" · ")
@@ -491,16 +614,36 @@ private fun BoxCard(s: ScanState, onPick: () -> Unit, onCheck: () -> Unit) {
                 else -> s.dinNote
             }, busy = s.lookingUpDin, ok = s.dinNote == null)
         },
-        { if (s.lot == null) Wanted(R.drawable.ic_tag, "Lot", "Next to LOT, L or BATCH") else Found(R.drawable.ic_tag, "Lot ${s.lot}", if (s.lotFromBarcode) "From the barcode" else if (s.lotTyped) "You typed it in" else "You said it's right") },
+        { if (s.lot == null) Open(Look.LOT, R.drawable.ic_tag, "Lot", "Next to LOT, L or BATCH") else Found(R.drawable.ic_tag, "Lot ${s.lot}", if (s.lotFromBarcode) "From the barcode" else if (s.lotTyped) "You typed it in" else "You said it's right") },
+        {
+            if (s.expiry == null) Open(Look.EXPIRY, R.drawable.ic_event, "Expiry date", "Next to EXP, often on the end flap")
+            else Found(R.drawable.ic_event, showDate(s.expiry), s.expiryText?.let { "Printed as “$it”" } ?: if (s.picked != null) "You picked it" else "From the barcode", onAgain = ScanSession::forgetDate)
+        },
+        {
+            val twin = s.twin
+            val listed = s.listed?.facts
+            if (s.size == null && twin == null && listed?.size != null) Found(R.drawable.ic_inventory_2, Amounts.show(listed.size, listed.unit), "From the MedicRx list")
+            else if (s.size == null && twin != null) Found(R.drawable.ic_inventory_2, Amounts.show(twin.size, twin.unit), "From your other package")
+            else if (s.size == null) Open(Look.SIZE, R.drawable.ic_inventory_2, "Quantity", "On the front, like “80 tablets” or “350 mL”")
+            else Found(R.drawable.ic_inventory_2, Amounts.show(s.size.first, s.size.second), "In the package")
+        },
     )
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         rows.forEachIndexed { i, r -> Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = tileShape(i, rows.size, 24.dp), modifier = Modifier.fillMaxWidth()) { r() } }
     }
     Spacer(Modifier.height(6.dp))
-    // What the camera can't read is picked here, or typed on the next page.
-    if (n == 0) Button(onClick = tapped(onClick = onCheck), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Check it") }
-    else if (s.expiry == null) Two("Pick the date", null, onPick, "Check it", null, true, onCheck)
-    else Two("Type it in", null, onCheck, "Check it", null, true, onCheck)
+    val wide = Modifier.fillMaxWidth().padding(top = 8.dp)
+    when {
+        at != null && at != s.at -> FilledTonalButton(onClick = tapped { onNext() }, modifier = wide) { Text(when (s.at) { 2 -> "Next: lot and expiry"; 3 -> "Next: quantity"; else -> "Done" }) }
+        at == null -> if (s.expiry == null) Two("Pick the date", R.drawable.ic_event, { onPick() }, "Check it", null, true) { onCheck() } else Button(onClick = tapped { onCheck() }, modifier = wide) { Text("Check it") }
+        s.failed.isNotEmpty() -> {
+            if (Look.EXPIRY in s.failed) Two("Try again", R.drawable.ic_refresh, { ScanSession.tryAgain() }, "Pick the date", R.drawable.ic_event, true) { onPick() }
+            else Two("Try again", R.drawable.ic_refresh, { ScanSession.tryAgain() }, "Type it in", null, true) { if (at == 1) onDin() else onCheck() }
+            TextButton(onClick = tapped { ScanSession.skip() }, modifier = Modifier.fillMaxWidth()) { Text("Skip") }
+        }
+        at == 1 -> Two("There's no DIN", null, { ScanSession.skip() }, "Type it in", null, true) { onDin() }
+        else -> Two("Skip", null, { ScanSession.skip() }, "Type it in", null, true) { onCheck() }
+    }
 }
 
 /** "Is this the expiry date?" For a date that isn't next to its "EXP": never taken by itself. */

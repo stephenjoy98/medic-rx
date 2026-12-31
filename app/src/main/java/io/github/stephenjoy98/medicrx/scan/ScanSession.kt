@@ -19,6 +19,7 @@ import io.github.stephenjoy98.medicrx.store.Meds
 import io.github.stephenjoy98.medicrx.store.Pictures
 import io.github.stephenjoy98.medicrx.ui.Draft
 import io.github.stephenjoy98.medicrx.ui.From
+import io.github.stephenjoy98.medicrx.ui.NO_DAY
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,9 +48,9 @@ enum class ScanStep {
 /** A code found on the box and what it held. [ask] is a product number that may be this product's: only [taken] if the person says so. */
 data class BoxCode(val key: String, val title: String, val held: String, val useful: Boolean, val ask: String? = null, val taken: Boolean = false)
 
-/** What the camera looks for once the barcode is read, and what to point it at. */
-enum class Look(val hint: String) {
-    EXPIRY("Now the side with the expiry date"), SIZE("Now the side that says how many"), DIN("Now the side with the DIN"), LOT("Now the lot number")
+/** What the camera looks for once the barcode is read, in this order; [step] 1, 2 or 3 is when, as a lot and date are printed together. */
+enum class Look(val step: Int, val failed: String) {
+    DIN(1, "The DIN can't be read"), LOT(2, "The lot can't be read"), EXPIRY(2, "The expiry date can't be read"), SIZE(3, "The quantity can't be read")
 }
 
 /** All that's known so far about the package in front of the camera. */
@@ -92,6 +93,14 @@ data class ScanState(
     val notLot: Set<String> = emptySet(),
     /** How many the box says there are, with their unit. */
     val size: Pair<Double, String>? = null,
+    /** The person picked [expiry] in the calendar; true when the box has no day. */
+    val picked: Boolean? = null,
+    /** What the last picture showed. */
+    val view: InView? = null,
+    /** In view for [ScanSession.PATIENCE] and still not read. */
+    val failed: Set<Look> = emptySet(),
+    /** The steps the person left out: no DIN on the box, or nothing that can be read. */
+    val skipped: Set<Int> = emptySet(),
 ) {
     /** The earlier package, if it has the same barcode: then it's the same size too. A DIN is the medicine, not the package. */
     val twin: MedPackage? get() = known?.takeIf { gtin != null && it.hasCode(gtin) }
@@ -100,6 +109,9 @@ data class ScanState(
     val missing: List<Look> get() = Look.entries.filter {
         when (it) { Look.EXPIRY -> expiry == null; Look.SIZE -> size == null && twin == null && listed?.facts?.size == null; Look.DIN -> din == null; Look.LOT -> lot == null }
     }
+    /** The step the scan is at: 1 to 3, or null when there's nothing left to look for. */
+    val at: Int? get() = missing.map { it.step }.filter { it !in skipped }.minOrNull()
+
     val name: String? get() = known?.name ?: listed?.facts?.name ?: product?.title ?: drug?.brand
 }
 
@@ -114,6 +126,13 @@ object ScanSession {
 
     /** How often each lot was read. A picture counts for 1, shared by the ways it was read. */
     private val lots = LotVote()
+
+    /** For how long each thing has been in view without being read, in ms, and when the last picture came. */
+    private val tried = mutableMapOf<Look, Long>()
+    private var last = 0L
+
+    /** How long to try before saying that something can't be read, in ms. */
+    const val PATIENCE = 6000L
 
     fun reset() {
         scope.coroutineContext.cancelChildren()
@@ -269,7 +288,7 @@ object ScanSession {
         }
     }
 
-    private fun forgetLabel() { lastLabel = Label(); lots.clear(); unknown = 0 }
+    private fun forgetLabel() { lastLabel = Label(); lots.clear(); tried.clear(); unknown = 0 }
 
     /** The lot to ask about and how it's printed, once enough pictures agree ([LotVote]). */
     private fun vote(read: List<Label>): Pair<String, String>? =
@@ -301,6 +320,32 @@ object ScanSession {
         Haptics.play(context, if (expiry != null || ask != null || maybe != null) Haptic.CONFIRM else Haptic.TAP)
         if (din != null) onDin(din)
     }
+
+    /**
+     * What one picture showed, after [onText] had its words. Something of this step that stays in view without being read is given up on
+     * after a while; if it's read later after all, that counts.
+     */
+    fun onView(context: Context, view: InView) {
+        val s = state.value
+        if (s.step != ScanStep.DATE) return
+        val now = System.nanoTime() / 1_000_000
+        // A slow picture isn't a long try.
+        val since = (now - last).coerceIn(0, 1000); last = now
+        val open = s.missing.filter { it.step == s.at && !(it == Look.LOT && s.lotAsk != null) && !(it == Look.EXPIRY && s.expiryAsk != null) }
+        for (l in open) if (l in view.seen) tried.merge(l, since, Long::plus)
+        val failed = open.filter { (tried[it] ?: 0) >= PATIENCE }.toSet()
+        if ((failed - s.failed).isNotEmpty()) Haptics.play(context, Haptic.REJECT)
+        state.update { it.copy(view = view, failed = failed) }
+    }
+
+    /** Another go at what couldn't be read. */
+    fun tryAgain() { forgetLabel(); state.update { it.copy(failed = emptySet()) } }
+
+    /** Leaves out the step the scan is at. */
+    fun skip() { tried.clear(); state.update { s -> s.copy(skipped = s.skipped + listOfNotNull(s.at), failed = emptySet()) } }
+
+    /** The date as the person picked it in the calendar. */
+    fun onPicked(date: LocalDate, noDay: Boolean) = state.update { it.copy(expiry = date, expiryText = null, expiryAsk = null, picked = noDay, failed = it.failed - Look.EXPIRY) }
 
     /** The answer to "Is this the expiry date?" */
     fun onExpiry(yes: Boolean) = state.update { s ->
@@ -336,7 +381,7 @@ object ScanSession {
     }
 
     /** Takes another look for the date. */
-    fun forgetDate() { forgetLabel(); state.update { it.copy(expiry = null, expiryText = null, notExpiry = emptySet()) } }
+    fun forgetDate() { forgetLabel(); state.update { it.copy(expiry = null, expiryText = null, picked = null, notExpiry = emptySet()) } }
 
     fun toDate() { forgetLabel(); state.update { it.copy(step = ScanStep.DATE, privateLabel = false) } }
 
@@ -352,7 +397,7 @@ object ScanSession {
         val twin = s.twin
         val size = pick(From.SIZE, s.size?.first to BOX, twin?.size to EARLIER, s.listed?.facts?.size to LIST, s.product?.size to BARCODE)
         if (s.din != null && s.din == s.listed?.facts?.din) from[From.DIN] = LIST
-        if (s.expiry != null) from[From.EXPIRY] = s.expiryText?.let { "Read from the box: $it" } ?: BARCODE
+        if (s.expiry != null && s.picked != false) from[From.EXPIRY] = if (s.picked == true) NO_DAY else s.expiryText?.let { "Read from the box: $it" } ?: BARCODE
         val shown = size?.let(Amounts::show).orEmpty()
         return Draft(
             scanned = true, name = name.orEmpty(), ingredients = ingredients.orEmpty(), din = s.din.orEmpty(),

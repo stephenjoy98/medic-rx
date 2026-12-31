@@ -8,8 +8,8 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
 ## Features
 
 - **Scan a package**: the barcode says what it is (UPC-A, UPC-E, EAN-13, EAN-8, Code 128 and Data Matrix), then the camera
-  reads the expiry date, how many there are, the DIN and the lot from the box, in any order, and says where each is printed. It
-  asks before it takes a number for the lot, and a tap corrects a misread one. A GS1 Data Matrix gives the expiry date and lot by itself.
+  reads one thing at a time: the DIN, then the lot and expiry date, then how many there are. A box on the words is green while
+  they're read, yellow when something is in the way ("Blurry: hold still"), and red when they can't be read. It asks before it takes a number for the lot, and a tap corrects a misread one. A GS1 Data Matrix gives the expiry date and lot by itself.
 - **Check before saving**: each value says where it came from. Nothing is saved until you tap Save, and an expiry date that
   could be read two ways ("03/04/2028") is left for you to pick. Boxes that need a look are yellow.
 - **The MedicRx list**: products other people have checked against their box are filled in at once. Signed in, what you check

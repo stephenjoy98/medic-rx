@@ -45,7 +45,11 @@ add it to `Page`, give it a key in `PLAIN`, and draw it in the `when`. Notificat
    picture is also read by its red alone: pink on purple has no contrast without its colour. `LotVote` asks about a lot once enough readings agree. A date printed away
    from its EXP (`Layout.away`) is only a question, `ScanState.expiryAsk`. A date with only a month means its last day, as does day 00 in GS1.
    What may be a lot goes to `ScanState.lotAsk` and becomes the lot only through `onLot(true)`; left unanswered, the form shows it in
-   yellow. `ScanState.missing` decides what the camera asks for next.
+   yellow. `ScanState.at` is the step the scan is at (`Look.step`: DIN, lot and date, quantity); a question about
+   the lot or date waits for its step.
+   `Layout.seen` says where the words for each thing are, and `Sight.problem` what's in the way of reading them (dark, small, glare, blurred).
+   `ScanSession.onView` gets both for each picture and gives up on something (`ScanState.failed`) once it has been in view for `PATIENCE`. `Boxes` in
+   `ui/ScanScreen.kt` draws them over the camera, which works because the preview and the pictures have the same shape.
 4. `ScanSession` first looks among the packages already here, then asks `SharedList`, and `Lookups.products` and `HealthCanada` only for what that doesn't have. A list that can't be
    reached is passed over without a word.
    While the words are read, every barcode in view is too (`ScanSession.onBarcodes`): one for the same product gives the date and lot. A maker's

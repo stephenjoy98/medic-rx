@@ -2,7 +2,10 @@ package io.github.stephenjoy98.medicrx.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.util.Log
 import com.google.mlkit.vision.common.InputImage
 import io.github.stephenjoy98.medicrx.cloud.SharedList
@@ -35,8 +38,13 @@ object DebugScan {
         intent.getStringExtra("image_search")?.let { ImageSearch.api = it }
         intent.getStringExtra("releases")?.let { Updater.releases = it }
         val name = intent.getStringExtra("scan_image") ?: return
-        val bitmap = BitmapFactory.decodeFile(File(app.filesDir, name).path)
-        if (bitmap == null) { Log.w("DebugScan", "No picture $name"); return }
+        val read = BitmapFactory.decodeFile(File(app.filesDir, name).path)
+        if (read == null) { Log.w("DebugScan", "No picture $name"); return }
+        // As tall as a phone's picture, so all of it is in view and the boxes can be seen on it.
+        val bitmap = Bitmap.createBitmap(read.width, maxOf(read.height, read.width * 5 / 4), Bitmap.Config.ARGB_8888).also { b ->
+            Canvas(b).apply { drawColor(Color.rgb(58, 52, 46)); drawBitmap(read, 0f, (b.height - read.height) * 0.58f, null) }
+        }
+        shownInstead.value = bitmap
         val readers = Readers()
         fun again(n: Int) {
             // A lot takes more pictures than the rest. With that and the date found there's no need for more, and an emulator takes 5 seconds for each.
