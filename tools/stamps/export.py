@@ -41,6 +41,12 @@ def text(letters, scores):
         before = i
     return ''.join(a for a, _ in out), min((s for _, s in out), default=0.)
 
+def doubt(letters, scores):
+    """How likely a Q still is where a 0 was read, or a 0 where a Q was: the highest at any of those columns, 0 to 1."""
+    if 'Q' not in letters: return 0.
+    q = np.exp(scores - scores.max(0)); q /= q.sum(0); best = q.argmax(0); a, b = letters.index('0') + 1, letters.index('Q') + 1
+    return float(max((q[j][best == i].max() for i, j in ((a, b), (b, a)) if (best == i).any()), default=0.))
+
 if __name__ == '__main__':
     import torch, torch.nn as nn
     from gen import CH, sample

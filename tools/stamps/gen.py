@@ -59,6 +59,7 @@ def text(r):
     if k<.92:
         t=[r.choice(d) for _ in range(n)]
         for _ in range(r.randint(1,2)): t[r.choice([0,0,1,n-1,n-1,r.randrange(n)])]=r.choice(a)
+        if r.random()<.3: t[r.choice([0,n-1,r.randrange(n)])]='Q'   # far more often than on real boxes, or it's taken for a 0
         return ''.join(t)+(f'-{r.randint(0,99):02d}' if n<9 and r.random()<.15 else '')
     return ''.join(r.choice(CH) for _ in range(n))
 def dots(r,texts):

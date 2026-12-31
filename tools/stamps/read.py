@@ -6,7 +6,8 @@ nothing but numpy arrays and says each step.
 import calendar, math, re
 import numpy as np, torch
 from PIL import Image
-from gen import norm
+from export import doubt
+from gen import CH, norm
 from net import decode
 
 HEAD = re.compile(r'^(?:EXP(?:IRY|IRES|IRATION|IRE)?(?:\s+DATE)?|USE\s+BY|BEST\s+BEFORE|LOT|BATCH|\(L\))(?:\s*(?:NO|NUMBER|#|DATE))?[\s.:#]*$')
@@ -101,14 +102,20 @@ def rows(g, x0, y0, wide, half, lean, high, again=True):
 
 # How each row is cut out: paper above and below, and left and right, as parts of its height.
 CUTS = ((.12, .12, .2), (.02, .2, .1), (.22, .04, .3), (.28, .28, .4), (.0, .0, .15))
+# A lot where a 0 could be a Q, or a Q a 0, isn't sure from this on: the mean over the cuts of export.doubt. Picked on made-up lines, where it
+# stops 83 in 100 of those mistakes and 10 in 100 of the right lots with a 0. A date has no Q.
+Q_OR_0 = .01
+letters = CH
 def look(net, row):
     """One row read in five cuts: (text, how sure). Sure is the mean over all cuts of how sure those with this text were of their least sure letter."""
-    _, p, a, b, l, r, _ = row; n = b - a; got = {}
+    _, p, a, b, l, r, _ = row; n = b - a; got = {}; q_or_0 = {}
     for up, down, side in CUTS:
         c = p[max(0, int(a - up * n)):int(b + down * n) + 1, max(0, int(l - side * n)):int(r + side * n)]
-        with torch.no_grad(): t, q = decode(net(torch.from_numpy(norm(c))[None, None])[0])
+        with torch.no_grad(): o = net(torch.from_numpy(norm(c))[None, None])[0]
+        t, q = decode(o); q_or_0.setdefault(t, []).append(doubt(letters, o.numpy()))
         got[t] = got.get(t, 0) + q / len(CUTS)
-    return max(got.items(), key=lambda v: v[1])
+    t, q = max(got.items(), key=lambda v: v[1])
+    return t, min(q, .5) if lot(t) and np.mean(q_or_0[t]) > Q_OR_0 else q
 
 def upright(g, words):
     """The picture and its words turned so that "LOT" and "EXP" stand upright, when they're printed sideways."""
