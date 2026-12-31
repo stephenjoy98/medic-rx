@@ -375,7 +375,7 @@ private fun CameraView(onCamera: (Camera?) -> Unit) {
     AndroidView({ view }, Modifier.fillMaxSize())
     val instead by shownInstead.collectAsStateWithLifecycle()
     instead?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-    DisposableEffect(Unit) { onDispose { shownInstead.value = null } }
+    DisposableEffect(Unit) { onDispose { shownInstead.value = null; ScanSession.onAway() } }
 }
 
 /** A picture in place of the camera's, for the smoke test (the debug build's DebugScan): an emulator has nothing to point a camera at. */

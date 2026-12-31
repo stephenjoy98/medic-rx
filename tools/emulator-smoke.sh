@@ -324,7 +324,9 @@ suite_scan() {
     tap text "Discard"
     sleep 1
 
-    # A pharmacy's label: nothing of it may be shown or kept.
+    # The date can be read two ways, so it's given up on, and can be picked.
+    look_at unsure
+    expect "The expiry date can't be read"
     # Year, month, a swipe to the next month, and no day.
     local next=$(($(date +%Y) + 1))
     tap text "Pick the date"
@@ -344,6 +346,10 @@ suite_scan() {
     shot 10d2-last-day 1
     tap text "OK"
     expect "$next-10-31"
+    # Picked, and the scan goes on: nothing is left to look for.
+    expect "That's everything"
+    tap text "Check it"
+    expect "$next-10-31"
     expect "the last day of the month"
     shot 10e-no-day 1
     tap desc "Close"
@@ -351,6 +357,7 @@ suite_scan() {
     sleep 1
     tap desc "Close"
 
+    # A pharmacy's label: nothing of it may be shown or kept.
     tap desc "Scan a package"
     look_at pharmacy
     expect "This is a pharmacy label"
@@ -1401,6 +1408,7 @@ suite_names() {
     look_at date
     tap text "Yes, that's it"
     tap text "Check it"
+    expect "New package"
     adb shell input swipe 540 1700 540 500 300
     adb shell input swipe 540 1700 540 500 300
     expect "Nobody sees that it was you."

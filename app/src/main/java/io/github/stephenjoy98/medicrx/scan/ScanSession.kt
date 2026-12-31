@@ -338,6 +338,9 @@ object ScanSession {
         state.update { it.copy(view = view, failed = failed) }
     }
 
+    /** The camera is closed, as another page is open: what it saw last isn't in view any more when the person comes back. */
+    fun onAway() = state.update { it.copy(view = null) }
+
     /** Another go at what couldn't be read. */
     fun tryAgain() { forgetLabel(); state.update { it.copy(failed = emptySet()) } }
 
