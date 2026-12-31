@@ -1,0 +1,5 @@
+private/
+*.pt
+*.png
+__pycache__/
+*.log
