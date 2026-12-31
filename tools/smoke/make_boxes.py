@@ -205,3 +205,23 @@ img.paste(Image.open(qr).convert("RGB"), (600, 40))
 carton = barcode.get("itf", "1" + "0" + NEW[:-1] + str(-sum(int(c) * (3 if i % 2 == 0 else 1) for i, c in enumerate("10" + NEW[:-1])) % 10), writer=ImageWriter()).render({"module_width": 0.25, "module_height": 14, "write_text": False, "quiet_zone": 8})
 img.paste(carton.convert("RGB"), ((1080 - carton.width) // 2, 500))
 img.save(HERE / "codes.png", optimize=True)
+
+
+# Several Data Matrix codes on one box: the maker's own, which means nothing here, and one with the date and lot.
+def codes(name, *what, upc=None):
+    img = Image.new("RGB", (1080, 720), "white")
+    d = ImageDraw.Draw(img)
+    for i, text in enumerate(what):
+        for y, row in enumerate(DataMatrix(text).matrix):
+            for x, on in enumerate(row):
+                if on:
+                    d.rectangle([120 + i * 480 + x * 11, 60 + y * 11, 130 + i * 480 + x * 11, 70 + y * 11], fill="black")
+    if upc:
+        bars = barcode.get("upca", upc, writer=ImageWriter()).render({"module_width": 0.3, "module_height": 14, "write_text": False, "quiet_zone": 8})
+        img.paste(bars.convert("RGB"), ((1080 - bars.width) // 2, 440))
+    img.save(HERE / f"{name}.png", optimize=True)
+
+
+OWN, DATED = "911Q0427", "\x1d0100062600388926172809301012K47B"
+codes("matrices", OWN, DATED)
+codes("own", OWN, "77A1", upc="06260038892")

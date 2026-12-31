@@ -17,6 +17,8 @@ Everything that changes in MedicRx, newest first. The format follows
 
 ### Fixed
 
+- **Several Data Matrix codes**: one that isn't a product's no longer ends the search, and the others are read for the date and lot while you
+  scan the rest of the box.
 - **Lot numbers stamped in dots**: a 9 with a small loop was read as an S.
 - **Bottles and tubes**: "350 mL" on the front is read as how much is in it.
 - **October and November** on stamps whose letter O looks like a zero ("2027-0C").

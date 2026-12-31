@@ -121,24 +121,52 @@ object ScanSession {
         state.value = ScanState()
     }
 
-    /** A barcode the camera sees. The first good one is taken; the rest are ignored until [reset] or [rescan]. */
-    fun onBarcode(context: Context, kind: Symbology, raw: String) {
+    /** In how many pictures there was a Data Matrix without a product number, and nothing better. */
+    private var unknown = 0
+
+    /**
+     * Every barcode in one picture. A box can have several, Data Matrix codes too: one that isn't a product's never ends the search, and
+     * after the product's own, the others are still looked at for a date and lot.
+     */
+    fun onBarcodes(context: Context, found: List<Pair<Symbology, String>>) {
+        for ((kind, raw) in found.sortedBy { (kind, raw) -> Codes.read(kind, raw) !is Code.Product }) onBarcode(context, kind, raw)
+    }
+
+    private fun onBarcode(context: Context, kind: Symbology, raw: String) {
         val s = state.value
         if (s.step == ScanStep.CODES) return onCode(context, kind, raw)
+        if (s.gtin != null && (s.step == ScanStep.BARCODE || s.step == ScanStep.DATE)) return onMore(context, kind, raw)
         if (s.step != ScanStep.BARCODE && s.step != ScanStep.ONE) return
         // On most boxes a QR code is a website, and a carton's code isn't the one to look up.
-        if (kind == Symbology.QR || kind == Symbology.ITF || s.gtin != null || s.privateLabel) return
+        if (kind == Symbology.QR || kind == Symbology.ITF || s.gtin != null) return
         when (val code = Codes.read(kind, raw)) {
             null -> {}
-            Code.Private -> { state.update { it.copy(privateLabel = true) }; Haptics.play(context, Haptic.WARNING) }
+            Code.Private -> {
+                // Makers print a Data Matrix of their own beside the barcode, so that one is given a second or so to be found.
+                if (s.privateLabel || kind == Symbology.DATA_MATRIX && ++unknown < 12) return
+                state.update { it.copy(privateLabel = true) }
+                Haptics.play(context, Haptic.WARNING)
+            }
             is Code.Product -> {
                 Haptics.play(context, Haptic.CONFIRM)
                 if (s.step == ScanStep.ONE) { state.update { it.copy(gtin = code.gtin) }; return }
                 val known = Meds.known(code.gtin).firstOrNull()
-                state.update { it.copy(gtin = code.gtin, known = known, expiry = code.expiry, expiryText = null, lot = code.lot, lotFromBarcode = code.lot != null, din = it.din ?: known?.din?.ifEmpty { null }) }
+                state.update { it.copy(gtin = code.gtin, privateLabel = false, known = known, expiry = code.expiry, expiryText = null, lot = code.lot, lotFromBarcode = code.lot != null, din = it.din ?: known?.din?.ifEmpty { null }) }
                 if (known == null) lookUp(context.applicationContext, code.gtin)
             }
         }
+    }
+
+    /** One more code, seen in passing: only the same product's date and lot are taken from it, and nothing is said about the rest. */
+    private fun onMore(context: Context, kind: Symbology, raw: String) {
+        val s = state.value
+        val code = Codes.read(kind, raw) as? Code.Product ?: return
+        if (code.gtin != s.gtin && !Codes.sameItem(s.gtin.orEmpty(), code.gtin)) return
+        val expiry = code.expiry.takeIf { s.expiry == null }
+        val lot = code.lot.takeIf { s.lot == null }
+        if (expiry == null && lot == null) return
+        state.update { it.copy(expiry = expiry ?: it.expiry, expiryAsk = if (expiry != null) null else it.expiryAsk, lot = lot ?: it.lot, lotAsk = if (lot != null) null else it.lotAsk, lotFromBarcode = it.lotFromBarcode || lot != null) }
+        Haptics.play(context, Haptic.CONFIRM)
     }
 
     /** Another code on the same box: its date and lot are used if it's for this product, and it's said what it held. */
@@ -241,7 +269,7 @@ object ScanSession {
         }
     }
 
-    private fun forgetLabel() { lastLabel = Label(); lots.clear() }
+    private fun forgetLabel() { lastLabel = Label(); lots.clear(); unknown = 0 }
 
     /**
      * The lot, once enough pictures agree: some letters of a stamp look alike (9 and S), and each picture is read in a few ways that

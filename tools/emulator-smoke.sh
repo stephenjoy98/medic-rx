@@ -405,6 +405,16 @@ suite_scan() {
         tap desc "Close"
     done
 
+    # Two Data Matrix codes of the maker's own don't end the search, and one more on another side has the date and lot.
+    tap desc "Scan a package"
+    look_at own
+    expect "This is a pharmacy label" not
+    tap text "Next: the rest of the box"
+    look_at matrices
+    expect "2028-09-30"
+    expect "Lot 12K47B"
+    tap desc "Close"
+
     # A stamp of wide letters whose 9 has a small loop: not an S.
     tap desc "Scan a package"
     look_at barcode

@@ -48,6 +48,8 @@ add it to `Page`, give it a key in `PLAIN`, and draw it in the `when`. Notificat
    yellow. `ScanState.missing` decides what the camera asks for next.
 4. `ScanSession` first looks among the packages already here, then asks `SharedList`, and `Lookups.products` and `HealthCanada` only for what that doesn't have. A list that can't be
    reached is passed over without a word.
+   While the words are read, every barcode in view is too (`ScanSession.onBarcodes`): one for the same product gives the date and lot. A maker's
+   own Data Matrix doesn't end the search for the product's barcode.
    For a product the list doesn't have, `ScanStep.CODES` reads every other code on the box. Only a code with the same number, or a carton's
    number for it (`Codes.sameItem`), may give the date and lot; any other number is used only if the person says so.
 5. `ScanSession.draft()` makes a `Draft` that says where each value is from; `FormScreen` shows it. `Draft.needs` are the boxes shown in yellow, and

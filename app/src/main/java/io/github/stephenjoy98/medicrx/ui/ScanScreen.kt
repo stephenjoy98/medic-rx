@@ -112,7 +112,7 @@ class Readers {
     fun read(context: Context, image: InputImage, upright: () -> Bitmap, onWords: (String) -> Unit = {}, done: () -> Unit) {
         if (ScanSession.state.value.step != ScanStep.DATE) {
             barcodes.process(image)
-                .addOnSuccessListener { found -> for (b in found) KINDS[b.format]?.let { kind -> b.rawValue?.let { ScanSession.onBarcode(context, kind, it) } } }
+                .addOnSuccessListener { ScanSession.onBarcodes(context, codes(it)) }
                 .addOnCompleteListener { done() }
             return
         }
@@ -120,9 +120,13 @@ class Readers {
         worker.execute {
             // Closed in the middle of it, the reader throws.
             val text = runCatching { read(image, upright) }.onFailure { Log.d("Readers", "Not read: $it") }.getOrNull()
-            main.execute { if (text != null) { onWords(text.joinToString(" || ")); ScanSession.onText(context, text) }; done() }
+            // A box can have several codes, and the date and lot may be in any of them.
+            val more = runCatching { codes(Tasks.await(barcodes.process(image))) }.getOrDefault(emptyList())
+            main.execute { ScanSession.onBarcodes(context, more); if (text != null) { onWords(text.joinToString(" || ")); ScanSession.onText(context, text) }; done() }
         }
     }
+
+    private fun codes(found: List<com.google.mlkit.vision.barcode.common.Barcode>) = found.mapNotNull { b -> KINDS[b.format]?.let { kind -> b.rawValue?.let { kind to it } } }
 
     /**
      * The words in [image] as text for [ScanSession.onText]; and once more for each way a stamp beside "LOT" and "EXP" is drawn, as the
