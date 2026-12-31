@@ -38,7 +38,7 @@ shapes the network never saw, fixed before tuning, read once at the end). Today 
   which a date. Also EXP and LOT on one line, sideways, and with a barcode beside them. Its answers count from 0.6 sure.
 - `gen.py` makes the stamps, and `norm` is how a line goes into the network: 32 high, 40 to 400 wide, light and contrast evened out.
   Run it to see 72 of them in `gen.png`. `fonts.sh` fetches the letter shapes it draws with (SIL Open Font License 1.1); it also uses DejaVu and Liberation when installed.
-- `net.py`: the network (convolutions only, 252,650 numbers) and how its answer is read. An O is always `0`, as stamps draw both alike. There's no Q yet: a lot with one can't be read right.
+- `net.py`: the network (convolutions only, about 252,700 numbers) and how its answer is read. An O is always `0`, as stamps draw both alike. `stamps.bin` knows no Q, so a lot with one is read wrong; `stamps-q.bin` does.
 - `train.py <minutes> [weights]` trains, or goes on from weights, and writes `net.pt`. `test.py` reads each test line cropped 20 slightly different ways.
   `stamps.bin` had 22 minutes and then 40 more with the harder stamps.
 
@@ -59,6 +59,22 @@ repeatable to the letter.
 - In: one grey line as `norm` makes it. Out: the text, and how sure it is of its least sure letter. `/`, `-` and `.` count.
 - A handful of lines with the expected answer, so that the Kotlin side can be checked against the Python side.
 - `scan/LotVote.kt` is where a second reading of a lot would count; the MedicRx chat does that part.
+
+## With a Q (`stamps-q.bin`, `check-q.json`): not chosen yet
+
+`stamps.bin` is still the one to use. The other knows Q too (last of the letters, so 39 scores a column; 256,654 bytes) and comes with a guard: where a 0
+could as well be a Q, the lot isn't sure (`export.doubt`, `read.Q_OR_0`), so today's reading is used.
+
+| Sure from 0.6 | | current file | with Q |
+|---|---|---|---|
+| 106 test boxes, no Q (second look) | with today's reading for the rest: both right / wrong lot / wrong date | 100 / 1 / 0 | 100 / 1 / 0 |
+| the same | alone | 85 / 0 / 0 | 81 / 0 / 0 |
+| 112 new boxes, 41 lots with a Q (`stamps/fresh2`) | alone | 61 / 37 / 0 | 85 / 2 / 0 |
+| 112 with other print around the stamp, 40 with a Q (`stamps/busy`) | alone | 56 / 29 / 0 | 83 / 2 / 0 |
+
+The guard costs right lots with a 0: without it the version with Q has 84 / 0 / 0 alone on the test boxes, but 9 wrong lots on `fresh2`. On the user's vial it
+holds back a lot that's read right. The vial's date and the box are the same with both files. In `fresh2` and `busy` a third of the lots have a Q, far
+more than on real boxes. MedicRx's own reading was never run on them, and the places of "LOT" and "EXP" are where they were drawn, not ML Kit's.
 
 ## How today's reading is measured
 
