@@ -6,7 +6,7 @@
 #
 #   tools/emulator-smoke.sh <debug.apk> <version> [output dir] [suite]
 #
-# suite = scan, medicines, app, backup, shared, together, names or all (default). backup, shared and names need Firebase's own emulators on this computer:
+# suite = scan, boxes, medicines, app, backup, shared, together, names or all (default). backup, shared and names need Firebase's own emulators on this computer:
 #   npx firebase-tools emulators:start --only auth,firestore --project demo-medicrx
 # CI runs the suites at the same time, each on its own emulator (app-common docs/CI.md); screenshot names don't
 # overlap, so they can share one folder.
@@ -213,7 +213,7 @@ look_at() {
     before=$(adb logcat -d -s DebugScan | grep -c "ScanState" || true)
     adb shell am start -n "$PKG/.ui.MainActivity" --es scan_image "$1.png" > /dev/null
     # It logs a line once it has read the picture: a second or two, but the first time on a busy emulator takes far longer.
-    for try in $(seq 30); do
+    for try in $(seq 60); do
         now=$(adb logcat -d -s DebugScan | grep -c "ScanState" || true)
         [ "$now" -gt "$before" ] && break
         sleep 1
@@ -301,7 +301,7 @@ suite_scan() {
     shot 08-known 2
     tap text "Next: the rest of the box"
     look_at unsure
-    expect "Next to (L) on the box"
+    expect "It goes with (L) on the box"
     expect 'text="B4471"'
     tap text "Yes, that's it"
     # The lot is sure, the date isn't.
@@ -347,44 +347,6 @@ suite_scan() {
     tap desc "Close"
     tap text "Discard"
     sleep 1
-    tap desc "Close"
-
-    # A lot and date stamped out of line with their words, and a big number with small words beside it.
-    tap desc "Scan a package"
-    look_at barcode
-    tap text "Next: the rest of the box"
-    look_at stamped
-    expect "Is this the lot number?"
-    expect 'text="497090"'
-    tap text "Yes, that's it"
-    expect "2028-01-31"
-    expect "Lot 497090"
-    look_at count
-    expect "20 tablets"
-    shot 10f-stamped 2
-    tap desc "Close"
-
-    # As a camera sees such a stamp: separate dots, askew, in the shade.
-    tap desc "Scan a package"
-    look_at barcode
-    tap text "Next: the rest of the box"
-    look_at askew
-    expect 'text="497090"'
-    # Correcting it: Cancel changes nothing, and what's typed is taken as it is, from the end of what was read.
-    tap text "497090"
-    expect "Type it as it is on the box."
-    shot 10g-lot-edit 2
-    tap text "Cancel"
-    expect "Is this the lot number?"
-    tap text "497090"
-    sleep 1
-    adb shell input text "A7"
-    shot 10g2-lot-typed 1
-    tap text "Use this"
-    expect "Lot 497090A7"
-    expect "You typed it in"
-    expect "2028-01-31"
-    shot 10g3-lot-used 2
     tap desc "Close"
 
     tap desc "Scan a package"
@@ -525,6 +487,138 @@ shows_itself() {
     else note "FAILED: no card has shown itself"; FAILED=1; fi
     adb shell settings put global animator_duration_scale 0
     adb shell am force-stop "$PKG"
+}
+
+# Suite boxes: what's hard to read. Stamps of dots, letters pressed in, words away from their values, coloured print, several codes.
+suite_boxes() {
+    sleep 3
+    fake_services
+    # The boxes are of a medicine that's here already.
+    seed
+    adb shell am start -n "$PKG/.ui.MainActivity" --es drug_api http://10.0.2.2:8092 --ez no_list true > /dev/null
+    sleep 1
+
+    # A lot and date stamped out of line with their words, and a big number with small words beside it.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at stamped
+    expect "Is this the lot number?"
+    expect 'text="497090"'
+    tap text "Yes, that's it"
+    expect "2028-01-31"
+    expect "Lot 497090"
+    look_at count
+    expect "20 tablets"
+    shot 10f-stamped 2
+    tap desc "Close"
+
+    # A bottle: how much is in it, and a date and lot printed away from "LOT" and "EXP". That's only asked, never taken.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at bottle
+    expect "350 mL"
+    look_at away
+    expect "Is this the expiry date?"
+    expect 'text="09/2027"'
+    shot 10h-expiry-question 2
+    tap text "Yes, that's it"
+    expect 'text="5263181940"'
+    tap text "Yes, that's it"
+    expect "2027-09-30"
+    expect "Lot 5263181940"
+    tap text "Check it"
+    expect "Read from the box: 09/2027"
+    tap desc "Close"
+    tap text "Discard"
+    sleep 1
+    tap desc "Close"
+
+    # Letters pressed into the box without ink; and tablets with a name of their own.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at pressed
+    expect 'text="10527K"'
+    shot 10i-pressed 2
+    tap text "Yes, that's it"
+    expect "2028-05-31"
+    tap desc "Close"
+    for box in tabs comprimes pink; do
+        tap desc "Scan a package"
+        look_at barcode
+        tap text "Next: the rest of the box"
+        look_at $box
+        if [ $box = pink ]; then expect "20 tablets"; else expect "120 tablets"; fi
+        tap desc "Close"
+    done
+
+    # A date that has passed is asked about, not taken: a stamped 2028 can be read as 2020.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at passed
+    expect "Is this the expiry date?"
+    expect "This date has passed."
+    expect "2020-01-31"
+    shot 10j-passed 2
+    tap text "No, it isn't"
+    expect "Is this the expiry date?" not
+    tap desc "Close"
+
+    # Two Data Matrix codes of the maker's own don't end the search, and one more on another side has the date and lot.
+    tap desc "Scan a package"
+    look_at own
+    expect "This is a pharmacy label" not
+    tap text "Next: the rest of the box"
+    look_at matrices
+    expect "2028-09-30"
+    expect "Lot 12K47B"
+    tap desc "Close"
+
+    # A stamp of wide letters whose 9 has a small loop: not an S.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at wide
+    expect 'text="497090"'
+    tap text "Yes, that's it"
+    expect "2028-01-31"
+    tap desc "Close"
+
+    # Its O looks like a zero.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at october
+    expect 'text="K93095"'
+    tap text "Yes, that's it"
+    expect "2027-10-31"
+    tap desc "Close"
+
+    # As a camera sees such a stamp: separate dots, askew, in the shade.
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at askew
+    expect 'text="497090"'
+    # Correcting it: Cancel changes nothing, and what's typed is taken as it is, from the end of what was read.
+    tap text "497090"
+    expect "Type it as it is on the box."
+    shot 10g-lot-edit 2
+    tap text "Cancel"
+    expect "Is this the lot number?"
+    tap text "497090"
+    sleep 1
+    adb shell input text "A7"
+    shot 10g2-lot-typed 1
+    tap text "Use this"
+    expect "Lot 497090A7"
+    expect "You typed it in"
+    expect "2028-01-31"
+    shot 10g3-lot-used 2
+    tap desc "Close"
 }
 
 suite_medicines() {
@@ -1249,7 +1343,8 @@ suite_names() {
     # Named: the list says whose name is on it already, and the page what naming gives away.
     tap desc "Scan a package"
     look_at barcode
-    expect "4 people checked it against their box, @maplefox among them."
+    expect "4 people checked it against their box."
+    expect "@maplefox" not
     shot 105-among-them 1
     tap text "Next: the rest of the box"
     look_at date
@@ -1261,7 +1356,7 @@ suite_names() {
     expect "Nobody sees that it was you."
     shot 106-anonymous 1
     tap text "@maplefoxy"
-    expect "Anyone signed in who scans it can see that @maplefoxy has had this medicine."
+    expect "MedicRx doesn't show @maplefoxy when someone scans it"
     shot 107-named 1
     tap text "Save"
     expect "Expires 2028-09-30"
@@ -1315,7 +1410,7 @@ suite_names() {
     expect "One name for all apps by @stephenjoy98"
     shot 112-deleted 1
 
-    # Signed out, only the count is shown: names are for people who signed in.
+    # Signed out it's the same.
     # Started afresh, as a barcode of one's own packages is never asked about.
     adb shell pm clear "$PKG" > /dev/null
     adb shell pm grant "$PKG" android.permission.CAMERA
@@ -1332,12 +1427,13 @@ suite_names() {
 case "$SUITE" in
     names) suite_names ;;
     scan) suite_scan ;;
+    boxes) suite_boxes ;;
     medicines) suite_medicines ;;
     app) suite_app ;;
     backup) suite_backup ;;
     shared) suite_shared ;;
     together) suite_together ;;
-    all) suite_app; suite_scan; suite_medicines ;;
+    all) suite_app; suite_scan; suite_boxes; suite_medicines ;;
     *) note "Unknown suite: $SUITE"; exit 2 ;;
 esac
 

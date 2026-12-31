@@ -5,8 +5,6 @@ import io.github.stephenjoy98.common.localization.Dates
 import io.github.stephenjoy98.common.haptics.Haptic
 import io.github.stephenjoy98.common.haptics.Haptics
 import io.github.stephenjoy98.medicrx.cloud.Listed
-import io.github.stephenjoy98.common.names.Usernames
-import io.github.stephenjoy98.medicrx.cloud.Names
 import io.github.stephenjoy98.medicrx.cloud.SharedList
 import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.lookup.Answer
@@ -86,6 +84,10 @@ data class ScanState(
     val lotTyped: Boolean = false,
     /** What may be the lot, with how it's printed; it's only [lot] once the person says so. */
     val lotAsk: Pair<String, String>? = null,
+    /** The only date in view, printed away from its "EXP": it's only [expiry] once the person says so. */
+    val expiryAsk: Pair<LocalDate, String>? = null,
+    /** What the person said isn't the expiry date. */
+    val notExpiry: Set<LocalDate> = emptySet(),
     /** What the person said isn't the lot: not asked about again. */
     val notLot: Set<String> = emptySet(),
     /** How many the box says there are, with their unit. */
@@ -110,30 +112,61 @@ object ScanSession {
     /** The last reading of the label: only what's read the same twice in a row counts, as a single frame can be blurred. */
     private var lastLabel = Label()
 
+    /** How often each lot was read. A picture counts for 1, shared by the ways it was read. */
+    private val lots = LotVote()
+
     fun reset() {
         scope.coroutineContext.cancelChildren()
-        lastLabel = Label()
+        forgetLabel()
         state.value = ScanState()
     }
 
-    /** A barcode the camera sees. The first good one is taken; the rest are ignored until [reset] or [rescan]. */
-    fun onBarcode(context: Context, kind: Symbology, raw: String) {
+    /** In how many pictures there was a Data Matrix without a product number, and nothing better. */
+    private var unknown = 0
+
+    /**
+     * Every barcode in one picture. A box can have several, Data Matrix codes too: one that isn't a product's never ends the search, and
+     * after the product's own, the others are still looked at for a date and lot.
+     */
+    fun onBarcodes(context: Context, found: List<Pair<Symbology, String>>) {
+        for ((kind, raw) in found.sortedBy { (kind, raw) -> Codes.read(kind, raw) !is Code.Product }) onBarcode(context, kind, raw)
+    }
+
+    private fun onBarcode(context: Context, kind: Symbology, raw: String) {
         val s = state.value
         if (s.step == ScanStep.CODES) return onCode(context, kind, raw)
+        if (s.gtin != null && (s.step == ScanStep.BARCODE || s.step == ScanStep.DATE)) return onMore(context, kind, raw)
         if (s.step != ScanStep.BARCODE && s.step != ScanStep.ONE) return
         // On most boxes a QR code is a website, and a carton's code isn't the one to look up.
-        if (kind == Symbology.QR || kind == Symbology.ITF || s.gtin != null || s.privateLabel) return
+        if (kind == Symbology.QR || kind == Symbology.ITF || s.gtin != null) return
         when (val code = Codes.read(kind, raw)) {
             null -> {}
-            Code.Private -> { state.update { it.copy(privateLabel = true) }; Haptics.play(context, Haptic.WARNING) }
+            Code.Private -> {
+                // Makers print a Data Matrix of their own beside the barcode, so that one is given a second or so to be found.
+                if (s.privateLabel || kind == Symbology.DATA_MATRIX && ++unknown < 12) return
+                state.update { it.copy(privateLabel = true) }
+                Haptics.play(context, Haptic.WARNING)
+            }
             is Code.Product -> {
                 Haptics.play(context, Haptic.CONFIRM)
                 if (s.step == ScanStep.ONE) { state.update { it.copy(gtin = code.gtin) }; return }
                 val known = Meds.known(code.gtin).firstOrNull()
-                state.update { it.copy(gtin = code.gtin, known = known, expiry = code.expiry, expiryText = null, lot = code.lot, lotFromBarcode = code.lot != null, din = it.din ?: known?.din?.ifEmpty { null }) }
+                state.update { it.copy(gtin = code.gtin, privateLabel = false, known = known, expiry = code.expiry, expiryText = null, lot = code.lot, lotFromBarcode = code.lot != null, din = it.din ?: known?.din?.ifEmpty { null }) }
                 if (known == null) lookUp(context.applicationContext, code.gtin)
             }
         }
+    }
+
+    /** One more code, seen in passing: only the same product's date and lot are taken from it, and nothing is said about the rest. */
+    private fun onMore(context: Context, kind: Symbology, raw: String) {
+        val s = state.value
+        val code = Codes.read(kind, raw) as? Code.Product ?: return
+        if (code.gtin != s.gtin && !Codes.sameItem(s.gtin.orEmpty(), code.gtin)) return
+        val expiry = code.expiry.takeIf { s.expiry == null }
+        val lot = code.lot.takeIf { s.lot == null }
+        if (expiry == null && lot == null) return
+        state.update { it.copy(expiry = expiry ?: it.expiry, expiryAsk = if (expiry != null) null else it.expiryAsk, lot = lot ?: it.lot, lotAsk = if (lot != null) null else it.lotAsk, lotFromBarcode = it.lotFromBarcode || lot != null) }
+        Haptics.play(context, Haptic.CONFIRM)
     }
 
     /** Another code on the same box: its date and lot are used if it's for this product, and it's said what it held. */
@@ -195,11 +228,6 @@ object ScanSession {
                 is Answer.Found -> {
                     val l = a.value
                     state.update { it.copy(lookingUp = false, listed = l, din = it.din ?: l.facts.din.ifEmpty { null }, productNote = "From the MedicRx list. ${l.checkedBy} checked it against their box.") }
-                    // Whose names are on it comes a moment later, if anybody's.
-                    launch {
-                        val on = Names.api.on(gtin)
-                        if (on.names.isNotEmpty()) state.update { if (it.listed === l) it.copy(productNote = "From the MedicRx list. ${l.checkedBy} checked it against their box" + Usernames.among(on, l.people)) else it }
-                    }
                     l.picture?.let { p -> keep(context, p)?.let { f -> state.update { it.copy(picture = f) } } }
                     return@launch
                 }
@@ -241,27 +269,50 @@ object ScanSession {
         }
     }
 
-    /** Words the camera read. */
-    fun onText(context: Context, text: String) {
+    private fun forgetLabel() { lastLabel = Label(); lots.clear(); unknown = 0 }
+
+    /** The lot to ask about and how it's printed, once enough pictures agree ([LotVote]). */
+    private fun vote(read: List<Label>): Pair<String, String>? =
+        lots.add(read.map { it.lot })?.let { lot -> read.firstOrNull { it.lot == lot }?.let { lot to it.lotText.orEmpty() } }
+
+    /** Words the camera read in one picture, in each way it was read: as it is, then with a stamp drawn anew. */
+    fun onText(context: Context, texts: List<String>) {
         val s = state.value
         if (s.step != ScanStep.DATE) return
-        val now = LabelText.read(text)
+        val read = texts.map { LabelText.read(it) }
+        /** What all that found it agree on. */
+        fun <T> same(of: (Label) -> T?): Label? = read.filter { of(it) != null }.let { l -> l.firstOrNull()?.takeIf { l.all { o -> of(o) == of(it) } } }
+        val dated = same { it.expiry }
+        val now = Label(dated?.expiry, dated?.expiryText, din = same { it.din }?.din, size = same { it.size }?.size, maybe = if (read.all { it.expiry == null }) same { it.maybe }?.maybe else null)
         val before = lastLabel
-        lastLabel = now
-        val expiry = now.expiry?.takeIf { it == before.expiry && s.expiry == null }
-        val ask = now.lot?.takeIf { it == before.lot && s.lot == null && s.lotAsk == null && it !in s.notLot }?.let { it to now.lotText.orEmpty() }
+        // Read twice the same is enough, also with a picture in between that showed nothing; not when the ways of reading it disagree.
+        fun <T> kept(of: (Label) -> T?): T? = of(now) ?: if (read.any { of(it) != null }) null else of(before)
+        lastLabel = Label(kept { it.expiry }, din = kept { it.din }, size = kept { it.size }, maybe = kept { it.maybe })
+        val twice = now.expiry?.takeIf { it == before.expiry && s.expiry == null && it !in s.notExpiry }
+        // A date that has passed is asked about: a stamped 2028 is read as 2020 now and then.
+        val passed = twice?.takeIf { it < LocalDate.now() }
+        val expiry = twice.takeIf { passed == null }
+        val ask = if (s.lot == null && s.lotAsk == null) vote(read.map { if (it.lot in s.notLot) it.copy(lot = null) else it }) else null
+        val maybe = (passed?.let { it to now.expiryText.orEmpty() } ?: now.maybe?.takeIf { it.first == before.maybe?.first })?.takeIf { s.expiry == null && s.expiryAsk == null && it.first !in s.notExpiry }
         val din = now.din?.takeIf { it == before.din && s.din == null }
         val size = now.size?.takeIf { it == before.size && s.size == null }
-        if (expiry == null && ask == null && din == null && size == null) return
-        state.update { it.copy(expiry = expiry ?: it.expiry, expiryText = if (expiry != null) now.expiryText else it.expiryText, lotAsk = ask ?: it.lotAsk, size = size ?: it.size) }
-        Haptics.play(context, if (expiry != null || ask != null) Haptic.CONFIRM else Haptic.TAP)
+        if (expiry == null && ask == null && maybe == null && din == null && size == null) return
+        state.update { it.copy(expiry = expiry ?: it.expiry, expiryText = if (expiry != null) now.expiryText else it.expiryText, lotAsk = ask ?: it.lotAsk, expiryAsk = if (expiry != null) null else maybe ?: it.expiryAsk, size = size ?: it.size) }
+        Haptics.play(context, if (expiry != null || ask != null || maybe != null) Haptic.CONFIRM else Haptic.TAP)
         if (din != null) onDin(din)
+    }
+
+    /** The answer to "Is this the expiry date?" */
+    fun onExpiry(yes: Boolean) = state.update { s ->
+        val (date, printed) = s.expiryAsk ?: return@update s
+        if (yes) s.copy(expiry = date, expiryText = printed, expiryAsk = null) else s.copy(expiryAsk = null, notExpiry = s.notExpiry + date)
     }
 
     /** The answer to "Is this the lot number?", with what the person made of it if they corrected it. */
     fun onLot(yes: Boolean, typed: String? = null) = state.update { s ->
         val (value, _) = s.lotAsk ?: return@update s
         val lot = typed?.trim()?.ifEmpty { null } ?: value
+        if (!yes) lots.clear()
         if (yes) s.copy(lot = lot, lotTyped = lot != value, lotAsk = null) else s.copy(lotAsk = null, notLot = s.notLot + value)
     }
 
@@ -285,9 +336,9 @@ object ScanSession {
     }
 
     /** Takes another look for the date. */
-    fun forgetDate() { lastLabel = Label(); state.update { it.copy(expiry = null, expiryText = null) } }
+    fun forgetDate() { forgetLabel(); state.update { it.copy(expiry = null, expiryText = null, notExpiry = emptySet()) } }
 
-    fun toDate() { lastLabel = Label(); state.update { it.copy(step = ScanStep.DATE, privateLabel = false) } }
+    fun toDate() { forgetLabel(); state.update { it.copy(step = ScanStep.DATE, privateLabel = false) } }
 
     /** What was found, ready to be checked, each value with where it's from. */
     fun draft(): Draft {

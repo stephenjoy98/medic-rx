@@ -196,7 +196,7 @@ fun LookupScreen(onBack: () -> Unit) = SettingsPage("Scanning and lookup", onBac
     }
     SettingsGroup("What's sent") {
         tile { SettingRow(R.drawable.ic_qr_code_scanner, "A product's barcode number", (if (list) "To the MedicRx list, also when you open a package, to see if its name or picture changed. If that doesn't have it: " else "") + "To UPCitemdb, for its name, size and picture. The picture comes from a shop's site.") }
-        if (list) tile { SettingRow(R.drawable.ic_alternate_email, "Who put their username on it", "Asked only while you're signed in: the barcode number of a product from the list, to the usernames service of my apps") }
+        if (list) tile { SettingRow(R.drawable.ic_alternate_email, "Your username", "Only when you choose it: the product's barcode number, to the usernames service of my apps") }
         tile { SettingRow(R.drawable.ic_health_and_safety, "A DIN", "To Health Canada, for the ingredients and strengths") }
         tile { SettingRow(R.drawable.ic_image_search, "A product's name and size", "To Google, only when you open Find on Google Images to choose a picture") }
         tile { SettingRow(R.drawable.ic_lock, "Never sent to them", "Pharmacy labels, your own pictures, lots, expiry dates, counts and notes") }

@@ -31,12 +31,18 @@ object Stamp {
         fun place(y: Int): Print? = rows.indexOfFirst { y in it }.takeIf { it >= 0 }?.let { places[it] }
     }
 
+    /**
+     * How the letters are drawn: as thick as they're stamped, or with a line through their middle ([line] is half its width, 0 is
+     * as stamped); and how [wide] most are for their height.
+     */
+    enum class Pen(val line: Float, val wide: Float) { DOTS(0f, 0.65f), LINE(2.6f, 0.65f), WIDE(2.6f, 0.9f), FINE(1.8f, 0.8f) }
+
     /** How high the letters are drawn, and the white around them. */
     private const val LETTER = 44
     private const val ROOM = 40
 
     /** What's beside [words] ("LOT:", "EXP:"), which lean by [lean] degrees (down to the right is more), or null when there's no stamp. */
-    fun ready(whole: Grey, words: List<Print>, lean: Float): Ready? {
+    fun ready(whole: Grey, words: List<Print>, lean: Float, pen: Pen = Pen.DOTS): Ready? {
         if (words.isEmpty()) return null
         val high = words.maxOf { it.height }
         if (high < 8) return null
@@ -57,7 +63,45 @@ object Stamp {
         val marks = if (abs(more) < 0.2f) level else ink(lean + more)
         if (marks.size < 4) return null
 
-        return draw(marks, wide, 2 * half, high, lean + more, ox, oy, half)
+        return draw(marks, wide, 2 * half, high, lean + more, ox, oy, half, pen)
+    }
+
+    /** What [raised] made: [picture], and where something read in it is on the box. */
+    class Raised(val picture: Grey, private val scale: Float, private val ox: Float, private val oy: Float, private val half: Int, lean: Float) {
+        private val c = cos(Math.toRadians(lean.toDouble())).toFloat(); private val s = sin(Math.toRadians(lean.toDouble())).toFloat()
+
+        /** [text] read at this place of the picture, level with its word as in [Ready]. */
+        fun place(text: String, left: Int, top: Int, right: Int, bottom: Int): Print {
+            val x = left / scale; val y = (top + bottom) / 2 / scale - half; val tall = (bottom - top) / scale
+            val cx = ox + x * c - y * s; val cy = oy + y * c
+            return Print(text, cx.roundToInt(), (cy - tall / 2).roundToInt(), (cx + (right - left) / scale).roundToInt(), (cy + tall / 2).roundToInt())
+        }
+    }
+
+    /**
+     * What's beside [words], for letters that are pressed into the box and have no ink: only their edges show, one side lit and the other in
+     * the shade. It's set straight, and what differs from the paper around it is made to stand out, faint letters as much as clear ones.
+     */
+    fun raised(whole: Grey, words: List<Print>, lean: Float): Raised? {
+        if (words.isEmpty()) return null
+        val high = words.maxOf { it.height }
+        if (high < 8) return null
+        val ox = words.maxOf { it.right } + high * 0.3f; val oy = (words.minOf { it.top } + words.maxOf { it.bottom }) / 2f
+        val half = ((words.maxOf { it.bottom } - words.minOf { it.top }) / 2f + 1.3f * high).roundToInt()
+        val wide = min(20 * high, (whole.w - ox).toInt())
+        if (wide < 3 * high) return null
+        val scale = LETTER / high.toFloat(); val w = (wide * scale).toInt(); val h = (2 * half * scale).toInt()
+        val a = Math.toRadians(lean.toDouble()); val c = cos(a).toFloat(); val s = sin(a).toFloat()
+        val g = IntArray(w * h)
+        // Eight times finer than a byte, or the blurs below would round the faintest edges away.
+        for (y in 0 until h) for (x in 0 until w) { val dx = x / scale; val dy = y / scale - half; g[y * w + x] = (whole.at(ox + dx * c - dy * s, oy + dx * s + dy * c) * 8).roundToInt() }
+        val soft = blur(g, w, h, 1)
+        val paper = blur(blur(g, w, h, LETTER / 2), w, h, LETTER / 2)
+        val off = IntArray(w * h) { soft[it] - paper[it] }
+        // How much letters around here differ from the paper; at least a third of what the clearest do, or the paper's own grain would show.
+        val near = blur(most(IntArray(off.size) { abs(off[it]) }, w, h, LETTER / 2) { p, q -> p > q }, w, h, LETTER / 2)
+        val least = max(24, near.sorted()[near.size * 95 / 100] / 3)
+        return Raised(Grey(w, h, IntArray(w * h) { (175 + off[it] * 150 / max(least, near[it])).coerceIn(0, 255) }), scale, ox, oy, half, lean)
     }
 
     /** Which pixels are ink: clearly darker than the lightest near them, so shade doesn't matter. */
@@ -106,24 +150,67 @@ object Stamp {
     }
 
     /**
-     * The lines [y] of [all] with their dots joined: every gap up to a tenth of the height ([gap]) filled, across, down and both
-     * ways askew, as dots of a round corner only meet askew. Between letters there's more.
+     * The lines [y] of [all] with their dots joined: a short line wherever two bits of ink are at most a seventh of the height ([gap])
+     * apart and aren't connected near there already. Between letters there's more. Nothing else is filled: the loops of a small 4 or
+     * 9 would close, and a 9 without its loop is read as an S.
      */
-    private fun join(all: BooleanArray, w: Int, h: Int, y: IntRange, gap: Int = (y.last - y.first) / 10 + 1): BooleanArray {
+    private fun join(all: BooleanArray, w: Int, h: Int, y: IntRange, gap: Int = ((y.last - y.first) * 0.15f).roundToInt()): BooleanArray {
         val ink = BooleanArray(w * h) { all[it] && it / w in y }
-        val out = ink.copyOf()
-        for (j in y) for (i in 0 until w) if (ink[j * w + i]) for ((dx, dy) in WAYS) {
-            // From this pixel to the next ink that way, if it's near enough.
-            for (n in 1..gap + 1) {
-                val x = i + dx * n; val yy = j + dy * n
-                if (x !in 0 until w || yy !in y) break
-                if (ink[yy * w + x]) { for (k in 1 until n) out[(j + dy * k) * w + i + dx * k] = true; break }
+        fun on(x: Int, j: Int) = x in 0 until w && j in y && ink[j * w + x]
+        // What's connected to a pixel within this far of it.
+        val r = gap * 3 / 2 + 2; val side = 2 * r + 1
+        val seen = IntArray(side * side); var turn = 0; val stack = IntArray(side * side)
+        val near = IntArray(w * h) { -1 }
+        val mark = numbered(ink, w, y)
+        for (p in ink.indices) {
+            val x = p % w; val j = p / w
+            // Only the edges of the ink can be the nearest.
+            if (!ink[p] || on(x - 1, j) && on(x + 1, j) && on(x, j - 1) && on(x, j + 1)) continue
+            turn++; var n = 0; stack[n++] = r * side + r; seen[r * side + r] = turn
+            while (n > 0) {
+                val c = stack[--n]
+                for (b in max(0, c / side - 1)..min(side - 1, c / side + 1)) for (a in max(0, c % side - 1)..min(side - 1, c % side + 1)) {
+                    val at = b * side + a
+                    if (seen[at] != turn && on(x + a - r, j + b - r)) { seen[at] = turn; stack[n++] = at }
+                }
+            }
+            var best = gap * gap + 1
+            for (dy in -gap..gap) for (dx in -gap..gap) {
+                val far = dx * dx + dy * dy
+                if (far < best && on(x + dx, j + dy) && seen[(dy + r) * side + dx + r] != turn) { best = far; near[p] = (j + dy) * w + x + dx }
+            }
+        }
+        val out = ink.copyOf(); val thick = max(1, (y.last - y.first) / 24)
+        fun far(p: Int, q: Int) = (p % w - q % w) * (p % w - q % w) + (p / w - q / w) * (p / w - q / w)
+        // Between two separate marks where they're nearest; within one, points that are each other's nearest. Not a fan of lines.
+        val nearest = HashMap<Long, Int>()
+        for (p in near.indices) { val q = near[p]; if (q >= 0 && mark[p] != mark[q]) nearest.merge(min(mark[p], mark[q]).toLong() shl 32 or max(mark[p], mark[q]).toLong(), p) { a, b -> if (far(a, near[a]) <= far(b, near[b])) a else b } }
+        val across = nearest.values.toSet()
+        for (p in near.indices) {
+            val q = near[p]
+            // A loop is left open at its corners. Straight down are two rows of a 5, which would get a box on top and be read as a 3.
+            if (q < 0 || p !in across && (abs(p % w - q % w) * 2 < abs(p / w - q / w) || near[q] < 0 || abs(near[q] % w - p % w) > 1 || abs(near[q] / w - p / w) > 1)) continue
+            for (k in 0..gap) {
+                val t = k / gap.toFloat()
+                val x = (p % w + t * (q % w - p % w)).roundToInt(); val j = (p / w + t * (q / w - p / w)).roundToInt()
+                for (b in j - thick..j + thick) for (a in x - thick..x + thick) if (a in 0 until w && b in y) out[b * w + a] = true
             }
         }
         return out
     }
 
-    private val WAYS = listOf(1 to 0, 0 to 1, 1 to 1, -1 to 1)
+    /** Each pixel of [ink] in the lines [y] with the number of the separate mark it's in, 0 for paper. */
+    private fun numbered(ink: BooleanArray, w: Int, y: IntRange): IntArray {
+        val mark = IntArray(ink.size); var marks = 0; val stack = IntArray(ink.size)
+        for (start in ink.indices) if (ink[start] && mark[start] == 0) {
+            var n = 0; stack[n++] = start; mark[start] = ++marks
+            while (n > 0) {
+                val p = stack[--n]
+                for (j in max(y.first, p / w - 1)..min(y.last, p / w + 1)) for (i in max(0, p % w - 1)..min(w - 1, p % w + 1)) { val q = j * w + i; if (ink[q] && mark[q] == 0) { mark[q] = marks; stack[n++] = q } }
+            }
+        }
+        return mark
+    }
 
     /** How wide most letters are in the lines [y] of [ink], or 0 when there are none. */
     private fun usual(ink: BooleanArray, w: Int, y: IntRange): Float {
@@ -133,7 +220,7 @@ object Stamp {
     }
 
     /** Draws the rows of [marks] apart, with their dots joined, each as high as ordinary letters and as wide. */
-    private fun draw(marks: List<Mark>, w: Int, h: Int, high: Int, lean: Float, ox: Float, oy: Float, half: Int): Ready? {
+    private fun draw(marks: List<Mark>, w: Int, h: Int, high: Int, lean: Float, ox: Float, oy: Float, half: Int, pen: Pen): Ready? {
         val dots = BooleanArray(w * h); for (m in marks) for (p in m.pixels) dots[p] = true
         // Joined row by row, as joining would tie rows that nearly touch together.
         val ink = BooleanArray(w * h)
@@ -148,7 +235,7 @@ object Stamp {
             // Letters are about 0.65 as wide as they're high; stamped ones are often wider.
             val tall = r.last - r.first + 1
             val usual = usual(ink, w, r).let { if (it == 0f) 0.65f * tall else it }
-            Row(r, first..last, (0.65f * tall / usual).coerceIn(0.45f, 1f))
+            Row(r, first..last, (pen.wide * tall / usual).coerceIn(0.45f, 1f))
         }
         if (found.isEmpty()) return null
         val scale = found.map { LETTER.toFloat() / (it.y.last - it.y.first + 1) }
@@ -157,7 +244,18 @@ object Stamp {
         val a = Math.toRadians(lean.toDouble()); val c = cos(a).toFloat(); val s = sin(a).toFloat()
         found.forEachIndexed { i, r ->
             val top = ROOM + i * (LETTER + ROOM); val sx = 1 / (scale[i] * r.narrow); val sy = 1 / scale[i]
-            for (y in -4 until LETTER + 4) for (x in 0 until ((r.x.last - r.x.first + 1) / sx).roundToInt()) {
+            if (pen.line > 0) {
+                val thin = thin(ink, w, r.y, r.x)
+                val reach = kotlin.math.ceil(pen.line + 1).toInt()
+                for (yy in r.y) for (xx in r.x) if (thin[yy * w + xx]) {
+                    val px = ROOM + (xx - r.x.first + 0.5f) / sx; val py = top + (yy - r.y.first + 0.5f) / sy
+                    for (j in py.toInt() - reach..py.toInt() + reach) for (k in px.toInt() - reach..px.toInt() + reach) if (j in 0 until out.h && k in 0 until out.w) {
+                        val far = kotlin.math.hypot(k + 0.5f - px, j + 0.5f - py)
+                        val v = 31 + ((far - pen.line + 0.5f).coerceIn(0f, 1f) * 224).roundToInt()
+                        if (v < out.v[j * out.w + k]) out.v[j * out.w + k] = v
+                    }
+                }
+            } else for (y in -4 until LETTER + 4) for (x in 0 until ((r.x.last - r.x.first + 1) / sx).roundToInt()) {
                 // The part of this pixel that's ink, looked at in 16 places.
                 var n = 0
                 for (j in 0..3) for (k in 0..3) {
@@ -173,6 +271,29 @@ object Stamp {
             places += Print("", cx.roundToInt(), (cy - tall / 2f).roundToInt(), (cx + (r.x.last - r.x.first)).roundToInt(), (cy + tall / 2f).roundToInt())
         }
         return Ready(out, at, places)
+    }
+
+    /** The middle line of the strokes of [ink] in this part of it, one pixel wide (Zhang and Suen's thinning). */
+    private fun thin(ink: BooleanArray, w: Int, ys: IntRange, xs: IntRange): BooleanArray {
+        val on = BooleanArray(ink.size); for (y in ys) for (x in xs) on[y * w + x] = ink[y * w + x]
+        fun at(x: Int, y: Int) = x in xs && y in ys && on[y * w + x]
+        val away = ArrayList<Int>()
+        do {
+            var changed = false
+            for (second in listOf(false, true)) {
+                away.clear()
+                for (y in ys) for (x in xs) if (on[y * w + x]) {
+                    val n = at(x, y - 1); val ne = at(x + 1, y - 1); val e = at(x + 1, y); val se = at(x + 1, y + 1)
+                    val s = at(x, y + 1); val sw = at(x - 1, y + 1); val o = at(x - 1, y); val nw = at(x - 1, y - 1)
+                    val around = booleanArrayOf(n, ne, e, se, s, sw, o, nw)
+                    if (around.count { it } !in 2..6 || (0..7).count { !around[it] && around[(it + 1) % 8] } != 1) continue
+                    if (if (second) !(n && e && o) && !(n && s && o) else !(n && e && s) && !(e && s && o)) away += y * w + x
+                }
+                for (p in away) on[p] = false
+                if (away.isNotEmpty()) changed = true
+            }
+        } while (changed)
+        return on
     }
 
     /** The heights at which there's a row of print, by how much of the [dots] there is on each line. Low ones aren't print. */

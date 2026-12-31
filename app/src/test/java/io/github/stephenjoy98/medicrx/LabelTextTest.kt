@@ -31,6 +31,9 @@ class LabelTextTest {
     @Test fun packageSize() {
         fun size(s: String) = LabelText.read(s, today).size
         for (s in listOf("80 TABLETS", "80 Film-Coated Tablets", "80 TABLETS / COMPRIMÉS", "PEPCID AC\n80 tablets\nEXP 2028 SE")) assertEquals(s, 80.0 to "tablets", size(s))
+        for (s in listOf("350 mL", "350mL", "UPSET STOMACH\n350 ML\n350 mL")) assertEquals(s, 350.0 to "mL", size(s))
+        assertEquals(30.0 to "g", size("30 g"))
+        for (s in listOf("15 mL", "35.2 mg per mL", "TAKE 100 ML", "350 mL\n200 mL")) assertNull(s, size(s))
         assertEquals(100.0 to "needles", size("100 PEN NEEDLES"))
         for (s in listOf("20 MG TABLETS", "2 TABLETS", "TAKE 8 TABLETS", "4MM NEEDLES", "80 TABLETS\n40 TABLETS", "DO NOT TAKE MORE THAN 8 TABLETS", "80")) assertNull(s, size(s))
     }
@@ -58,5 +61,14 @@ class LabelTextTest {
         assertNull(LabelText.read("RX 1234567 DIN 022733571", today).din)
         assertNull(LabelText.read("LOT EXP", today).lot)
         assertNull(LabelText.read("LOT A123\nLOT B456", today).lot)
+    }
+
+    /** Stamps have one shape for O and 0. */
+    @Test fun zeroForO() {
+        fun expiry(t: String) = LabelText.read("EXP: $t", today).expiry
+        for (t in listOf("2027-0C", "2027-OC", "0CT 2027", "2027 0CT")) assertEquals(t, LocalDate.of(2027, 10, 31), expiry(t))
+        for (t in listOf("2027-N0", "N0V 2027")) assertEquals(t, LocalDate.of(2027, 11, 30), expiry(t))
+        assertEquals(LocalDate.of(2027, 6, 30), expiry("2027-06"))
+        assertEquals("2027-OC", LabelText.read("EXP: 2027-0C", today).expiryText)
     }
 }

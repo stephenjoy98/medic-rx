@@ -4,6 +4,29 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] - 2026-12-30
+
+### Changed
+
+- **No usernames after a scan**: a product from the MedicRx list says how many people checked it, not who. The app doesn't ask for their names any more.
+- **A lot number** is read in several ways and from several pictures before you're asked about it.
+
+### Added
+
+- **A date printed away from "EXP"**, as on some bottles, is now shown for you to say whether it's the expiry date.
+
+### Fixed
+
+- **A date that has already passed** is asked about before it's used, as a stamped 2028 can look like 2020.
+- **Several Data Matrix codes**: one that isn't a product's no longer ends the search, and the others are read for the date and lot while you
+  scan the rest of the box.
+- **Lot numbers stamped in dots**: a 9 with a small loop was read as an S.
+- **Bottles and tubes**: "350 mL" on the front is read as how much is in it.
+- **October and November** on stamps whose letter O looks like a zero ("2027-0C").
+- **Pink or red print on a dark box**, such as "20 caplets" on purple, is now seen.
+- **Named tablets**: "120 eZ TABS" and "120 FaciliT comprimés" are read as 120 tablets.
+- **Lots pressed into the box** without ink are read whole, with the last letter ("10527K").
+
 ## [0.5.0] - 2026-12-30
 
 ### Added
