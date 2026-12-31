@@ -11,7 +11,7 @@ without ink. Nothing here is in the app yet.
 - It goes into MedicRx only if it beats today's reading, and the user sees the comparison either way.
 - ML Kit stays the reader for everything else. PaddleOCR was turned down. The app never guesses an expiry, and always shows the check page.
 
-## Result (2026-12-31)
+## Result of the first version (2026-12-31, without Q)
 
 Whole boxes, the same pictures for both, measured in [training](https://github.com/stephenjoy98/training) (`stamps/test`: 106 made-up boxes in letter
 shapes the network never saw, fixed before tuning, read once at the end). Today is MedicRx 0.6.0 on an emulator, up to six pictures a box.
@@ -38,7 +38,7 @@ shapes the network never saw, fixed before tuning, read once at the end). Today 
   which a date. Also EXP and LOT on one line, sideways, and with a barcode beside them. Its answers count from 0.6 sure.
 - `gen.py` makes the stamps, and `norm` is how a line goes into the network: 32 high, 40 to 400 wide, light and contrast evened out.
   Run it to see 72 of them in `gen.png`. `fonts.sh` fetches the letter shapes it draws with (SIL Open Font License 1.1); it also uses DejaVu and Liberation when installed.
-- `net.py`: the network (convolutions only, about 252,700 numbers) and how its answer is read. An O is always `0`, as stamps draw both alike. `stamps.bin` knows no Q, so a lot with one is read wrong; `stamps-q.bin` does.
+- `net.py`: the network (convolutions only, about 252,700 numbers) and how its answer is read. An O is always `0`, as stamps draw both alike. Q is known since the second version.
 - `train.py <minutes> [weights]` trains, or goes on from weights, and writes `net.pt`. `test.py` reads each test line cropped 20 slightly different ways.
   `stamps.bin` had 22 minutes and then 40 more with the harder stamps.
 
@@ -60,12 +60,12 @@ repeatable to the letter.
 - A handful of lines with the expected answer, so that the Kotlin side can be checked against the Python side.
 - `scan/LotVote.kt` is where a second reading of a lot would count; the MedicRx chat does that part.
 
-## With a Q (`stamps-q.bin`, `check-q.json`): not chosen yet
+## With a Q: the version in use (the user's choice, 2026-12-31)
 
-`stamps.bin` is still the one to use. The other knows Q too (last of the letters, so 39 scores a column; 256,654 bytes) and comes with a guard: where a 0
+`stamps.bin` and `check.json` are this version since then; the first is in commit 18abe87. It knows Q too (last of the letters, so 39 scores a column; 256,654 bytes) and comes with a guard: where a 0
 could as well be a Q, the lot isn't sure (`export.doubt`, `read.Q_OR_0`), so today's reading is used.
 
-| Sure from 0.6 | | current file | with Q |
+| Sure from 0.6 | | first version | with Q |
 |---|---|---|---|
 | 106 test boxes, no Q (second look) | with today's reading for the rest: both right / wrong lot / wrong date | 100 / 1 / 0 | 100 / 1 / 0 |
 | the same | alone | 85 / 0 / 0 | 81 / 0 / 0 |
