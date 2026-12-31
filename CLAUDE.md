@@ -155,6 +155,9 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   if some issue such as out of focus and then turns to red if not able to determine". Mockup `guided-scan-mockup.png` (`mock_guided.py`), **approved** the same day.
 - **ML Kit stays the only text reader** (user, 2026-12-30: "Nope, skip PaddleOCR"), after a comparison with Tesseract (worst on stamps) and PaddleOCR
   (better on some boxes, worse on others, 20-30 MB). Don't propose it again.
+- **Next, after 0.6.0: our own small reader for stamps** (user, 2026-12-30: "can we train the ML based on user submissions? Similar to CAPTCHA?", then
+  "Yes" to a first version trained on generated stamps only). It goes in the app only if it beats today's reading of the boxes in `tools/smoke`. Collecting
+  crops from people is a later step that needs its own mockup and the user's yes: opt-in, off by default, never pharmacy labels or names.
 
 ## Gotchas
 
