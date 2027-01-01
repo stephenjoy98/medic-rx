@@ -3,3 +3,4 @@ private/
 *.png
 __pycache__/
 *.log
+fonts/
