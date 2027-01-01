@@ -71,4 +71,23 @@ class LabelTextTest {
         assertEquals(LocalDate.of(2027, 6, 30), expiry("2027-06"))
         assertEquals("2027-OC", LabelText.read("EXP: 2027-0C", today).expiryText)
     }
+
+    @Test fun devicesAndVials() {
+        fun size(s: String) = LabelText.read(s, today).size
+        for (s in listOf("10 Omnipod DASH Pods", "10 OMNIPOD® DASH® PODS", "10 pods")) assertEquals(s, 10.0 to "pods", size(s))
+        for (s in listOf("1 sensor", "1 Dexcom G7 Sensor", "1 Sensor / 1 Capteur")) assertEquals(s, 1.0 to "sensors", size(s))
+        assertEquals(3.0 to "sensors", size("3 sensors"))
+        assertEquals(10.0 to "vials", size("10 VIALS"))
+        // How long one is worn, how much is in it, a name with a number, and a dose.
+        for (s in listOf("10 day sensor", "15-DAY SENSOR", "200 UNIT PODS", "10 mL vials", "G7 SENSOR", "FreeStyle Libre 3 Sensor", "FreeStyle Libre\n3 Sensor", "Omnipod\n5 Pods", "0 PODS", "2 VIALS", "10 PODS\n5 PODS")) assertNull(s, size(s))
+    }
+
+    @Test fun fieldsPrintedBesideTheCode() {
+        val l = LabelText.read("(01) 00099999123457\n(11) 260501\n(17) 271031\n(10) 4471200016\n(21) 900112233445\n(30) 1", today)
+        assertEquals(day(2027, 10, 31), l.expiry)
+        assertEquals("(17) 271031", l.expiryText)
+        assertEquals("4471200016", l.lot)
+        assertEquals(day(2027, 10, 31), LabelText.read("(01)00099999123457(11)260501(17)271031", today).expiry)
+        for (s in listOf("(11) 260501", "(17) 271331", "(17) 2710311", "(17) 271031\n(17) 281031", "(10X)", "(10)")) LabelText.read(s, today).let { assertNull(s, it.expiry); assertNull(s, it.lot) }
+    }
 }

@@ -227,6 +227,8 @@ def codes(name, *what, upc=None):
 OWN, DATED = "911Q0427", "\x1d0100062600388926172809301012K47B"
 codes("matrices", OWN, DATED)
 codes("own", OWN, "77A1", upc="06260038892")
+# A box of pods: its date and lot, but not how many, and the maker's own small code.
+codes("pods", "PQ-000031", "\x1d012039999900012711260628172806281" + "0MU1C0628")
 
 
 # The words can be read, what's beside them can't: out of focus.
@@ -248,3 +250,27 @@ ImageDraw.Draw(img).text((250, 200), "TOP", "#FFFFFF", font(200))
 exif = Image.Exif()
 exif[0x0112] = 6
 img.transpose(Image.Transpose.ROTATE_90).save(HERE / "turned.jpg", quality=85, exif=exif)
+
+
+# A medical device's box: its code is white on a colour and says when it was made too, and dates have pictures beside them in place of words.
+img = Image.new("RGB", (1080, 720), "#4BA83A")
+d = ImageDraw.Draw(img)
+for y, row in enumerate(DataMatrix("\x1d0100099999123456112605011727103110MU4471200\x1d21900112233445\x1d241AB-CD-007\x1d301").matrix):
+    for x, on in enumerate(row):
+        if on:
+            d.rectangle([150 + x * 11, 170 + y * 11, 160 + x * 11, 180 + y * 11], fill="white")
+d.text((600, 180), "AB-CD-007", "white", font(44))
+img.filter(ImageFilter.GaussianBlur(0.8)).save(HERE / "device.png", optimize=True)
+
+img = Image.new("RGB", (1080, 720), "#F4F4F2")
+d = ImageDraw.Draw(img)
+d.text((90, 60), "10 Example DASH Pods", "#1A1A1A", font(56))
+d.rectangle([90, 218, 160, 262], outline="#1A1A1A", width=4)
+d.text((100, 224), "LOT", "#1A1A1A", font(26))
+d.text((190, 214), "MU1C0628", "#1A1A1A", light(44))
+# The hourglass (use before) and the factory (made).
+d.polygon([(100, 320), (150, 320), (100, 380), (150, 380)], outline="#1A1A1A", width=5)
+d.text((190, 324), "2028-06-28", "#1A1A1A", light(44))
+d.polygon([(96, 490), (96, 430), (116, 448), (116, 430), (136, 448), (136, 430), (156, 448), (156, 490)], outline="#1A1A1A", width=5)
+d.text((190, 434), "2026-06-28", "#1A1A1A", light(44))
+img.save(HERE / "symbols.png", optimize=True)

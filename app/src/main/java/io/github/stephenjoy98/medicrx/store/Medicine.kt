@@ -110,7 +110,15 @@ data class Use(
 /** Amounts as people write them. */
 object Amounts {
     /** The units offered, most likely first. */
-    val UNITS = listOf("tablets", "capsules", "mL", "g", "doses", "puffs", "drops", "patches", "sachets", "pens", "needles", "pieces")
+    val UNITS = listOf("tablets", "capsules", "mL", "g", "doses", "puffs", "drops", "patches", "sachets", "pens", "needles", "vials", "sensors", "pods", "pieces")
+
+    /** What a product called [name] is counted in, when only its number is known: "Dexcom G7 Sensor" in sensors. */
+    fun unitOf(name: String): String = when {
+        Regex("""(?i)\bsensors?\b""").containsMatchIn(name) -> "sensors"
+        Regex("""(?i)\bpods?\b""").containsMatchIn(name) -> "pods"
+        Regex("""(?i)\bvials?\b""").containsMatchIn(name) -> "vials"
+        else -> "pieces"
+    }
 
     /** "12", "2.5": no needless zeros, two decimals at most. */
     fun show(v: Double): String = BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()

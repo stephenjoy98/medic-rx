@@ -98,9 +98,9 @@ object HealthCanada {
 object Titles {
     private val UNITS = mapOf(
         "TABLET" to "tablets", "TAB" to "tablets", "CAPLET" to "tablets", "CAPSULE" to "capsules", "GELCAP" to "capsules", "SOFTGEL" to "capsules",
-        "GUMMIES" to "pieces", "LOZENGE" to "pieces", "ML" to "mL", "G" to "g", "PATCH" to "patches", "PATCHE" to "patches", "SACHET" to "sachets", "NEEDLE" to "needles",
+        "GUMMIES" to "pieces", "LOZENGE" to "pieces", "ML" to "mL", "G" to "g", "PATCH" to "patches", "PATCHE" to "patches", "SACHET" to "sachets", "NEEDLE" to "needles", "VIAL" to "vials",
     )
-    private val SIZE = Regex("""(?<![\d.])(\d{1,4}(?:\.\d+)?)\s*-?\s*(?:(?!(?:MG|MCG|UG|G|ML|IU|UNITS?|MM|CM)\b)[A-Z-]+\s+)?(TABLET|TAB|CAPLET|CAPSULE|GELCAP|SOFTGEL|GUMMIES|LOZENGE|PATCHE?|SACHET|NEEDLE|ML|G|COUNT|CT)S?\b""")
+    private val SIZE = Regex("""(?<![\d.])(\d{1,4}(?:\.\d+)?)\s*-?\s*(?:(?!(?:MG|MCG|UG|G|ML|IU|UNITS?|MM|CM)\b)[A-Z-]+\s+)?(TABLET|TAB|CAPLET|CAPSULE|GELCAP|SOFTGEL|GUMMIES|LOZENGE|PATCHE?|SACHET|NEEDLE|VIAL|ML|G|COUNT|CT)S?\b""")
 
     /** "Pepcid AC, 80 Tablets" → 80, tablets. "80 count" has a number only, and "20 mg tablets" is a strength. Null when two sizes are named: not ours to choose. */
     fun size(title: String): Pair<Double, String?>? {

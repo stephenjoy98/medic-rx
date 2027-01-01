@@ -75,4 +75,17 @@ class CodesTest {
 
     /** [s] with its last digit put right. */
     private fun withCheck(s: String) = ('0'..'9').map { s.dropLast(1) + it }.first(Codes::checkDigitOk)
+
+    /** As on a sensor's or pump's box, with made-up numbers: when it was made is never the expiry date. */
+    @Test fun medicalDevice() {
+        val sensor = Codes.read(DATA_MATRIX, "0100099999123463" + "11260501" + "17271031" + "104471200016" + gs + "21900112233445" + gs + "241AB-CD-007" + gs + "301")
+        assertEquals(Code.Product("099999123463", LocalDate.of(2027, 10, 31), "4471200016", LocalDate.of(2026, 5, 1), 1), sensor)
+        // The box of ten and one out of it, whose fields come in another order.
+        val box = Codes.read(DATA_MATRIX, "0120399999000127" + "11260628" + "17280628" + "10AB1C06282600") as Code.Product
+        val one = Codes.read(DATA_MATRIX, "0110399999000120" + "10AB1C06282600" + gs + "11260628" + "17280628") as Code.Product
+        assertEquals(LocalDate.of(2028, 6, 28), one.expiry)
+        assertEquals(box.lot, one.lot)
+        assertTrue(Codes.sameItem(box.gtin, one.gtin))
+        assertEquals(null, box.count)
+    }
 }

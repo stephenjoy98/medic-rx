@@ -81,7 +81,7 @@ private val FEATURES = listOf(
     R.drawable.ic_group to "Fills in products other people have checked, and shares what you check if you sign in: never dates or counts, and anonymously unless you choose otherwise",
     R.drawable.ic_alternate_email to "One username for all my apps, to put on what you share if you like; take it off, change it or delete it at any time",
     R.drawable.ic_autorenew to "Tells you when a product has a new name, box or version, and lets you suggest one",
-    R.drawable.ic_medication to "Keeps several packages of the same medicine apart, each with its own expiry date and count",
+    R.drawable.ic_medication to "Keeps several packages of the same medicine apart, each with its own expiry date and count, in tablets, mL, vials, sensors, pods and more",
     R.drawable.ic_backup to "Backs up to your Google account if you sign in, automatically or by hand, and restores on a new phone; only you can see it",
     R.drawable.ic_language to "Writes dates as 2028-01-31, or one of five other ways you choose under Localization, the same in all my apps on this phone",
     R.drawable.ic_lock to "Keeps pharmacy labels private: their barcodes are never looked up, saved or sent",

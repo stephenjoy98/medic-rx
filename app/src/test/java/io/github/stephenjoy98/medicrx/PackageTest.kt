@@ -102,4 +102,12 @@ class PackageTest {
         // Taking the picture off is remembered when it's saved.
         assertNull(full.copy(editing = full.toPackage().copy(image = "a.jpg")).toPackage().image)
     }
+
+    @Test fun unitFromTheName() {
+        assertEquals("sensors", Amounts.unitOf("Dexcom G7 Sensor"))
+        assertEquals("pods", Amounts.unitOf("Omnipod DASH Pods, 10 pack"))
+        assertEquals("vials", Amounts.unitOf("Insulin vial"))
+        assertEquals("pieces", Amounts.unitOf("iPod stand, Omnipod"))
+        assertEquals("1 vial", Amounts.show(1.0, "vials"))
+    }
 }

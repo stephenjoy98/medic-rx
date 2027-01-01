@@ -44,6 +44,8 @@ add it to `Page`, give it a key in `PLAIN`, and draw it in the `when`. Notificat
    for an S now and then, but seldom in every drawing. `Stamp.raised` brings out letters pressed in without ink. Until the count is known, every other
    picture is also read by its red alone: pink on purple has no contrast without its colour. `LotVote` asks about a lot once enough readings agree. A date printed away
    from its EXP (`Layout.away`) is only a question, `ScanState.expiryAsk`. A date with only a month means its last day, as does day 00 in GS1.
+   Medical devices have a factory and an hourglass instead of words, which the reader doesn't see: `Layout.later` makes the later of two dates a question too.
+   Every other picture is also searched for light codes on a dark box (`Readers.inverse`).
    What may be a lot goes to `ScanState.lotAsk` and becomes the lot only through `onLot(true)`; left unanswered, the form shows it in
    yellow. `ScanState.at` is the step the scan is at (`Look.step`: DIN, lot and date, quantity); a question about
    the lot or date waits for its step.
@@ -175,7 +177,7 @@ also updates from the last release, to see that the choices stay.
 ## Tests
 
 `./gradlew testDebugUnitTest` covers barcodes, print, the services' answers, marks and reminders. CI
-(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs nine smoke test suites on emulators (scan, boxes, medicines, app, backup, shared, together, names, camera) and
+(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs ten smoke test suites on emulators (scan, boxes, stamps, medicines, app, backup, shared, together, names, camera) and
 puts their pictures on the `ci-screenshots` branch. The smoke test asks UPCitemdb about one ordinary
 product, and `tools/fake_health_canada.py` in place of Health Canada, Google Images and GitHub's releases, whose first answer there is an error on purpose. It also stands in for the usernames service (`TestFirebase` sets the address), so no test writes to the real one. The backup, shared and names suites use
 Firebase's local emulators with the real `firestore.rules`, never the real project, and the others leave the shared list out (`no_list`): sign-in with a real Google account can only be tried by hand.
