@@ -29,10 +29,32 @@ import java.io.File
 /** The questions asked of the database. */
 @Dao
 interface MedDao {
-    @Query("SELECT * FROM packages ORDER BY expiry, name COLLATE NOCASE, created_at")
+    @Query("SELECT * FROM packages WHERE gone = 0 ORDER BY expiry, name COLLATE NOCASE, created_at")
     fun all(): Flow<List<MedPackage>>
 
+    /** With the discarded ones whose history is kept. */
     @Query("SELECT * FROM packages")
+    fun everything(): Flow<List<MedPackage>>
+
+    /** As [everything], once. */
+    @Query("SELECT * FROM packages")
+    suspend fun listAll(): List<MedPackage>
+
+    @Query("SELECT * FROM uses ORDER BY at, id")
+    fun allUses(): Flow<List<Use>>
+
+    @Query("UPDATE uses SET at = :at WHERE id = :id")
+    suspend fun setUseAt(id: Long, at: Long)
+
+    /** Corrects when something was used. */
+    @Transaction
+    suspend fun moveUse(id: Long, at: Long) {
+        val p = get(getUse(id)?.packageId ?: return) ?: return
+        setUseAt(id, at)
+        update(p.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    @Query("SELECT * FROM packages WHERE gone = 0")
     suspend fun list(): List<MedPackage>
 
     @Query("SELECT * FROM packages WHERE id = :id")
@@ -104,7 +126,7 @@ interface MedDao {
 }
 
 /** The database file. Raise the version with a migration, never with a fallback that empties it: this is people's own data. */
-@Database(entities = [MedPackage::class, Use::class], version = 2, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2)])
+@Database(entities = [MedPackage::class, Use::class], version = 3, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
 @TypeConverters(IngredientConverter::class)
 abstract class MedDatabase : RoomDatabase() {
     abstract fun dao(): MedDao
@@ -183,6 +205,21 @@ object Meds {
         SyncWorker.runNow(app, changed = true)
     }
 
+    /** It leaves the list as if it were deleted, but what was used of it stays for My stats, with its lot. Its notes don't: they're about having it. */
+    suspend fun discardKeepingHistory(id: String) = withContext(Dispatchers.IO) {
+        val p = dao.get(id) ?: return@withContext
+        val now = System.currentTimeMillis()
+        dao.update(p.copy(gone = now, updatedAt = now, notes = ""))
+        Reminders.cancel(app, id)
+        SyncWorker.runNow(app, changed = true)
+    }
+
+    /** Deletes the history of everything that was discarded, here and, with the next one, in the backup. */
+    suspend fun forgetDiscarded() = withContext(Dispatchers.IO) { dao.listAll().filter { it.gone > 0 }.forEach { delete(it.id) } }
+
+    /** One was used at another time than it says. */
+    suspend fun moveUse(useId: Long, at: Long) = withContext(Dispatchers.IO) { dao.moveUse(useId, at); SyncWorker.runNow(app, changed = true) }
+
     /** Empties this phone only: a backup keeps what it has until it's deleted on its own page. */
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
         dao.list().forEach { Reminders.cancel(app, it.id) }
@@ -191,7 +228,6 @@ object Meds {
     }
 
     /** The packages with this number, newest first; if there are none, those of the same product in another packing, such as the box a single pod came in. */
-    /** The newest package with this barcode number: what was checked once needn't be looked up again. */
     fun known(upc: String): List<MedPackage> = packages.value.orEmpty().let { all -> all.filter { it.hasCode(upc) }.ifEmpty { all.filter { Codes.sameItem(it.upc, upc) } } }.sortedByDescending { it.updatedAt }
 
     /** [gtin] is the barcode number of [packages] too, from now on. */
@@ -203,5 +239,6 @@ object Meds {
         SyncWorker.runNow(app, changed = true)
     }
 
+    /** The newest package with this DIN: what was checked once needn't be looked up again. */
     fun knownDin(din: String): MedPackage? = packages.value.orEmpty().filter { it.din == din }.maxByOrNull { it.updatedAt }
 }

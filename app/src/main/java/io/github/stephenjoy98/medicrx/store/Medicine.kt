@@ -62,6 +62,8 @@ data class MedPackage(
     @ColumnInfo(defaultValue = "") val codes: String = "",
     /** Names it had before, or has elsewhere, one on each line: searching finds it by them too. */
     @ColumnInfo(name = "other_names", defaultValue = "") val otherNames: String = "",
+    /** When it was discarded with its history kept for My stats, epoch ms; 0 for one that's here. Only the stats and the backup see those. */
+    @ColumnInfo(defaultValue = "0") val gone: Long = 0,
 ) {
     /** Whether a scan of [gtin] means this product. */
     fun hasCode(gtin: String) = gtin.isNotEmpty() && (gtin == upc || gtin in codes.split(' '))

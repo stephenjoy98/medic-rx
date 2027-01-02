@@ -46,6 +46,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -90,6 +92,7 @@ sealed interface Page {
     data object OneCode : Page
     /** One package; [gone] also asks whether to delete it (from "It's gone" on a notification). */
     data class Package(val id: String, val gone: Boolean = false) : Page
+    data object Stats : Page
     data object Settings : Page
     data object Account : Page
     /** The username there is, making or changing one, and what it's on. */
@@ -118,7 +121,7 @@ sealed interface Page {
     companion object {
         private val PLAIN by lazy {
             mapOf(
-                "scan" to Scan, "form" to Form, "icon" to Icon, "find-picture" to FindPicture, "change" to Change, "one-code" to OneCode, "settings" to Settings, "account" to Account, "backup" to Backup, "username" to Username, "username-form" to UsernameForm, "shared-as" to SharedAs, "look" to Look, "reminders" to Reminders, "lookup" to Lookup, "localization" to Localization,
+                "scan" to Scan, "form" to Form, "icon" to Icon, "find-picture" to FindPicture, "change" to Change, "one-code" to OneCode, "stats" to Stats, "settings" to Settings, "account" to Account, "backup" to Backup, "username" to Username, "username-form" to UsernameForm, "shared-as" to SharedAs, "look" to Look, "reminders" to Reminders, "lookup" to Lookup, "localization" to Localization,
                 "permissions" to Permissions, "data" to Data, "about" to About, "changelog" to Changelog, "features" to Features, "updates" to Updates,
             )
         }
@@ -302,6 +305,7 @@ private fun App(requested: String?, onHandled: () -> Unit) {
                                 if (stack.lastOrNull() == Page.OneCode) pop()
                             })
                             is Page.Package -> PackageScreen(page.id, page.gone, { if (stack.lastOrNull() == page) pop() }, ::open)
+                            Page.Stats -> StatsScreen(::home)
                             Page.Settings -> SettingsScreen(::pop, ::open)
                             Page.Account -> AccountScreen(::pop, ::open)
                             Page.Username -> UsernameScreen({ if (stack.lastOrNull() == Page.Username) pop() }, ::open)
@@ -324,22 +328,27 @@ private fun App(requested: String?, onHandled: () -> Unit) {
             }
         }
     }
-    // app-common's dock, the same in every app: Medicines on the left, Settings on the right,
+    // app-common's dock, the same in every app: Medicines on the left, My stats, Settings on the right,
     // and the round button that scans. It shows on the first page
     // and on Settings; the pages opened from them have a back arrow instead.
-    val onSettings = stack.lastOrNull() == Page.Settings
+    // My stats is in between.
+    val tab = when (stack.lastOrNull()) { null -> 0; Page.Stats -> 1; Page.Settings -> 2; else -> -1 }
+    // While it slides away under another page, the tab it was on stays lit.
+    var lastTab by remember { mutableIntStateOf(maxOf(tab, 0)) }
+    SideEffect { if (tab >= 0) lastTab = tab }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(
-            visible = stack.isEmpty() || onSettings,
+            visible = tab >= 0,
             enter = slideInVertically(spatialSpring()) { it } + fadeIn(effectsSpring()),
             exit = slideOutVertically(spatialSpring()) { it } + fadeOut(effectsSpring()),
         ) {
             AppDock(
                 home = DockTab("Medicines", R.drawable.ic_medication),
                 settings = DockTab("Settings", R.drawable.ic_settings),
-                selected = if (onSettings) 1 else 0,
+                selected = lastTab,
+                middle = listOf(DockTab("My stats", R.drawable.ic_insights)),
                 onSelect = { i ->
-                    if (i == 0) home() else if (!onSettings) { home(); open(Page.Settings) }
+                    if (i == 0) home() else if (i != tab) { home(); open(if (i == 1) Page.Stats else Page.Settings) }
                 },
                 actions = { DockButton(R.drawable.ic_qr_code_scanner, "Scan a package", ::scan) },
             )

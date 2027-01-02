@@ -27,7 +27,7 @@ import java.io.File
 /**
  * The backup in Firestore, under users/{uid}, which only its owner can read or write (firestore.rules):
  *  - packages/{id}: j = the package with its history ([PackageJson]), u = when it last changed, p = the picture the backup
- *    has for it (a file name, or null), b = that picture's size;
+ *    has for it (a file name, or null), b = that picture's size, g = true when it's discarded and only its history is kept;
  *  - files/{picture}__{n}: r = package id, f = picture, n = part, of = parts, d = up to [CHUNK] bytes.
  *
  * Pictures are in Firestore too because Cloud Storage for Firebase needs the paid plan. Only what changed is sent. What the
@@ -50,12 +50,12 @@ object Backup {
     private suspend fun Query.read(): List<DocumentSnapshot> = get(Source.SERVER).done().documents
 
     /** What the backup has of one package. */
-    private class Held(val updatedAt: Long, val picture: String?, val pictureBytes: Long, jsonLength: Int) {
+    private class Held(val updatedAt: Long, val picture: String?, val pictureBytes: Long, jsonLength: Int, val gone: Boolean) {
         /** About what it takes in the cloud. */
         val bytes = jsonLength + 100L + pictureBytes
     }
 
-    private fun held(d: DocumentSnapshot) = Held(d.getLong("u") ?: 0L, d.getString("p"), d.getLong("b") ?: 0L, d.getString("j")?.length ?: 0)
+    private fun held(d: DocumentSnapshot) = Held(d.getLong("u") ?: 0L, d.getString("p"), d.getLong("b") ?: 0L, d.getString("j")?.length ?: 0, d.getBoolean("g") == true)
 
     class Summary(val packages: Int, val pictures: Int, val deleted: Int, val picturesWait: Boolean) {
         val nothing get() = packages == 0 && pictures == 0 && deleted == 0
@@ -72,7 +72,7 @@ object Backup {
         var packages = 0
         var pictures = 0
         var wait = false
-        for (p in Meds.dao.list()) {
+        for (p in Meds.dao.listAll()) {
             val had = remote[p.id]
             // Newer from another phone: restoring brings that here, this mustn't undo it.
             if (had != null && had.updatedAt > p.updatedAt) continue
@@ -87,9 +87,9 @@ object Backup {
             val picture = if (send) p.image else had?.picture.takeIf { p.image != null }
             val pictureBytes = if (send) file!!.length() else if (picture != null) had?.pictureBytes ?: 0L else 0L
             val json = PackageJson.write(p, Meds.dao.usesOf(p.id))
-            packagesRef().document(p.id).set(mapOf("j" to json, "u" to p.updatedAt, "p" to picture, "b" to pictureBytes)).done()
+            packagesRef().document(p.id).set(mapOf("j" to json, "u" to p.updatedAt, "p" to picture, "b" to pictureBytes) + (if (p.gone > 0) mapOf("g" to true) else emptyMap())).done()
             if (had?.picture != null && had.picture != picture) filesOf(p.id).read().filter { it.getString("f") != picture }.forEach { it.reference.delete().done() }
-            remote[p.id] = Held(p.updatedAt, picture, pictureBytes, json.length)
+            remote[p.id] = Held(p.updatedAt, picture, pictureBytes, json.length, p.gone > 0)
             if (changed) packages++
         }
 
@@ -97,7 +97,7 @@ object Backup {
         val gone = Prefs.pendingDeletes
         for (id in gone) if (remote.remove(id) != null) { deletePackage(id); deleted++ }
         Prefs.clearDeleted(gone)
-        Prefs.setBackupDone(System.currentTimeMillis(), remote.size, remote.values.sumOf { it.bytes })
+        Prefs.setBackupDone(System.currentTimeMillis(), remote.values.count { !it.gone }, remote.values.sumOf { it.bytes })
         Summary(packages, pictures, deleted, wait)
     }
 
@@ -119,16 +119,16 @@ object Backup {
     /** A package in the backup: [picture] is the one the backup has for it. */
     class Kept(val pack: MedPackage, val uses: List<Use>, val picture: String?)
 
-    /** What a restore would bring back: [toRestore] aren't on this phone, or are newer in the backup. */
+    /** What a restore would bring back: [toRestore] aren't on this phone, or are newer in the backup. [total] leaves out the discarded ones, which are only history. */
     class Preview(val total: Int, val toRestore: List<Kept>)
 
     suspend fun preview(): Preview = run {
         val docs = packagesRef().read()
-        val local = Meds.dao.list().associateBy { it.id }
+        val local = Meds.dao.listAll().associateBy { it.id }
         val gone = Prefs.pendingDeletes
         val kept = docs.mapNotNull { d -> d.getString("j")?.let(PackageJson::read)?.let { (p, uses) -> Kept(p, uses, d.getString("p")) } }
         check(kept.size == docs.size) { "It was made by a newer version of MedicRx. Update the app first." }
-        Preview(docs.count { it.id !in gone }, kept.filter { it.pack.id !in gone && (local[it.pack.id]?.updatedAt ?: -1L) < it.pack.updatedAt })
+        Preview(kept.count { it.pack.id !in gone && it.pack.gone == 0L }, kept.filter { it.pack.id !in gone && (local[it.pack.id]?.updatedAt ?: -1L) < it.pack.updatedAt })
     }
 
     /** Brings [preview]'s packages back with their history and pictures; returns how many. */
@@ -137,7 +137,7 @@ object Backup {
             Meds.restored(k.pack, k.uses, k.picture?.takeIf { k.pack.image != null }?.let { fetch(k.pack.id, it) })
             onProgress(i + 1)
         }
-        preview.toRestore.size
+        preview.toRestore.count { it.pack.gone == 0L }
     }
 
     /** The picture [name] from the backup as a file in [Meds.pictures], or null when not all of it is there. */

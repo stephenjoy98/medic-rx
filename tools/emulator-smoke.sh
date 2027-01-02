@@ -223,7 +223,7 @@ look_at() {
     adb logcat -d -s DebugScan | tail -n2 | tee -a "$NOTES"
 }
 
-# Fills the app's database with the packages in tools/smoke/seed.py, whose dates are counted from today. $1 = a picture for one.
+# Fills the app's database with the packages in tools/smoke/seed.py, whose dates are counted from today. $1 = a picture for one, or "stats".
 seed() {
     adb shell am force-stop "$PKG"
     adb shell "run-as $PKG sh -c 'cat databases/medicrx.db'" > "$OUT/.db"
@@ -1022,6 +1022,95 @@ suite_medicines() {
     shot 34-discarded 1
 }
 
+# Suite stats: My stats on each of its tabs, correcting a time, and what's left of a package that's discarded.
+suite_stats() {
+    sleep 3
+    # Nothing yet.
+    tap desc "My stats"
+    expect "Nothing used yet"
+    shot 130-stats-empty 1
+    seed stats
+    adb shell am start -n "$PKG/.ui.MainActivity" --ez no_list true > /dev/null
+    tap desc "My stats"
+    expect "counted with MedicRx for"
+    expect "pods used"
+    expect "1 every 3.1 days"
+    expect "From 7 lots"
+    shot 131-overview 2
+    tap text "Timeline"
+    expect "A block is one that you used"
+    expect "Day 3"
+    expect "in use"
+    expect "Nothing noted"
+    shot 132-timeline 2
+    tap text "2.8 d"
+    expect "Example Pod"
+    expect "Lot A1204"
+    shot 133-block 1
+    tap text "Correct the time"
+    tap text "Next: the time"
+    expect "At what time?"
+    tap text "OK"
+    expect "Time corrected"
+    shot 134-corrected 1
+    tap text "Month"
+    tap text "Week"
+    shot 135-week 2
+    tap text "Week"
+    tap text "Year"
+    shot 136-year 2
+    tap text "Year"
+    tap text "Month"
+    tap text "How long"
+    expect "From starting one to starting the next"
+    expect "days each"
+    shot 137-how-long 2
+    tap text "Lots"
+    expect "Lot A1204"
+    expect "Lot D7720"
+    shot 138-lots 2
+
+    # The sensors that expired are discarded, and their lot stays.
+    tap desc "Medicines"
+    tap text "Expired · 2"
+    tap text "Example Sensor"
+    tap text "Discard medication"
+    expect "Keep it in My stats"
+    shot 139-discard-keeping 1
+    tap text "Discard"
+    expect "Expired · 1"
+    tap desc "My stats"
+    tap text "Lots"
+    expect "Lot D7720"
+    shot 140-lot-kept 1
+
+    # Off: the vials go with their history.
+    tap desc "Medicines"
+    tap text "All · 11"
+    adb shell input swipe 540 1700 540 700 500
+    tap text "Example Vial"
+    tap desc "More"
+    tap text "Delete"
+    tap text "Keep it in My stats"
+    expect "and its history"
+    shot 141-delete-all-of-it 1
+    tap text "Delete"
+    sleep 2
+    tap desc "My stats"
+    tap text "Lots"
+    expect "Lot D7720"
+    expect "Lot B3318" not
+    adb shell cmd uimode night yes > /dev/null
+    sleep 2
+    shot 142-lots-dark 2
+    tap text "Timeline"
+    shot 143-timeline-dark 2
+    tap text "Overview"
+    shot 144-overview-dark 2
+    tap text "How long"
+    shot 145-how-long-dark 2
+}
+
 # Suite app: Settings and its pages, Updates, About, Changelog, the winter switch.
 # A page that was just left is still there for a moment, unseen, over the one it went back to. A tap mustn't land on it: it changed a setting that way
 # (found on a phone, 2026-12-29). Only with Android's animations on. Starts and ends on Settings.
@@ -1235,6 +1324,9 @@ suite_backup() {
     tap desc "More"
     tap text "Delete"
     sleep 1
+    # Some of it was used, and that stays for My stats unless it's turned off: in the backup too, without counting as a package.
+    expect "Keep it in My stats"
+    shot 69a-delete-keeping 1
     tap text "Delete"
     expect "All · 5"
     tap desc "Settings"
@@ -1242,6 +1334,17 @@ suite_backup() {
     tap text "Backup"
     tap text "Back up now"
     expect "5 packages"
+    cloud_has packages 6
+    cloud_has files 1
+    back; back
+    tap text "Your data"
+    tap text "Delete the history of discarded ones…"
+    expect "1 package you discarded"
+    shot 69b-forget-history 1
+    tap text "Delete"
+    expect "That history is deleted"
+    tap text "Backup"
+    tap text "Back up now"
     cloud_has packages 5
     cloud_has files 0
 
@@ -1753,11 +1856,12 @@ case "$SUITE" in
     several) suite_several ;;
     stamps) suite_stamps ;;
     medicines) suite_medicines ;;
+    stats) suite_stats ;;
     app) suite_app ;;
     backup) suite_backup ;;
     shared) suite_shared ;;
     together) suite_together ;;
-    all) suite_app; suite_scan; suite_boxes; suite_several; suite_stamps; suite_medicines ;;
+    all) suite_app; suite_scan; suite_boxes; suite_several; suite_stamps; suite_medicines; suite_stats ;;
     *) note "Unknown suite: $SUITE"; exit 2 ;;
 esac
 

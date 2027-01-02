@@ -10,7 +10,8 @@ app/src/main/java/io/github/stephenjoy98/medicrx/
 │                   value belongs to which word, by where it's printed), ScanSession (one scan)
 ├── lookup/         ProductLookup (barcode services, swappable), UpcItemDb, HealthCanada, Titles, Facts (what the shared list may know)
 ├── store/          MedPackage and Use (Room entities), Meds (database, pictures), Pictures (resizing, loading),
-│                   Kind (the drawn icons), PackageJson (a package as text, for the backup)
+│                   Kind (the drawn icons), PackageJson (a package as text, for the backup),
+│                   Group (packages of one product), Stats (what My stats shows, worked out from the uses)
 ├── cloud/          FirebaseGate (is it set up?), Account (Google sign-in), Backup (Firestore), SyncWorker (by itself),
 │                   SharedList (the products everyone shares), ShareWorker (sends to it), Names (the username)
 ├── remind/         Reminders (what's due, notifications), ReminderWorker, LaterReceiver
@@ -118,16 +119,25 @@ A service with a key needs a small server of ours in between that holds it.
 ## Storage
 
 - `databases/medicrx.db` (Room): `packages`, one row per package at home, and `uses`, every change to a count. Expiry dates are
-  ISO text (`2028-09-30`). Each version's shape is in `app/schemas`. Raise the version with a migration, never a destructive one.
+  ISO text (`2028-09-30`). A package with `gone` above 0 was discarded with its history kept: `MedDao.all` and `list` leave it out, so only My stats
+  (`everything`) and the backup (`listAll`) ever see it. Each version's shape is in `app/schemas`. Raise the version with a migration, never a destructive one.
 - `files/pictures/`: one JPEG per package that has a picture. `cache/drafts/`: pictures not saved yet, emptied at start.
 - Preferences `medicrx`: settings.
+
+## My stats
+
+`Stats` turns the packages and uses into what `StatsScreen` shows, with no state of its own. Pods, sensors, vials and pens (`Stats.LASTING`) are used
+one at a time, so each lasts from its use until the next of the same product (`Group.products`); everything else is only counted. One that lasted
+far longer than the median is `unsure`: one in between probably wasn't noted, so it's left out of the averages and the rest of its time is hatched. Several at once
+have no length either. Corrections of a count aren't uses.
 
 ## Backup
 
 Optional: only in a build with `app/google-services.json`, and only once signed in. Firestore, all under `users/{uid}`, which
 `firestore.rules` opens to that person alone:
 
-- `packages/{id}`: `j` the package with its history (`PackageJson`), `u` when it last changed, `p` the picture the backup has, `b` its size.
+- `packages/{id}`: `j` the package with its history (`PackageJson`), `u` when it last changed, `p` the picture the backup has, `b` its size, `g` true for one that's discarded and only
+  kept for My stats. Versions before 0.9.0 don't know `gone` and would restore those as packages.
 - `files/{picture}__{n}`: pictures in parts of up to 900 KB, since a document can be 1 MiB at most and Cloud Storage isn't free.
 
 `Backup.backUp` reads `packages` and sends what's newer here; a picture goes before its package, and an old one is removed last.
@@ -192,7 +202,7 @@ also updates from the last release, to see that the choices stay.
 ## Tests
 
 `./gradlew testDebugUnitTest` covers barcodes, print, the services' answers, marks and reminders. CI
-(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs eleven smoke test suites on emulators (scan, boxes, several, stamps, medicines, app, backup, shared, together, names, camera) and
+(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs twelve smoke test suites on emulators (scan, boxes, several, stamps, medicines, stats, app, backup, shared, together, names, camera) and
 puts their pictures on the `ci-screenshots` branch. The smoke test asks UPCitemdb about one ordinary
 product, and `tools/fake_health_canada.py` in place of Health Canada, Google Images and GitHub's releases, whose first answer there is an error on purpose. It also stands in for the usernames service (`TestFirebase` sets the address), so no test writes to the real one. The backup, shared and names suites use
 Firebase's local emulators with the real `firestore.rules`, never the real project, and the others leave the shared list out (`no_list`): sign-in with a real Google account can only be tried by hand.

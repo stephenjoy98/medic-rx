@@ -298,7 +298,7 @@ private fun SwipeTip() = Surface(shape = RoundedCornerShape(if (LocalExpressive.
 }
 
 @Composable
-private fun Chip(label: String, mark: Mark?, selected: Boolean, onClick: () -> Unit) = FilterChip(
+internal fun Chip(label: String, mark: Mark?, selected: Boolean, onClick: () -> Unit) = FilterChip(
     selected, onClick = tapped(Haptic.SELECT, onClick), label = { Text(label) }, border = null,
     leadingIcon = mark?.let { { MaterialIcon(it.icon, null, Modifier.size(18.dp), it.color) } },
     colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),

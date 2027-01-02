@@ -30,9 +30,10 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
 - **Several packages of the same medicine** on one card, added up, each with its own expiry date and count inside. Low stock is about all of them together.
 - **Several boxes in one go**: say how many there are, and only the lot and expiry date are read from each.
 - **Scan to use some**: scan a box you have, and say how many you used from it.
+- **My stats**: what you used, how often, and for pods, sensors, vials and pens a timeline, how long each one lasts, and how long by lot.
 - **Reminders** before a package expires, once it has expired and when it runs low, at the time you choose. Names stay off the
   lock screen unless you allow them.
-- **Discard** what has expired with one red button, after it asks.
+- **Discard** what has expired with one red button, after it asks. What you used of it can stay in My stats.
 - **A picture for each package**: a photo, one found on Google Images, or one of 12 drawn icons in any colour.
 - **Backup** (optional): sign in with Google and your packages, history and pictures are backed up, by hand or by
   themselves, and can be restored on a new phone.

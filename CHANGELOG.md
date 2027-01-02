@@ -4,6 +4,16 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2027-01-02
+
+### Added
+
+- **My stats**, a new page beside Medicines: how long you've counted, what you used of everything, and for pods, sensors, vials and pens a
+  timeline of each one, how long they last, and how long by lot. Tap one on the timeline to see its lot or correct its time. A stretch where one
+  probably wasn't noted is hatched, and left out of the averages.
+- **Keep what you discard in My stats**: discarding or deleting a package now asks whether what you used of it, with its lot, stays. It does unless you
+  turn that off. It's in your backup too, and Settings → Your data can delete all of it.
+
 ## [0.8.0] - 2027-01-02
 
 ### Added
