@@ -64,6 +64,12 @@ data class MedPackage(
     @ColumnInfo(name = "other_names", defaultValue = "") val otherNames: String = "",
     /** When it was discarded with its history kept for My stats, epoch ms; 0 for one that's here. Only the stats and the backup see those. */
     @ColumnInfo(defaultValue = "0") val gone: Long = 0,
+    /** At least this many hours between two, as the person confirmed from the box or typed in; 0 = not set, so never asked. The same on every box of a product. */
+    @ColumnInfo(name = "apart_hours", defaultValue = "0") val apart: Double = 0.0,
+    /** At most this many in 24 hours, in the same way. */
+    @ColumnInfo(name = "most_in_day", defaultValue = "0") val most: Double = 0.0,
+    /** How the box puts [apart]: "every 4 to 6 hours". Empty when it was typed in. */
+    @ColumnInfo(defaultValue = "") val directions: String = "",
 ) {
     /** Whether a scan of [gtin] means this product. */
     fun hasCode(gtin: String) = gtin.isNotEmpty() && (gtin == upc || gtin in codes.split(' '))

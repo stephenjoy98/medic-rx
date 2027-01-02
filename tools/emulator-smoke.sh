@@ -223,7 +223,7 @@ look_at() {
     adb logcat -d -s DebugScan | tail -n2 | tee -a "$NOTES"
 }
 
-# Fills the app's database with the packages in tools/smoke/seed.py, whose dates are counted from today. $1 = a picture for one, or "stats".
+# Fills the app's database with the packages in tools/smoke/seed.py, whose dates are counted from today. $1 = a picture for one, "stats" or "history".
 seed() {
     adb shell am force-stop "$PKG"
     adb shell "run-as $PKG sh -c 'cat databases/medicrx.db'" > "$OUT/.db"
@@ -1111,6 +1111,115 @@ suite_stats() {
     shot 145-how-long-dark 2
 }
 
+# Suite history: the time between two read from a box, the question when one is sooner, and the page with everything that was used.
+suite_history() {
+    fake_services
+    sleep 3
+    tap desc "History"
+    expect "Nothing used yet"
+    shot 150-history-empty 1
+    adb shell am start -n "$PKG/.ui.MainActivity" --es drug_api http://10.0.2.2:8092 --ez no_list true > /dev/null
+    sleep 1
+    tap desc "Medicines"
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at date
+    tap text "Yes, that's it"
+    look_at directions
+    expect "How far apart?"
+    expect "every 4 to 6 hours"
+    expect "At most 8 tablets in 24 hours"
+    shot 151-how-far-apart 1
+    tap text "That's right"
+    tap text "Check it"
+    expect "Check it against the box"
+    adb shell input swipe 540 1700 540 700 300
+    expect "At least 6 hours apart, at most 8 tablets in 24 hours"
+    shot 152-form 1
+    tap text "Save"
+    expect "At least 6 hours apart"
+    expect "0 in the last 24 hours"
+    shot 153-package 2
+
+    # The first is only noted; a second right after it is asked about.
+    tap text "I used some"
+    tap text "Save"
+    expect "1 tablet used"
+    expect 'text="79"'
+    tap text "I used some"
+    tap text "Save"
+    expect "since the last one"
+    expect "6 hours apart from"
+    shot 154-too-soon 1
+    tap text "Cancel"
+    expect 'text="79"'
+    tap text "I used some"
+    tap text "Save"
+    tap text "Use anyway"
+    expect 'text="78"'
+    expect "2 in the last 24 hours"
+    adb shell input swipe 540 1700 540 700 300
+    tap text "Show all in History"
+    expect "sooner than 6 hours"
+    shot 155-one-medicine 2
+    back; back
+
+    # Turned on by hand, and off again.
+    seed history
+    tap text "Pain Relief"
+    expect "At least 6 hours apart"
+    expect "checked by you"
+    tap text "I used some"
+    tap text "Save"
+    expect "Only 3 h"
+    # Another medicine with the same ingredient, in the same question.
+    expect "Night Cold"
+    shot 156-both-questions 1
+    tap text "Cancel"
+    back
+    tap text "Night Cold"
+    expect "Ask when it's too soon"
+    tap text "I used some"
+    tap text "Save"
+    expect "This also has acetaminophen"
+    shot 157-same-ingredient 1
+    tap text "Use anyway"
+    expect "5 mL used"
+    tap text "Ask when it's too soon"
+    tap text "Hours apart, at least"
+    adb shell input text 4
+    sleep 1
+    shot 158-set-by-hand 1
+    tap text "Save"
+    expect "At least 4 hours apart"
+    expect "Set by you"
+    back
+
+    tap desc "History"
+    expect "sooner than 6 hours"
+    expect "which also has acetaminophen"
+    shot 159-history 2
+    tap text "5 mL"
+    expect "From the package that expires"
+    shot 160-entry 1
+    tap text "Correct the time"
+    tap text "Next: the time"
+    tap text "OK"
+    expect "Time corrected"
+    tap text "5 mL"
+    tap text "Take it back"
+    expect "Taken back"
+    expect 'text="5 mL"' not
+    tap text "Undo"
+    expect 'text="5 mL"'
+    adb shell cmd uimode night yes > /dev/null
+    sleep 2
+    shot 161-history-dark 2
+    tap text "Pain Relief"
+    shot 162-chip-dark 1
+}
+
 # Suite app: Settings and its pages, Updates, About, Changelog, the winter switch.
 # A page that was just left is still there for a moment, unseen, over the one it went back to. A tap mustn't land on it: it changed a setting that way
 # (found on a phone, 2026-12-29). Only with Android's animations on. Starts and ends on Settings.
@@ -1857,11 +1966,12 @@ case "$SUITE" in
     stamps) suite_stamps ;;
     medicines) suite_medicines ;;
     stats) suite_stats ;;
+    history) suite_history ;;
     app) suite_app ;;
     backup) suite_backup ;;
     shared) suite_shared ;;
     together) suite_together ;;
-    all) suite_app; suite_scan; suite_boxes; suite_several; suite_stamps; suite_medicines; suite_stats ;;
+    all) suite_app; suite_scan; suite_boxes; suite_several; suite_stamps; suite_medicines; suite_stats; suite_history ;;
     *) note "Unknown suite: $SUITE"; exit 2 ;;
 esac
 

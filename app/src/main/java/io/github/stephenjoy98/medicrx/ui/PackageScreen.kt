@@ -43,6 +43,8 @@ import io.github.stephenjoy98.medicrx.store.Amounts
 import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.Meds
 import io.github.stephenjoy98.medicrx.store.Group
+import io.github.stephenjoy98.medicrx.store.Spacing
+import io.github.stephenjoy98.medicrx.store.TooSoon
 import io.github.stephenjoy98.medicrx.store.Use
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.selected
@@ -58,6 +60,9 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+
+/** What isn't taken by the hour. */
+private val UNTIMED = setOf("pods", "sensors", "needles", "vials", "pens", "pieces")
 
 private val WEEKDAY = DateTimeFormatter.ofPattern("EEEE")
 
@@ -97,6 +102,13 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
     val p = all.firstOrNull { it.id == id }
     if (p == null) { LaunchedEffect(Unit) { onBack() }; return }
     val uses by remember(id) { Meds.dao.uses(id) }.collectAsStateWithLifecycle(emptyList())
+    // Of every box of the product, the discarded ones too.
+    val everything by remember { Meds.dao.everything() }.collectAsStateWithLifecycle(emptyList())
+    val everyUse by remember { Meds.dao.allUses() }.collectAsStateWithLifecycle(emptyList())
+    val spacing = remember(everything, everyUse) { Spacing(everything, everyUse) }
+    val product = spacing.product(id).ifEmpty { listOf(p) }
+    val apart = Spacing.hours(product); val most = Spacing.most(product)
+    var setting by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val lookUp by Prefs.lookUp.collectAsStateWithLifecycle()
     val listOn = remember(lookUp) { SharedList.canAsk(context) }
@@ -108,7 +120,6 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
     var correcting by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(askGone) }
     var menu by remember { mutableStateOf(false) }
-    var allUses by rememberSaveable { mutableStateOf(false) }
     val group = remember(all, p, today) { Group.with(p, all, today) }
     // Low is about all its packages together, as on its card.
     val marks = Mark.of(p, today, soonDays) - Mark.LOW + (if (group.isLow) setOf(Mark.LOW) else emptySet())
@@ -183,6 +194,11 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
             SettingsGroup(null, Modifier.padding(top = 12.dp)) {
                 if (!expired) tile { SettingRow(if (Mark.SOON in marks) Mark.SOON.icon else R.drawable.ic_event, "Expires " + showDate(p.expiryDate), whenExpires(p.expiryDate, today)) }
                 if (!expired) tile { SettingRow(R.drawable.ic_inventory_2, "Low at ${Amounts.show(group.lowAt, p.unit)}", if (group.isLow) "It's there now" else if (group.packages.size > 1) "All of them together: ${Amounts.show(group.left)} now" else "Tells you once, when it gets there") }
+                // Needles and sensors have no time between two, but whoever set one can change it.
+                if (apart > 0 || most > 0 || p.unit !in UNTIMED) tile {
+                    SettingRow(R.drawable.ic_timer, if (apart > 0) "At least ${hoursText(apart)} apart" else "Ask when it's too soon", if (apart == 0.0) "Set the hours between two, as your box says" else if (p.directions.isNotEmpty()) "The box says “${p.directions}”, checked by you" else "Set by you", onClick = { setting = true })
+                }
+                if (most > 0) tile { SettingRow(R.drawable.ic_calendar_month, "At most ${Amounts.show(most, p.unit)} in 24 hours", "${Amounts.show(spacing.inDay(id, System.currentTimeMillis()))} in the last 24 hours", onClick = { setting = true }) }
                 val numbers = listOf("DIN" to p.din, "Lot" to p.lot).filter { it.second.isNotEmpty() }.joinToString(" · ") { "${it.first} ${it.second}" }
                 val upc = p.upc.takeIf { it.isNotEmpty() }?.let { "UPC $it" }
                 if (numbers.isNotEmpty() || upc != null) tile { SettingRow(R.drawable.ic_tag, numbers.ifEmpty { upc!! }, upc.takeIf { numbers.isNotEmpty() }) }
@@ -198,11 +214,13 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
                 }
             }
             if (uses.isNotEmpty()) SettingsGroup("History") {
-                for (u in if (allUses) uses else uses.take(5)) tile {
+                for (u in uses.take(5)) tile {
                     if (u.kind == Use.USED) SettingRow(R.drawable.ic_remove_circle, "Used ${Amounts.show(u.amount)}", moment(u.at, today))
                     else SettingRow(R.drawable.ic_edit, "Count corrected by ${if (u.amount > 0) "−" else "+"}${Amounts.show(kotlin.math.abs(u.amount))}", moment(u.at, today))
                 }
-                if (!allUses && uses.size > 5) tile { SettingRow(R.drawable.ic_history, "Show all ${uses.size}", onClick = { allUses = true }) }
+                val ids = product.map { it.id }.toSet()
+                val times = everyUse.count { it.packageId in ids && it.kind == Use.USED }
+                if (times > 0) tile { SettingRow(R.drawable.ic_history, "Show all in History", if (times == 1) "Used once" else "Used $times times", onClick = { open(Page.History(id)) }, chevron = true) }
             }
         }
     }
@@ -210,6 +228,10 @@ fun PackageScreen(id: String, askGone: Boolean, onBack: () -> Unit, open: (Page)
     if (using && p.left > 0) UseSheet(group, listOf(p), onDismiss = { using = false }) { _, amount, at ->
         using = false
         scope.launch { told("${Amounts.show(amount, p.unit)} used", Meds.use(p.id, amount, at)) }
+    }
+    if (setting) ApartDialog(apart, most, p.unit, { setting = false }) { h, m ->
+        setting = false
+        scope.launch { Meds.setApart(product, h, m, if (h == apart) p.directions else ""); Haptics.play(if (h == 0.0 && m == 0.0) Haptic.OFF else Haptic.CONFIRM) }
     }
     if (correcting) CorrectDialog(p, onDismiss = { correcting = false }) { left ->
         correcting = false
@@ -327,6 +349,10 @@ fun UseCard(group: Group, packages: List<MedPackage>, likely: String?, onCancel:
     var text by rememberSaveable { mutableStateOf(Amounts.show(minOf(step, p.left))) }
     val amount = Amounts.read(text)
     val ok = amount != null && amount > 0 && amount <= p.left
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    // The question, with the moment it was asked about.
+    var ask by remember { mutableStateOf<Pair<List<TooSoon>, Long>?>(null) }
     fun by(d: Double) { text = Amounts.show(((amount ?: 0.0) + d).coerceIn(minOf(step, p.left), p.left)) }
 
     Column {
@@ -373,11 +399,18 @@ fun UseCard(group: Group, packages: List<MedPackage>, likely: String?, onCancel:
             }
             Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = tapped(onClick = onCancel), modifier = Modifier.weight(1f)) { Text("Cancel") }
-                Button(enabled = ok && !ahead, modifier = Modifier.weight(1f), onClick = tapped {
-                    onSave(p, amount!!, LocalDateTime.of(date, time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+                Button(enabled = ok && !ahead && !busy, modifier = Modifier.weight(1f), onClick = tapped {
+                    busy = true
+                    val at = LocalDateTime.of(date, time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    scope.launch {
+                        val why = Meds.tooSoon(p.id, amount!!, at)
+                        busy = false
+                        if (why.isEmpty()) onSave(p, amount, at) else ask = why to at
+                    }
                 }) { Text("Save") }
             }
     }
+    ask?.let { (why, at) -> TooSoonDialog(why, p, amount ?: 0.0, at, onCancel = { ask = null; onCancel() }) { ask = null; onSave(p, amount!!, at) } }
     if (picking) WhenDialogs(date, time, { date = it }, { time = it }) { picking = false }
 }
 

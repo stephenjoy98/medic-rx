@@ -75,6 +75,8 @@ private val FEATURES = listOf(
     R.drawable.ic_add to "Adds several boxes of a product in one go: each box's lot and expiry date is read, and the one that expires sooner is marked",
     R.drawable.ic_event_busy to "Sorts by expiry date, name or date added, and marks what has expired or expires soon; a date it can't be sure of is left for you to pick",
     R.drawable.ic_inventory_2 to "Counts what's left: scan a box or swipe a card to note what you used and when, put the count right, and see when a package runs low",
+    R.drawable.ic_history to "History: everything you used, by day; correct a time or take it back",
+    R.drawable.ic_timer to "Asks before you use something sooner than your box says, or right after another medicine with the same ingredient; only for what you set yourself",
     R.drawable.ic_insights to "My stats: what you used and how often, and for pods, sensors, vials and pens a timeline and how long each one lasts, by lot too, even after you discard the package",
     R.drawable.ic_notifications to "Reminds you 30, 60 or 90 days before a package expires, once it has expired, and when it's time for a refill, at the time you choose",
     R.drawable.ic_rule to "Shows everything it found, and where from, for you to check before anything is saved; what needs a look is yellow",

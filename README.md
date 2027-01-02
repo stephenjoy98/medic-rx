@@ -30,6 +30,9 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
 - **Several packages of the same medicine** on one card, added up, each with its own expiry date and count inside. Low stock is about all of them together.
 - **Several boxes in one go**: say how many there are, and only the lot and expiry date are read from each.
 - **Scan to use some**: scan a box you have, and say how many you used from it.
+- **History**: everything you used, by day, with one tap to correct a time or take it back.
+- **Asks when it's too soon**: you confirm the hours between two and the most in 24 hours from your own box, which the scanner can read. MedicRx has no dosing data and never says
+  how much to take; ask a pharmacist or doctor.
 - **My stats**: what you used, how often, and for pods, sensors, vials and pens a timeline, how long each one lasts, and how long by lot.
 - **Reminders** before a package expires, once it has expired and when it runs low, at the time you choose. Names stay off the
   lock screen unless you allow them.

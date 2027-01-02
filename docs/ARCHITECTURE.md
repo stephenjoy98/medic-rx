@@ -11,7 +11,8 @@ app/src/main/java/io/github/stephenjoy98/medicrx/
 ├── lookup/         ProductLookup (barcode services, swappable), UpcItemDb, HealthCanada, Titles, Facts (what the shared list may know)
 ├── store/          MedPackage and Use (Room entities), Meds (database, pictures), Pictures (resizing, loading),
 │                   Kind (the drawn icons), PackageJson (a package as text, for the backup),
-│                   Group (packages of one product), Stats (what My stats shows, worked out from the uses)
+│                   Group (packages of one product), Stats (what My stats shows, worked out from the uses),
+│                   Spacing (what's too soon)
 ├── cloud/          FirebaseGate (is it set up?), Account (Google sign-in), Backup (Firestore), SyncWorker (by itself),
 │                   SharedList (the products everyone shares), ShareWorker (sends to it), Names (the username)
 ├── remind/         Reminders (what's due, notifications), ReminderWorker, LaterReceiver
@@ -131,6 +132,14 @@ one at a time, so each lasts from its use until the next of the same product (`G
 far longer than the median is `unsure`: one in between probably wasn't noted, so it's left out of the averages and the rest of its time is hatched. Several at once
 have no length either. Corrections of a count aren't uses.
 
+## History, and when it's too soon
+
+`HistoryScreen` lists every `Use`. `Spacing.check` compares one with the time between two (`MedPackage.apart`, in hours) and the most in 24 hours (`most`),
+which are only ever what the person confirmed from the box (`LabelText.apart` reads "every 4 to 6 hours", `ApartCard` asks) or typed in (`ApartDialog`). They belong to the product: `Meds.save`
+and `Meds.setApart` write them to all its boxes. Not set means no question; the app has no dosing data of its own and must not get any by guessing. `UseCard` is the
+one place that notes a use, so it asks there (`TooSoonDialog`), for the list, a package's page and the scanner alike. A medicine with the same ingredient counts for as long as
+either one's own rule reaches. The marks in History are worked out from the times each time, not stored, so correcting a time corrects them.
+
 ## Backup
 
 Optional: only in a build with `app/google-services.json`, and only once signed in. Firestore, all under `users/{uid}`, which
@@ -202,7 +211,7 @@ also updates from the last release, to see that the choices stay.
 ## Tests
 
 `./gradlew testDebugUnitTest` covers barcodes, print, the services' answers, marks and reminders. CI
-(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs twelve smoke test suites on emulators (scan, boxes, several, stamps, medicines, stats, app, backup, shared, together, names, camera) and
+(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs thirteen smoke test suites on emulators (scan, boxes, several, stamps, medicines, stats, history, app, backup, shared, together, names, camera) and
 puts their pictures on the `ci-screenshots` branch. The smoke test asks UPCitemdb about one ordinary
 product, and `tools/fake_health_canada.py` in place of Health Canada, Google Images and GitHub's releases, whose first answer there is an error on purpose. It also stands in for the usernames service (`TestFirebase` sets the address), so no test writes to the real one. The backup, shared and names suites use
 Firebase's local emulators with the real `firestore.rules`, never the real project, and the others leave the shared list out (`no_list`): sign-in with a real Google account can only be tried by hand.

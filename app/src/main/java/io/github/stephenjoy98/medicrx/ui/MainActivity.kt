@@ -93,6 +93,8 @@ sealed interface Page {
     /** One package; [gone] also asks whether to delete it (from "It's gone" on a notification). */
     data class Package(val id: String, val gone: Boolean = false) : Page
     data object Stats : Page
+    /** Everything that was used; of one medicine when opened from package [id]'s page. */
+    data class History(val id: String? = null) : Page
     data object Settings : Page
     data object Account : Page
     /** The username there is, making or changing one, and what it's on. */
@@ -114,6 +116,7 @@ sealed interface Page {
     /** Its name in a saved page stack, and in what notifications open. */
     fun key(): String = when (this) {
         is Suggest -> "suggest:$id"
+        is History -> if (id == null) "history" else "history:$id"
         is Package -> (if (gone) "gone:" else "package:") + id
         else -> PLAIN.entries.first { it.value == this }.key
     }
@@ -129,6 +132,8 @@ sealed interface Page {
         fun fromKey(key: String): Page? = when {
             key.startsWith("package:") -> Package(key.removePrefix("package:"))
             key.startsWith("gone:") -> Package(key.removePrefix("gone:"), gone = true)
+            key == "history" -> History()
+            key.startsWith("history:") -> History(key.removePrefix("history:"))
             key.startsWith("suggest:") -> Suggest(key.removePrefix("suggest:"))
             key in listOf("change", "one-code") && Changes.current.value == null -> null
             // Android may have ended the app since: the draft went with it.
@@ -305,6 +310,7 @@ private fun App(requested: String?, onHandled: () -> Unit) {
                                 if (stack.lastOrNull() == Page.OneCode) pop()
                             })
                             is Page.Package -> PackageScreen(page.id, page.gone, { if (stack.lastOrNull() == page) pop() }, ::open)
+                            is Page.History -> HistoryScreen(page.id, if (page.id == null) null else ({ if (stack.lastOrNull() == page) pop() }), ::home)
                             Page.Stats -> StatsScreen(::home)
                             Page.Settings -> SettingsScreen(::pop, ::open)
                             Page.Account -> AccountScreen(::pop, ::open)
@@ -331,8 +337,8 @@ private fun App(requested: String?, onHandled: () -> Unit) {
     // app-common's dock, the same in every app: Medicines on the left, My stats, Settings on the right,
     // and the round button that scans. It shows on the first page
     // and on Settings; the pages opened from them have a back arrow instead.
-    // My stats is in between.
-    val tab = when (stack.lastOrNull()) { null -> 0; Page.Stats -> 1; Page.Settings -> 2; else -> -1 }
+    // History and My stats are in between.
+    val tab = when (stack.lastOrNull()) { null -> 0; Page.History() -> 1; Page.Stats -> 2; Page.Settings -> 3; else -> -1 }
     // While it slides away under another page, the tab it was on stays lit.
     var lastTab by remember { mutableIntStateOf(maxOf(tab, 0)) }
     SideEffect { if (tab >= 0) lastTab = tab }
@@ -346,9 +352,9 @@ private fun App(requested: String?, onHandled: () -> Unit) {
                 home = DockTab("Medicines", R.drawable.ic_medication),
                 settings = DockTab("Settings", R.drawable.ic_settings),
                 selected = lastTab,
-                middle = listOf(DockTab("My stats", R.drawable.ic_insights)),
+                middle = listOf(DockTab("History", R.drawable.ic_history), DockTab("My stats", R.drawable.ic_insights)),
                 onSelect = { i ->
-                    if (i == 0) home() else if (i != tab) { home(); open(if (i == 1) Page.Stats else Page.Settings) }
+                    if (i == 0) home() else if (i != tab) { home(); open(when (i) { 1 -> Page.History(); 2 -> Page.Stats; else -> Page.Settings }) }
                 },
                 actions = { DockButton(R.drawable.ic_qr_code_scanner, "Scan a package", ::scan) },
             )

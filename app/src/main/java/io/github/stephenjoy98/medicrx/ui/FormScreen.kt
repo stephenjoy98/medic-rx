@@ -76,6 +76,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
     var pickDate by rememberSaveable { mutableStateOf(false) }
     var confirmClose by rememberSaveable { mutableStateOf(false) }
     var picture by rememberSaveable { mutableStateOf(false) }
+    var apart by rememberSaveable { mutableStateOf(false) }
     val needs = d.needs
     val username by Names.api.name.collectAsStateWithLifecycle()
     // Chosen anew for every package, starting with what's set on the username's page.
@@ -207,7 +208,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
             Pair({ m ->
                 Field(if (d.boxes.isEmpty()) "In the package" else "In each box", d.size, { v -> Drafts.edit(From.SIZE) { copy(size = v, left = if (leftTouched) left else v) } }, m, note = if (Need.SIZE in needs) NEEDED else d.from[From.SIZE],
                     hint = "How many", attention = Need.SIZE in needs, number = true)
-            }, { m -> UnitField(d.unit, m) { v -> Drafts.edit { copy(unit = v) } } })
+            }, { m -> UnitField(d.unit, m) { v -> Drafts.edit { copy(unit = v, most = if (v == unit) most else 0.0) } } })
             @Composable
             fun Low(m: Modifier) = Field("Low at", d.lowAt, { v -> Drafts.edit { copy(lowAt = v) } }, m, number = true, note = d.lowValue?.let { if (d.boxes.size > 1) "All of them together: tells you at ${Amounts.show(it)} left" else "Tells you at ${Amounts.show(it)} left" },
                 problem = "A number".takeIf { d.lowValue == null })
@@ -233,6 +234,10 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
                 Field("Lot", d.lot, { v -> Drafts.edit { copy(lot = v, lotAsk = null) } }, m, hint = "Optional", attention = ask, note = if (ask) "Printed as “${d.lotAsk}”: is it right?" else null,
                     end = if (ask) ({ TipIconButton(R.drawable.ic_check, "The lot is right", { Drafts.edit { copy(lotAsk = null) } }, kind = Haptic.CONFIRM) }) else null)
             })
+            if (d.apart > 0 || d.most > 0) PressField(
+                "When it's too soon", listOfNotNull(hoursText(d.apart).takeIf { d.apart > 0 }?.let { "At least $it apart" }, "at most ${Amounts.show(d.most, d.unit)} in 24 hours".takeIf { d.most > 0 }).joinToString(", ").replaceFirstChar(Char::titlecase),
+                Modifier.fillMaxWidth(), R.drawable.ic_timer, R.drawable.ic_edit, note = if (d.directions.isNotEmpty() && d.apart > 0) "The box says “${d.directions}”" else "MedicRx asks before you note one sooner",
+            ) { apart = true }
             Field("Notes", d.notes, { v -> Drafts.edit { copy(notes = v) } }, Modifier.fillMaxWidth(), hint = "Where it's kept, who it's for…", lines = 4)
             val account by Account.user.collectAsStateWithLifecycle()
             if (d.editing == null && account != null && Facts.shareable(d.upc)) {
@@ -254,6 +259,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
         }
     }
 
+    if (apart) ApartDialog(d.apart, d.most, d.unit, { apart = false }) { h, m -> apart = false; Drafts.edit { copy(apart = h, most = m, directions = if (h == this.apart) directions else "") } }
     if (picture) PictureSheet(d, { picture = false }, open)
     if (pickDate) ExpiryDialog(d.expiry, { pickDate = false }) { v, noDay ->
         pickDate = false

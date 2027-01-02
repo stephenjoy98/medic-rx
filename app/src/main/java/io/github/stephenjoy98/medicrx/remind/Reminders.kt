@@ -72,7 +72,7 @@ object Reminders {
 
     /** Low stock of one package's product, right after its count changed. */
     suspend fun check(context: Context, id: String) {
-        val p = Meds.dao.get(id) ?: return
+        val p = Meds.dao.get(id)?.takeIf { it.gone == 0L } ?: return
         // Refilled or put right: what the notification says is no longer so.
         val g = Group.with(p, Meds.dao.list(), LocalDate.now())
         for (o in g.packages) if (!g.isLow) {

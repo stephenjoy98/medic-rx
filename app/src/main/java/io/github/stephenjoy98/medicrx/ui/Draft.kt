@@ -52,6 +52,8 @@ data class Draft(
     val codes: List<String> = emptyList(),
     /** Several boxes at once: then these have the dates, lots and counts, and [expiry], [lot] and [left] aren't used. */
     val boxes: List<EachBox> = emptyList(),
+    /** Hours between two and the most in 24 hours, 0 when not set, and how the box puts it. */
+    val apart: Double = 0.0, val most: Double = 0.0, val directions: String = "",
 ) {
     val sizeValue get() = Amounts.read(size)?.takeIf { it > 0 }
     val leftValue get() = Amounts.read(left)
@@ -95,6 +97,7 @@ data class Draft(
             id = id, name = name.trim(), ingredients = ingredients, din = din, upc = upc.trim(),
             image = if (picture == null) null else old?.image, size = checkNotNull(sizeValue), left = checkNotNull(leftValue), unit = unit, expiry = date, lot = lot.trim(),
             lowAt = checkNotNull(lowValue), notes = notes.trim(), codes = codes.filter { it != upc.trim() }.distinct().joinToString(" "), otherNames = old?.otherNames.orEmpty(), createdAt = old?.createdAt ?: now, updatedAt = now,
+            apart = apart, most = most, directions = if (apart > 0) directions else "",
         )
         // A new date is told about anew; the same one isn't told twice. The same goes for the low level.
         return if (old == null) p else p.copy(
@@ -108,6 +111,7 @@ data class Draft(
             id = p.id, editing = p, name = p.name, ingredients = p.ingredients, din = p.din, upc = p.upc, lot = p.lot,
             notes = p.notes, expiry = p.expiryDate, size = Amounts.show(p.size), unit = p.unit, left = Amounts.show(p.left),
             lowAt = Amounts.show(p.lowAt), leftTouched = true, picture = Meds.picture(p), codes = p.codes.split(' ').filter { it.isNotEmpty() },
+            apart = p.apart, most = p.most, directions = p.directions,
         )
     }
 }

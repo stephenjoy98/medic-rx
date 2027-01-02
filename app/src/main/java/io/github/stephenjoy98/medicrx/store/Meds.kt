@@ -43,6 +43,13 @@ interface MedDao {
     @Query("SELECT * FROM uses ORDER BY at, id")
     fun allUses(): Flow<List<Use>>
 
+    /** As [allUses], once. */
+    @Query("SELECT * FROM uses ORDER BY at, id")
+    suspend fun listUses(): List<Use>
+
+    @Query("UPDATE packages SET apart_hours = :apart, most_in_day = :most, directions = :directions, updated_at = :now WHERE id IN (:ids)")
+    suspend fun setApart(ids: List<String>, apart: Double, most: Double, directions: String, now: Long)
+
     @Query("UPDATE uses SET at = :at WHERE id = :id")
     suspend fun setUseAt(id: Long, at: Long)
 
@@ -126,7 +133,7 @@ interface MedDao {
 }
 
 /** The database file. Raise the version with a migration, never with a fallback that empties it: this is people's own data. */
-@Database(entities = [MedPackage::class, Use::class], version = 3, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
+@Database(entities = [MedPackage::class, Use::class], version = 4, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)])
 @TypeConverters(IngredientConverter::class)
 abstract class MedDatabase : RoomDatabase() {
     abstract fun dao(): MedDao
@@ -164,6 +171,10 @@ object Meds {
             p.copy(image = name)
         }
         dao.save(saved)
+        // What's set about the time between two is the product's, so all its boxes have the same: a new one without takes it over from them.
+        val others = Group.products(dao.list()).firstOrNull { l -> l.any { it.id == saved.id } }.orEmpty().filter { it.id != saved.id }
+        val rule = if (old == null && saved.apart == 0.0 && saved.most == 0.0) others.firstOrNull { it.apart > 0 || it.most > 0 } ?: saved else saved
+        (others + saved).filter { it.apart != rule.apart || it.most != rule.most }.ifEmpty { null }?.let { l -> dao.setApart(l.map { it.id }, rule.apart, rule.most, rule.directions, System.currentTimeMillis()) }
         old?.image?.takeIf { it != saved.image }?.let { File(pictures, it).delete() }
         changed(saved.id)
     }
@@ -189,10 +200,22 @@ object Meds {
         dao.change(id, { it.left - amount }, at, Use.USED).also { changed(id) }
     }
 
+    /** What to ask before [amount] of package [id] is noted as used at [at]: nothing, unless the person set a time between two. */
+    suspend fun tooSoon(id: String, amount: Double, at: Long): List<TooSoon> = withContext(Dispatchers.IO) { Spacing(dao.listAll(), dao.listUses()).check(id, amount, at) }
+
+    /** Sets the time between two for every box of a product; 0 turns it off. */
+    suspend fun setApart(product: List<MedPackage>, apart: Double, most: Double, directions: String) = withContext(Dispatchers.IO) {
+        dao.setApart(product.map { it.id }, apart, most, directions, System.currentTimeMillis())
+        SyncWorker.runNow(app, changed = true)
+    }
+
     /** The count was off: there are [left]. */
     suspend fun correct(id: String, left: Double): Long? = withContext(Dispatchers.IO) {
         dao.change(id, { left }, System.currentTimeMillis(), Use.CORRECTED).also { changed(id) }
     }
+
+    /** Puts back [u], which was taken back. */
+    suspend fun again(u: Use) = withContext(Dispatchers.IO) { dao.change(u.packageId, { it.left - u.amount }, u.at, u.kind); changed(u.packageId) }
 
     suspend fun undo(useId: Long) = withContext(Dispatchers.IO) { dao.undo(useId); SyncWorker.runNow(app, changed = true) }
 

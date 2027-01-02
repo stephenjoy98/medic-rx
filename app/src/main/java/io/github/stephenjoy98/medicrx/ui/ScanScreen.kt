@@ -108,6 +108,7 @@ import io.github.stephenjoy98.medicrx.scan.StampRows
 import io.github.stephenjoy98.medicrx.cloud.SharedList
 import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.store.Amounts
+import io.github.stephenjoy98.medicrx.store.Spacing
 import io.github.stephenjoy98.medicrx.scan.ScanState
 import io.github.stephenjoy98.medicrx.scan.ScanStep
 import io.github.stephenjoy98.medicrx.scan.Symbology
@@ -420,6 +421,7 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit, onOne: (String) -> Unit 
                     state.step == ScanStep.CODES -> CodesCard(state, onType = { typeAll() })
                     state.step == ScanStep.DATE && state.expiryAsk != null && at != 1 -> ExpiryCard(state)
                     state.step == ScanStep.DATE && state.lotAsk != null && at != 1 -> LotCard(state, lotText) { lotText = it }
+                    state.step == ScanStep.DATE && state.apartAsk != null && at != 1 -> ApartCard(state)
                     state.step == ScanStep.DATE && state.again != null -> AgainCard(state)
                     state.step == ScanStep.DATE && state.read.isNotEmpty() -> BoxesCard(state, onPick = { pickDate = true }, onCheck = { check() })
                     state.step == ScanStep.DATE -> BoxCard(state, at, onNext = { at = state.at }, onDin = { typeDin = true }, onPick = { pickDate = true }, onCheck = { check() })
@@ -926,6 +928,32 @@ private fun ExpiryCard(s: ScanState) {
         }
     }
     Two("No, it isn't", null, { ScanSession.onExpiry(false) }, "Yes, that's it", R.drawable.ic_check, true) { ScanSession.onExpiry(true) }
+}
+
+/** "How far apart?", from the directions on the box: the person picks, and nothing is set unless they say so. */
+@Composable
+private fun ApartCard(s: ScanState) {
+    val ask = s.apartAsk ?: return
+    val hours = listOf(ask.from, ask.to).distinct()
+    // The longer one at first: the one that asks sooner.
+    var pick by rememberSaveable(ask.printed) { mutableIntStateOf(hours.lastIndex) }
+    var typed by rememberSaveable { mutableStateOf("") }
+    var most by rememberSaveable { mutableStateOf(true) }
+    val other = pick == hours.size
+    val value = if (other) readHours(typed)?.takeIf { it > 0 } else hours[pick].toDouble()
+    Question("How far apart?", "The box says “${ask.printed}”. MedicRx asks you when one is sooner than the time you pick.")
+    ConnectedButtonGroup(hours.map { hoursText(it.toDouble()) } + "Other", pick, { pick = it }, Modifier.fillMaxWidth().padding(top = 10.dp), height = 52.dp)
+    if (other) Field("Hours apart, at least", typed, { typed = it.take(5) }, Modifier.fillMaxWidth().padding(top = 10.dp), number = true, problem = if (typed.isNotEmpty() && value == null) "1 to ${Spacing.MOST_HOURS} hours" else null)
+    s.mostRead?.let { (n, unit) ->
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            SettingRow(R.drawable.ic_calendar_month, "At most ${Amounts.show(n, unit)} in 24 hours", "Also read from the box", checked = most, onChecked = { most = it })
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = tapped { ScanSession.onApart(0.0, false) }, modifier = Modifier.weight(1f)) { Text("Don't ask me") }
+        Button(enabled = value != null, onClick = tapped { ScanSession.onApart(value!!, most) }, modifier = Modifier.weight(1f)) { Text("That's right") }
+    }
 }
 
 /**

@@ -4,6 +4,17 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2027-01-02
+
+### Added
+
+- **History**, a new page between Medicines and My stats: everything you used, by day, for all your medicines or one of them. Tap one to correct its time, see
+  which package it was from, or take it back.
+- **A question when it's too soon**: set the hours between two, and the most in 24 hours, as your box says, and MedicRx asks before you note one sooner. Cancel, or
+  use it anyway: History then shows how much sooner it was. The scanner reads "every 4 to 6 hours" from the directions on the box, and you pick. Nothing is asked unless you set
+  it, and it can be changed or turned off on the medicine's page.
+- It also tells you when another medicine you used shortly before has the same ingredient.
+
 ## [0.9.0] - 2027-01-02
 
 ### Added

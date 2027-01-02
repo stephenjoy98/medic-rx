@@ -18,7 +18,16 @@ data class Label(
     val later: Boolean = false,
     /** What each of [size] holds: "3 mL" on a box of "5 x 3 mL pens". */
     val each: String? = null,
+    /** How far apart two are, from the directions. */
+    val apart: Apart? = null,
+    /** The most in 24 hours, with its unit, from the directions. */
+    val most: Pair<Double, String>? = null,
 )
+
+/** "Every 4 to 6 hours": [from] and [to] are the same when the box gives one number. */
+data class Apart(val from: Int, val to: Int) {
+    val printed get() = if (from == to) "every $from hours" else "every $from to $to hours"
+}
 
 /**
  * Finds the expiry date, lot, DIN and package size in the text the camera read. **It never guesses**: a date counts only when it's next to
@@ -96,6 +105,19 @@ object LabelText {
         if (unit == null || n == 0.0) null else (n to unit) to "${m.groupValues[2].replace(',', '.')} mL"
     }
 
+    /** Directions run over several lines, so these look at all of them as one. Canadian boxes say it in French as well. */
+    private val EVERY = Regex("""\b(?:EVERY|TOUTES\s+LES)\s+(\d{1,2})(?:\s*(?:TO|OR|À|A|OU|-|–)\s*(\d{1,2}))?\s*(?:HOURS?|HRS?|HEURES?|H)\b""")
+    private val MOST = Regex("""\b(?:MORE\s+THAN|EXCEED|MAXIMUM(?:\s+OF)?|MAX\.?)\s+(\d{1,3}\s+(?:[A-Z-]+\s+)?(?:TABLETS?|TABS?|CAPLETS?|CAPSULES?|GELCAPS?|SOFTGELS?|GUMMIES|LOZENGES?|PUFFS?|DROPS?|DOSES?|ML))\s+(?:IN|PER|WITHIN|EVERY|A)\s+(?:ANY\s+)?(?:24\s*-?(?:HOURS?|HRS?|H)\b|(?:ONE\s+)?DAY\b)""")
+
+    /** Only when the whole text says it one way: directions for children beside those for adults are for the person to read. */
+    private fun apart(s: String): Apart? = EVERY.findAll(s).map { m -> m.groupValues[1].toInt().let { Apart(it, m.groupValues[2].toIntOrNull() ?: it) } }.distinct().singleOrNull()?.takeIf { it.from in 1..it.to && it.to <= 72 }
+    private fun most(s: String): Pair<Double, String>? = MOST.findAll(s).mapNotNull { m ->
+        val words = m.groupValues[1].trim()
+        val n = words.substringBefore(' ').toDouble()
+        when (val last = words.substringAfterLast(' ')) { "ML" -> "mL"; else -> MOST_UNITS.entries.firstOrNull { last.startsWith(it.key) }?.value }?.let { n to it }
+    }.distinct().singleOrNull()?.takeIf { it.first > 0 }
+    private val MOST_UNITS = mapOf("TAB" to "tablets", "CAPLET" to "tablets", "CAPSULE" to "capsules", "GELCAP" to "capsules", "SOFTGEL" to "capsules", "GUMM" to "pieces", "LOZENGE" to "pieces", "PUFF" to "puffs", "DROP" to "drops", "DOSE" to "doses")
+
     /** Before a date that's printed away from its word, by [Layout]. No box has it. */
     internal const val AWAY = "\u0001EXP "
     /** Before the later of two dates without a word, by [Layout]. */
@@ -123,7 +145,8 @@ object LabelText {
         val contents = lines.mapNotNull { CONTENT.find(it) }.map { it.groupValues[1].toDouble() to if (it.groupValues[2] == "G") "g" else "mL" }.filter { (n, unit) -> n >= if (unit == "g") 15 else 50 }.distinct()
         return Label(expiry?.first, expiry?.second, lots.singleOrNull()?.groupValues?.get(1)?.replace(" ", ""), lots.singleOrNull()?.let { it.value.removeSuffix(it.groupValues[1]) + it.groupValues[1].replace(" ", "") }?.trim(), dins.singleOrNull(), if (sizes.isEmpty()) contents.singleOrNull() else sizes.singleOrNull(),
             (away.singleOrNull() ?: later)?.takeIf { found.isEmpty() && it.first.year in today.year - 20..today.year + 15 }, away.isEmpty() && later != null,
-            packs(lines).distinct().singleOrNull()?.takeIf { sizes.size == 1 }?.second)
+            packs(lines).distinct().singleOrNull()?.takeIf { sizes.size == 1 }?.second,
+            lines.joinToString(" ").let(::apart), lines.joinToString(" ").let(::most))
     }
 
     private fun devices(lines: List<String>): List<Pair<Double, String>> = lines.mapNotNull { DEVICES.find(it) }.filter { m ->
