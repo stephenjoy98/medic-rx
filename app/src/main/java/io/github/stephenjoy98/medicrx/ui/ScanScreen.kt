@@ -427,7 +427,7 @@ fun ScanScreen(onClose: () -> Unit, onForm: () -> Unit, onOne: (String) -> Unit 
                 }
                 // Only until there's a barcode: after that it would throw away what was read.
                 if (state.step == ScanStep.BARCODE && state.gtin == null && chosen == null && (state.using || !state.privateLabel))
-                    ConnectedButtonGroup(listOf("Add", "Use"), if (state.using) 1 else 0, { ScanSession.mode(it == 1) }, Modifier.fillMaxWidth().padding(top = 14.dp), height = 56.dp)
+                    ConnectedButtonGroup(listOf("Add", "Use"), if (state.using) 1 else 0, { ScanSession.mode(it == 1) }, Modifier.fillMaxWidth().padding(top = 14.dp), height = 56.dp, icons = listOf(R.drawable.ic_add, R.drawable.ic_remove))
             }
         }
     }

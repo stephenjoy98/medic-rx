@@ -14,6 +14,10 @@ Everything that changes in MedicRx, newest first. The format follows
 - **Keep what you discard in My stats**: discarding or deleting a package now asks whether what you used of it, with its lot, stays. It does unless you
   turn that off. It's in your backup too, and Settings → Your data can delete all of it.
 
+### Changed
+
+- The scanner's Add and Use buttons have a plus and a minus.
+
 ## [0.8.0] - 2027-01-02
 
 ### Added

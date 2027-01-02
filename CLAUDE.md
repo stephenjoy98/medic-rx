@@ -169,8 +169,8 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   the database has no field for it. `tools/smoke/pens.png`. "Add backgrounds to these buttons" (user, same day, the calendar and clock of "How many did you use?"): `FilledTonalButton` and `Button`.
 - **0.8.0** (user, 2027-01-01 and 02): "Group multiple entries of the same product together. Add scan to use option", then "allow the user to scan all the barcodes just in case, If two of the
   same products have different expiry dates", and "move the add use button to the bottom". Mockups `groups-and-scan-to-use-mockup.png` (`mock_groups.py`) and `several-boxes-mockup.png`
-  (`mock_several.py`), **approved** (2027-01-02). Mine: expired packages keep a card of their own, as they're to be discarded and mustn't count as stock. Add / Use has a tick instead
-  of the mockup's + and −: app-common's `ConnectedButtonGroup` has no icons.
+  (`mock_several.py`), **approved** (2027-01-02). Mine: expired packages keep a card of their own, as they're to be discarded and mustn't count as stock. Add / Use had a tick instead
+  of the mockup's + and − until 0.9.0 (app-common db0472a, `icons`).
 - **0.9.0 My stats** (user, 2026-12-28 and 2027-01-02): mockup `stats-mockup.png` (`mock_stats.py`), **approved** (2027-01-02), including that a discarded package's history stays
   when the switch is on (`MedPackage.gone`). Mine: the same switch when deleting one that was used, as an empty box isn't expired; a tile in Your data that deletes that history. Left out on
   purpose: body map, insulin units, community figures, "ended early" (MedicRx doesn't know how long one should last).
