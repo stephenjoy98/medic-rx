@@ -698,8 +698,8 @@ private fun BoxCard(s: ScanState, at: Int?, onNext: () -> Unit, onDin: () -> Uni
             if (s.size == null && twin == null && listed?.size != null) Found(R.drawable.ic_inventory_2, Amounts.show(listed.size, listed.unit), "From the MedicRx list")
             else if (s.size == null && twin != null) Found(R.drawable.ic_inventory_2, Amounts.show(twin.size, twin.unit), "From your other package")
             else if (counted != null) Found(R.drawable.ic_inventory_2, Amounts.show(counted.first, counted.second), "From the barcode")
-            else if (s.size == null) Open(Look.SIZE, R.drawable.ic_inventory_2, "Quantity", "On the front, like “80 tablets” or “350 mL”")
-            else Found(R.drawable.ic_inventory_2, Amounts.show(s.size.first, s.size.second), "In the package")
+            else if (s.size == null) Open(Look.SIZE, R.drawable.ic_inventory_2, "Quantity", "On the front, like “80 tablets” or “5 x 3 mL pens”")
+            else Found(R.drawable.ic_inventory_2, Amounts.show(s.size.first, s.size.second), s.each?.let { "$it each" } ?: "In the package")
         },
     )
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

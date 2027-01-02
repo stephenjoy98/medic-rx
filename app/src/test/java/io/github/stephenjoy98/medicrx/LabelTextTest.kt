@@ -1,5 +1,6 @@
 package io.github.stephenjoy98.medicrx
 
+import io.github.stephenjoy98.medicrx.lookup.Titles
 import io.github.stephenjoy98.medicrx.scan.LabelText
 import org.junit.Assert.*
 import org.junit.Test
@@ -70,6 +71,17 @@ class LabelTextTest {
         for (t in listOf("2027-N0", "N0V 2027")) assertEquals(t, LocalDate.of(2027, 11, 30), expiry(t))
         assertEquals(LocalDate.of(2027, 6, 30), expiry("2027-06"))
         assertEquals("2027-OC", LabelText.read("EXP: 2027-0C", today).expiryText)
+    }
+
+    @Test fun pensWithWhatEachHolds() {
+        val front = "100 units / unités / mL\nFor single patient use only /\n5 x 3 mL SoloSTAR® Injection Pens /\n5 stylos injecteurs SoloSTAR® de 3 mL"
+        for (s in listOf(front, "5 × 3mL pens", "5 x 3 mL\nKwikPens", "5 x 3 mL stylos")) LabelText.read(s).let { assertEquals(s, 5.0 to "pens", it.size); assertEquals(s, "3 mL", it.each) }
+        LabelText.read("1 x 10 mL vial").let { assertEquals(1.0 to "vials", it.size); assertEquals("10 mL", it.each) }
+        assertEquals(5.0 to "pens", LabelText.read("5 prefilled pens").size)
+        // What they are isn't said, two kinds, a strength, a dose, and two boxes in view.
+        for (s in listOf("5 x 3 mL", "5 x 3 mL\npen needles not included", "5 x 3 mL pens and vials", "100 units pens", "2 pens", "5 x 3 mL pens\n10 x 3 mL pens")) assertNull(s, LabelText.read(s).size)
+        assertEquals(5.0 to "pens", Titles.size("Example Insulin Pens 5 x 3 mL"))
+        assertEquals(100.0 to "needles", Titles.size("Example Pen Needles, 100 Pen Needles"))
     }
 
     @Test fun devicesAndVials() {

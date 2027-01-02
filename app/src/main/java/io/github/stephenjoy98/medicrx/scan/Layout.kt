@@ -114,7 +114,7 @@ object Layout {
     fun without(before: List<Print>, anew: List<Print>): List<Print> = before.filter { p -> anew.none { it.left < p.right && p.left < it.right && (p.middle in it.top..it.bottom || it.middle in p.top..p.bottom) } }
 
     private val DIN = Regex("""\bDIN\b(?!-)""")
-    private val AMOUNT = Regex("""^\d{1,4}\s+(?:[A-Z-]+\s+){0,2}(?:${LabelText.COUNTED})\b|^\d{2,4}\s?(?:ML|G)$""")
+    private val AMOUNT = Regex("""^\d{1,4}\s+(?:[A-Z-]+\s+){0,2}(?:${LabelText.COUNTED})\b|^\d{2,4}\s?(?:ML|G)$|^(?:${LabelText.PACKED})""")
 
     /** Where the words for each thing are, read or not: the DIN, the lot and the expiry date with what's beside them, and the count. */
     fun seen(prints: List<Print>): Map<Look, Print> {

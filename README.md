@@ -12,6 +12,7 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
   they're read, yellow when something is in the way ("Blurry: hold still"), and red when they can't be read. It asks before it takes a number for the lot, and a tap corrects a misread one. A GS1 Data Matrix gives the expiry date and lot by itself,
   also in white on a colour.
 - **Medical devices** such as glucose sensors and pump pods: when a box has symbols instead of EXP, it asks whether the later date is the expiry date.
+- **Boxes of pens and vials**: "5 x 3 mL pens" are 5 pens, with "3 mL each" in the notes.
 - **Stamped lots and dates**, in ink dots or pressed into the box, are read by a second reader made for them, on the phone. If the two readers see
   different dates, neither is filled in and you pick the date.
 - **Check before saving**: each value says where it came from. Nothing is saved until you tap Save, and an expiry date that

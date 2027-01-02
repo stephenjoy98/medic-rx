@@ -95,6 +95,8 @@ data class ScanState(
     val notLot: Set<String> = emptySet(),
     /** How many the box says there are, with their unit. */
     val size: Pair<Double, String>? = null,
+    /** What each of them holds, when the box says so: "3 mL". */
+    val each: String? = null,
     /** How many the barcode says there are. Medical devices do; for a medicine it can mean how many bottles, so it's not used with a DIN. */
     val counted: Int? = null,
     /** The person picked [expiry] in the calendar; true when the box has no day. */
@@ -327,7 +329,7 @@ object ScanSession {
         /** What all that found it agree on. */
         fun <T> same(of: (Label) -> T?): Label? = read.filter { of(it) != null }.let { l -> l.firstOrNull()?.takeIf { l.all { o -> of(o) == of(it) } } }
         val dated = same { it.expiry }
-        val now = Label(dated?.expiry, dated?.expiryText, din = same { it.din }?.din, size = same { it.size }?.size, maybe = if (read.all { it.expiry == null }) same { it.maybe }?.maybe else null, later = read.any { it.later })
+        val now = Label(dated?.expiry, dated?.expiryText, din = same { it.din }?.din, size = same { it.size }?.size, maybe = if (read.all { it.expiry == null }) same { it.maybe }?.maybe else null, later = read.any { it.later }, each = same { it.size }?.size?.let { n -> read.filter { it.size == n }.mapNotNull { it.each }.distinct().singleOrNull() })
         val before = lastLabel
         // Read twice the same is enough, also with a picture in between that showed nothing; not when the ways of reading it disagree.
         fun <T> kept(of: (Label) -> T?): T? = of(now) ?: if (read.any { of(it) != null }) null else of(before)
@@ -344,7 +346,7 @@ object ScanSession {
         val din = now.din?.takeIf { it == before.din && s.din == null }
         val size = now.size?.takeIf { it == before.size && s.size == null }
         if (expiry == null && ask == null && maybe == null && din == null && size == null) return
-        state.update { it.copy(expiry = expiry ?: it.expiry, expiryText = if (expiry != null) now.expiryText else it.expiryText, lotAsk = ask ?: it.lotAsk, expiryAsk = if (expiry != null) null else maybe ?: it.expiryAsk, laterOfTwo = if (maybe != null) passed == null && now.later else it.laterOfTwo, size = size ?: it.size) }
+        state.update { it.copy(expiry = expiry ?: it.expiry, expiryText = if (expiry != null) now.expiryText else it.expiryText, lotAsk = ask ?: it.lotAsk, expiryAsk = if (expiry != null) null else maybe ?: it.expiryAsk, laterOfTwo = if (maybe != null) passed == null && now.later else it.laterOfTwo, size = size ?: it.size, each = if (size != null) now.each else it.each) }
         Haptics.play(context, if (expiry != null || ask != null || maybe != null) Haptic.CONFIRM else Haptic.TAP)
         if (din != null) onDin(din)
     }
@@ -448,13 +450,13 @@ object ScanSession {
         val name = pick(From.NAME, k?.name to EARLIER, s.listed?.facts?.name to LIST, s.product?.title to BARCODE, s.drug?.brand.some() to CANADA)
         val ingredients = pick(From.INGREDIENTS, s.drug?.ingredients?.ifEmpty { null } to CANADA, k?.ingredients?.ifEmpty { null } to EARLIER, s.listed?.facts?.parts?.ifEmpty { null } to LIST)
         val twin = s.twin
-        val size = pick(From.SIZE, s.size?.first to BOX, twin?.size to EARLIER, s.listed?.facts?.size to LIST, s.product?.size to BARCODE, s.count?.first to BARCODE)
+        val size = pick(From.SIZE, s.size?.first to (s.each?.let { "$BOX: $it each" } ?: BOX), twin?.size to EARLIER, s.listed?.facts?.size to LIST, s.product?.size to BARCODE, s.count?.first to BARCODE)
         if (s.din != null && s.din == s.listed?.facts?.din) from[From.DIN] = LIST
         if (s.expiry != null && s.picked != false) from[From.EXPIRY] = if (s.picked == true) NO_DAY else s.expiryText?.let { "Read from the box: $it" } ?: BARCODE
         val shown = size?.let(Amounts::show).orEmpty()
         return Draft(
             scanned = true, name = name.orEmpty(), ingredients = ingredients.orEmpty(), din = s.din.orEmpty(),
-            upc = s.gtin.orEmpty(), lot = s.lot ?: s.lotAsk?.first.orEmpty(), lotAsk = s.lotAsk?.second, expiry = s.expiry, size = shown, left = shown,
+            upc = s.gtin.orEmpty(), lot = s.lot ?: s.lotAsk?.first.orEmpty(), lotAsk = s.lotAsk?.second, notes = s.each?.let { "$it each" }.orEmpty(), expiry = s.expiry, size = shown, left = shown,
             unit = s.size?.second ?: twin?.unit ?: s.listed?.facts?.unit?.ifEmpty { null } ?: s.product?.unit ?: s.count?.second ?: k?.unit ?: Amounts.UNITS.first(),
             lowAt = twin?.let { Amounts.show(it.lowAt) } ?: Prefs.usualLow.value,
             picture = s.picture ?: k?.let(Meds::picture),

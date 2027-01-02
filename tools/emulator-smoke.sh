@@ -616,6 +616,28 @@ suite_boxes() {
     expect "Is this the expiry date?" not
     tap desc "Close"
 
+    # Pens, with what each holds: it goes in the notes.
+    tap desc "Scan a package"
+    look_at pods
+    tap text "Next: the rest of the box"
+    tap text "There's no DIN"
+    look_at pens
+    expect "5 pens"
+    expect "3 mL each"
+    shot 10p-pens 2
+    tap text "Check it"
+    expect 'text="pens"'
+    expect "Read from the box: 3 mL each"
+    shot 10q-pens-form 2
+    adb shell input swipe 540 1800 540 500 400
+    sleep 1
+    expect 'text="3 mL each"'
+    shot 10r-pens-notes 1
+    tap desc "Close"
+    tap text "Discard"
+    sleep 1
+    tap desc "Close"
+
     # Two dates with a factory and an hourglass beside them: the later one is asked about, never taken.
     tap desc "Scan a package"
     look_at barcode
@@ -788,6 +810,15 @@ suite_medicines() {
     tap text "I used some"
     tap desc "More"
     shot 24-use 3
+    # When: the calendar, then the clock.
+    tap text "When"
+    expect "Next: the time"
+    shot 24b-use-day 2
+    tap text "Next: the time"
+    expect "At what time?"
+    shot 24c-use-time 2
+    tap text "OK"
+    expect "left after this"
     tap text "Save"
     # Undo goes away by itself after 10 s, so first that, then the pictures.
     tap text "Undo"

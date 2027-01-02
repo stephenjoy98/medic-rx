@@ -16,6 +16,8 @@ data class Label(
     val maybe: Pair<LocalDate, String>? = null,
     /** [maybe] is the later of two dates printed together without a word, as on boxes with a factory and an hourglass beside them. */
     val later: Boolean = false,
+    /** What each of [size] holds: "3 mL" on a box of "5 x 3 mL pens". */
+    val each: String? = null,
 )
 
 /**
@@ -59,10 +61,10 @@ object LabelText {
     private val ZERO_MONTH = Regex("""(?<![A-Z0-9])(?:0C|0CT|N0|N0V)(?![A-Z0-9])""")
 
     /** What's counted in a package, as printed: plurals only. */
-    internal const val COUNTED = "TABLETS|TABS|CAPLETS|CAPSULES|GELCAPS|SOFTGELS|GUMMIES|LOZENGES|PATCHES|SACHETS|NEEDLES|VIALS|PODS|SENSORS"
+    internal const val COUNTED = "TABLETS|TABS|CAPLETS|CAPSULES|GELCAPS|SOFTGELS|GUMMIES|LOZENGES|PATCHES|SACHETS|NEEDLES|VIALS|PENS|PODS|SENSORS"
 
     /** A line that says only how many there are, in English or both languages. Plural and 5 or more: "Take 2 tablets" is a dose. */
-    private val COUNT = Regex("""^\d{1,4}\s+(?!ML\b)(?:[A-Z-]+\s+){0,2}(?:${COUNTED.removeSuffix("|PODS|SENSORS")})[\s®™©]*(?:/.*)?$""")
+    private val COUNT = Regex("""^\d{1,4}\s+(?!(?:ML|UNITS?)\b)(?:[A-Z-]+\s+){0,2}(?:${COUNTED.removeSuffix("|PODS|SENSORS")})[\s®™©]*(?:/.*)?$""")
 
     /**
      * "10 Omnipod DASH Pods", "1 sensor": devices, which nobody takes a dose of, so one is enough. Not "10-day sensor" or "200 unit pods",
@@ -78,6 +80,21 @@ object LabelText {
 
     /** A line that's only a bottle's or tube's content: "350 mL", "30 g". Not less than 50 mL or 15 g: "15 mL" is a dose. */
     private val CONTENT = Regex("""^(\d{2,4})\s?(ML|G)(?:\s*[/℮E].*)?$""")
+
+    /** "5 x 3 mL SoloSTAR Injection Pens": how many, and what each holds. What they are may be on the next line. */
+    private val PACK = Regex("""^(?:$PACKED)(.*)$""")
+    internal const val PACKED = """(?<![\d.,])(\d{1,3})\s?[X×]\s?(\d{1,4}(?:[.,]\d{1,2})?)\s?ML\b"""
+    private val CONTAINERS = listOf(Regex("""\b(?:KWIK|FLEX|TEMPO)?PENS?\b(?!\s+NEEDLE)|\bSTYLOS?\b""") to "pens", Regex("""\b(?:VIAL|FIOLE)S?\b""") to "vials")
+
+    /** The unit for the containers named in [s]; null when there are none, or more than one kind. */
+    internal fun container(s: String): String? = CONTAINERS.filter { it.first.containsMatchIn(s) }.singleOrNull()?.second
+
+    private fun packs(lines: List<String>): List<Pair<Pair<Double, String>, String>> = lines.mapIndexedNotNull { i, l ->
+        val m = PACK.find(l) ?: return@mapIndexedNotNull null
+        val unit = container(m.groupValues[3]) ?: container(lines.getOrNull(i + 1).orEmpty())
+        val n = m.groupValues[1].toDouble()
+        if (unit == null || n == 0.0) null else (n to unit) to "${m.groupValues[2].replace(',', '.')} mL"
+    }
 
     /** Before a date that's printed away from its word, by [Layout]. No box has it. */
     internal const val AWAY = "\u0001EXP "
@@ -102,10 +119,11 @@ object LabelText {
         // Every one on a line: "LOT/EXP" can come first, with the number after an "(L)" further on.
         val lots = lines.flatMap { l -> (LOT.findAll(l) + PRINTED_LOT.findAll(l)).filter { it.groupValues[1].any(Char::isDigit) && date(it.groupValues[1]) == null } }.distinctBy { it.groupValues[1] }
         val dins = lines.mapNotNull { DIN.find(it)?.groupValues?.get(1) }.distinct()
-        val sizes = lines.map(::units).filter(COUNT::matches).mapNotNull { l -> Titles.size(l.substringBefore('/'))?.let { (n, unit) -> unit?.takeIf { n >= 5 }?.let { n to it } } }.let { it + devices(lines) }.distinct()
+        val sizes = lines.map(::units).filter(COUNT::matches).mapNotNull { l -> Titles.size(l.substringBefore('/'))?.let { (n, unit) -> unit?.takeIf { n >= 5 }?.let { n to it } } }.let { s -> s + devices(lines) + packs(lines).map { it.first } }.distinct()
         val contents = lines.mapNotNull { CONTENT.find(it) }.map { it.groupValues[1].toDouble() to if (it.groupValues[2] == "G") "g" else "mL" }.filter { (n, unit) -> n >= if (unit == "g") 15 else 50 }.distinct()
         return Label(expiry?.first, expiry?.second, lots.singleOrNull()?.groupValues?.get(1)?.replace(" ", ""), lots.singleOrNull()?.let { it.value.removeSuffix(it.groupValues[1]) + it.groupValues[1].replace(" ", "") }?.trim(), dins.singleOrNull(), if (sizes.isEmpty()) contents.singleOrNull() else sizes.singleOrNull(),
-            (away.singleOrNull() ?: later)?.takeIf { found.isEmpty() && it.first.year in today.year - 20..today.year + 15 }, away.isEmpty() && later != null)
+            (away.singleOrNull() ?: later)?.takeIf { found.isEmpty() && it.first.year in today.year - 20..today.year + 15 }, away.isEmpty() && later != null,
+            packs(lines).distinct().singleOrNull()?.takeIf { sizes.size == 1 }?.second)
     }
 
     private fun devices(lines: List<String>): List<Pair<Double, String>> = lines.mapNotNull { DEVICES.find(it) }.filter { m ->

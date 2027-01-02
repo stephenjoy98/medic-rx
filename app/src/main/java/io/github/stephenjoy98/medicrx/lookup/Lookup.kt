@@ -1,5 +1,6 @@
 package io.github.stephenjoy98.medicrx.lookup
 
+import io.github.stephenjoy98.medicrx.scan.LabelText
 import io.github.stephenjoy98.medicrx.BuildConfig
 import io.github.stephenjoy98.medicrx.store.Ingredient
 import kotlinx.coroutines.Dispatchers
@@ -98,12 +99,15 @@ object HealthCanada {
 object Titles {
     private val UNITS = mapOf(
         "TABLET" to "tablets", "TAB" to "tablets", "CAPLET" to "tablets", "CAPSULE" to "capsules", "GELCAP" to "capsules", "SOFTGEL" to "capsules",
-        "GUMMIES" to "pieces", "LOZENGE" to "pieces", "ML" to "mL", "G" to "g", "PATCH" to "patches", "PATCHE" to "patches", "SACHET" to "sachets", "NEEDLE" to "needles", "VIAL" to "vials",
+        "GUMMIES" to "pieces", "LOZENGE" to "pieces", "ML" to "mL", "G" to "g", "PATCH" to "patches", "PATCHE" to "patches", "SACHET" to "sachets", "NEEDLE" to "needles", "VIAL" to "vials", "PEN" to "pens",
     )
-    private val SIZE = Regex("""(?<![\d.])(\d{1,4}(?:\.\d+)?)\s*-?\s*(?:(?!(?:MG|MCG|UG|G|ML|IU|UNITS?|MM|CM)\b)[A-Z-]+\s+)?(TABLET|TAB|CAPLET|CAPSULE|GELCAP|SOFTGEL|GUMMIES|LOZENGE|PATCHE?|SACHET|NEEDLE|VIAL|ML|G|COUNT|CT)S?\b""")
+    private val PACK = Regex(LabelText.PACKED)
+    private val SIZE = Regex("""(?<![\d.])(\d{1,4}(?:\.\d+)?)\s*-?\s*(?:(?!(?:MG|MCG|UG|G|ML|IU|UNITS?|MM|CM)\b)[A-Z-]+\s+)?(TABLET|TAB|CAPLET|CAPSULE|GELCAP|SOFTGEL|GUMMIES|LOZENGE|PATCHE?|SACHET|NEEDLE|VIAL|PEN|ML|G|COUNT|CT)S?\b""")
 
     /** "Pepcid AC, 80 Tablets" → 80, tablets. "80 count" has a number only, and "20 mg tablets" is a strength. Null when two sizes are named: not ours to choose. */
     fun size(title: String): Pair<Double, String?>? {
+        // "Pens 5 x 3 mL" are 5 pens, not 3 mL.
+        PACK.findAll(title.uppercase()).map { it.groupValues[1].toDouble() }.distinct().toList().let { if (it.size == 1) return it[0] to LabelText.container(title.uppercase()) else if (it.isNotEmpty()) return null }
         val hits = SIZE.findAll(title.uppercase()).map { it.groupValues[1].toDouble() to UNITS[it.groupValues[2]] }.distinct().toList()
         if (hits.map { it.first }.distinct().size != 1) return null
         return hits.first().first to hits.firstNotNullOfOrNull { it.second }

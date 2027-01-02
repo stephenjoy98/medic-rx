@@ -329,8 +329,8 @@ fun UseSheet(p: MedPackage, onDismiss: () -> Unit, onSave: (Double, Long) -> Uni
             selectableDates = object : SelectableDates { override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= end },
         )
         DatePickerDialog(
-            onDismissRequest = { pickDay = false }, dismissButton = { TextButton(onClick = tapped { pickDay = false }) { Text("Cancel") } },
-            confirmButton = { TextButton(onClick = tapped {
+            onDismissRequest = { pickDay = false }, dismissButton = { FilledTonalButton(onClick = tapped { pickDay = false }) { Text("Cancel") } },
+            confirmButton = { Button(onClick = tapped {
                 state.selectedDateMillis?.let { date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }; pickDay = false; pickTime = true
             }) { Text("Next: the time") } },
         ) { DatePicker(state) }
@@ -339,8 +339,8 @@ fun UseSheet(p: MedPackage, onDismiss: () -> Unit, onSave: (Double, Long) -> Uni
         val state = rememberTimePickerState(time.hour, time.minute)
         WideAlertDialog(
             { pickTime = false }, "At what time?", text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimePicker(state) } },
-            confirm = { TextButton(onClick = tapped { time = LocalTime.of(state.hour, state.minute); pickTime = false }) { Text("OK") } },
-            dismiss = { TextButton(onClick = tapped { pickTime = false }) { Text("Cancel") } },
+            confirm = { Button(onClick = tapped { time = LocalTime.of(state.hour, state.minute); pickTime = false }) { Text("OK") } },
+            dismiss = { FilledTonalButton(onClick = tapped { pickTime = false }) { Text("Cancel") } },
         )
     }
 }

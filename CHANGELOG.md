@@ -4,6 +4,16 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.2] - 2027-01-01
+
+### Added
+
+- **Boxes of pens and vials**: "5 x 3 mL pens" is read as 5 pens, and "3 mL each" goes in the notes.
+
+### Changed
+
+- **Choosing when you used some**: the buttons under the calendar and the clock have a background.
+
 ## [0.7.1] - 2026-12-31
 
 ### Added
