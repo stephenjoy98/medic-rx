@@ -42,7 +42,8 @@ s2 = page([pens, vials(True) + kids, ibu, pep, vitd], 8)
 MODE = lambda on: f'<div class="mode"><div class="{"on" if on == 0 else ""}">{ic("add", 19, "currentColor")}Add</div><div class="{"on" if on == 1 else ""}">{ic("remove", 19, "currentColor")}Use</div></div>'
 CODE = f'<div class="boxback">{upc("099999123456")}</div>'
 FR = "left:52px;top:236px;width:308px;height:168px"
-cam = lambda sheet, hint, on=1: camera(CODE, FR, hint, sheet, "Barcode").replace('<div class="step">Barcode</div>', MODE(on))
+# The switch is at the bottom, and goes once a barcode is read.
+cam = lambda sheet, hint, on=1, switch=True: camera(CODE, FR, hint, sheet + (MODE(on) if switch else ""), "Use some" if on else "Barcode")
 
 s3 = cam('<div class="ct">Scan what you used</div><div class="s" style="margin-bottom:14px">The barcode finds it in your list. Then you say how many, and nothing changes until you tap Save.</div>' + btn("Pick it from the list", "soft wide", "medication"), "Point at the barcode on the box")
 
@@ -51,20 +52,20 @@ end = f'<div class="two" style="margin-top:14px">{btn("Cancel", "soft")}{btn("Sa
 when = field("When", "Today, 12:30", "", "schedule", end=ic("expand_more", 22))
 found = lambda pic, name, sub: f'<div class="found" style="margin-bottom:4px">{pic}<div class="grow"><div class="b" style="font-weight:600">{name}</div><div class="s">{sub}</div></div>{ic("check_circle", 26, GREEN)}</div>'
 s4 = cam(found(PENS(56), "Example Insulin Pens", "4 of 5 pens left · expires 2029-01-31") + step(1, "pen") + when +
-         f'<div class="card tip" style="margin:14px 0 0;background:var(--high)">{ic("inventory_2", 24)}<div><div class="b">3 left after this</div><div class="s">Low at 2</div></div></div>' + end, "Found in your list")
+         f'<div class="card tip" style="margin:14px 0 0;background:var(--high)">{ic("inventory_2", 24)}<div><div class="b">3 left after this</div><div class="s">Low at 2</div></div></div>' + end, "Found in your list", switch=False)
 s5 = cam(found(VIAL(56), "Example Insulin Vials", "3 left in 3 packages") + '<div class="s" style="margin:12px 2px 8px">From which one?</div><div class="kids pick">' +
-         child(1, 2, "vials", "2028-07-31", "A1204", "Expires first", True) + child(1, 1, "vial", "2029-07-31", "B3318") + child(1, 1, "vial", "2029-07-31", "B3319") + "</div>" + step(1, "vial") + end, "Found in your list")
+         child(1, 2, "vials", "2028-07-31", "A1204", "Expires first", True) + child(1, 1, "vial", "2029-07-31", "B3318") + child(1, 1, "vial", "2029-07-31", "B3319") + "</div>" + step(1, "vial") + end, "Found in your list", switch=False)
 s6 = cam(f'<div class="found" style="margin-bottom:6px">{ic("help", 30, "var(--amber)")}<div class="grow"><div class="b" style="font-weight:600">This one isn\'t in your list</div><div class="s">UPC 099999123456</div></div></div><div class="s" style="margin:8px 0 14px">Add it first, then you can use some. If you typed yours in without a barcode, pick it from the list: it\'s remembered for next time.</div>' +
-         f'<div class="two">{btn("Pick from the list", "soft")}{btn("Add it")}</div>', "Not in your list")
+         f'<div class="two">{btn("Pick from the list", "soft")}{btn("Add it")}</div>', "Not in your list", switch=False)
 
 PAGES = [("1  One card per product", "All its packages added up, with the soonest expiry", s1), ("2  Tap it to open it", "Each package with its own count, expiry and lot", s2),
-         ("3  Scan to use", "Add or Use at the top of the scanner", s3), ("4  You have one package", "It opens straight on how many", s4),
+         ("3  Scan to use", "Add or Use, at the bottom until a barcode is read", s3), ("4  You have one package", "It opens straight on how many", s4),
          ("5  You have several", "The soonest to expire is picked; tap another", s5), ("6  Not in your list", "Nothing is used; you can add it", s6)]
 CSS2 = '''<style>.nm{display:flex;align-items:center;gap:8px}.med .b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nm>span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.more{display:flex;align-items:center;gap:2px;font-size:12px;font-weight:600;color:var(--ink);background:#474747;border-radius:12px;padding:3px 6px 3px 10px;flex:none}
 .med .grow{min-width:0}.kids{padding:0 12px 12px 14px;display:flex;flex-direction:column;gap:2px}.child{display:flex;align-items:center;gap:12px;background:var(--high);border-radius:5px;padding:10px 14px}.kids .child:first-child{border-radius:16px 16px 5px 5px}.kids .child:last-child{border-radius:5px 5px 16px 16px}
 .kids.pick{padding:0}.next{font-size:11.5px;font-weight:600;color:#111;background:#C7C7C7;border-radius:8px;padding:2px 7px;margin-left:8px}.child .b{font-size:15px}
 .sortby{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;padding:8px 12px 8px 14px;margin:2px 0 6px}
-.mode{display:flex;gap:3px;color:#ddd;font-size:14.5px;font-weight:600}.mode div{display:flex;gap:6px;align-items:center;padding:10px 18px;background:#000a;border-radius:8px}.mode div:first-child{border-radius:22px 8px 8px 22px}.mode div:last-child{border-radius:8px 22px 22px 8px}.mode .on{background:#E3E3E3;color:#111;border-radius:22px!important}
+.mode{display:flex;gap:3px;color:var(--ink);font-size:15.5px;font-weight:600;margin-top:16px}.mode div{flex:1;display:flex;gap:8px;align-items:center;justify-content:center;height:52px;background:var(--high);border-radius:8px}.mode div:first-child{border-radius:26px 8px 8px 26px}.mode div:last-child{border-radius:8px 26px 26px 8px}.mode .on{background:#E3E3E3;color:#111;border-radius:26px!important}
 .btn.wide{width:100%;margin:0}</style>'''
 
 if __name__ == "__main__":

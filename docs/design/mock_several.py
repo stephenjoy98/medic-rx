@@ -36,7 +36,7 @@ def shot(box, hint, sheet, tagged=""):
 
 
 A, B, C = ("2029-07-31", "B3318"), ("2029-07-31", "B3318"), ("2028-07-31", "A1204")
-s1 = cam(found("UPC 099999123456") + small(3) + f'<div style="margin-top:14px">{btn("Next: the first box", "wide")}</div>' + f'<div class="two" style="margin-top:8px">{btn("Type it in", "soft", "edit_note")}{btn("Scan again", "soft", "refresh")}</div>', "Point at the barcode on the box", 0)
+s1 = cam(found("UPC 099999123456") + small(3) + f'<div style="margin-top:14px">{btn("Next: the first box", "wide")}</div>' + f'<div class="two" style="margin-top:8px">{btn("Type it in", "soft", "edit_note")}{btn("Scan again", "soft", "refresh")}</div>', "Got it", 0, switch=False)
 s2 = shot(side(("LOT B3318", G), ("EXP 2029 JL", G)), "Put it aside, take the next one", '<div class="ct">Box 2 of 3</div>' + boxes(1, [A]) + two("Same as box 1", "Type it in"), label(G, "check_circle", "Box 1: 2029-07-31"))
 s3 = shot(side(("LOT A1204", G), ("EXP 2028 JL", G)), "That's all of them", '<div class="ct">3 boxes read</div>' + boxes(3, [A, B, C], 2) + f'<div style="margin-top:14px">{btn("Check them", "wide")}</div>', label(G, "check_circle", "Box 3: 2028-07-31"))
 
