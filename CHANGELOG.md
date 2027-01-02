@@ -4,6 +4,22 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2027-01-02
+
+### Added
+
+- **Scan to use some**: the scanner has Add and Use at the bottom. With Use, the barcode finds the medicine in your list and you say how many you
+  used. When you have several packages, the one that expires first is picked, and you can pick another. One you typed in without a barcode can
+  be picked from the list, and is found by its barcode from then on.
+- **Several boxes in one go**: after the barcode, say how many boxes you have. Then only the lot and expiry date are read from each. A box that
+  expires before the others is marked, one that's shown twice is asked about, and all of them are checked and saved together.
+
+### Changed
+
+- **One card for each product**: its packages are added up, with the soonest expiry date. Tap the card to see each package. Expired ones stay on a card of
+  their own.
+- **Low** is about all packages of a product together, at the highest level you set on any of them, and is told once.
+
 ## [0.7.2] - 2027-01-01
 
 ### Added

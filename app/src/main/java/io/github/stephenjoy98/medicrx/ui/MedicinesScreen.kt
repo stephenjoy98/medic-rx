@@ -28,6 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -41,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stephenjoy98.common.ui.SearchField
 import io.github.stephenjoy98.common.haptics.*
 import io.github.stephenjoy98.common.settings.rememberResumeTick
+import io.github.stephenjoy98.common.settings.tileShape
 import io.github.stephenjoy98.common.theme.LocalExpressive
 import io.github.stephenjoy98.common.theme.effectsSpring
 import io.github.stephenjoy98.common.theme.fastSpatialSpring
@@ -51,10 +56,12 @@ import io.github.stephenjoy98.common.winter.snowCap
 import io.github.stephenjoy98.medicrx.R
 import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.medicrx.store.Amounts
+import io.github.stephenjoy98.medicrx.store.Group
 import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.Meds
 import io.github.stephenjoy98.medicrx.store.Order
 import io.github.stephenjoy98.medicrx.store.SortBy
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -76,8 +83,17 @@ enum class Mark(@DrawableRes val icon: Int, val label: String, private val dark:
             if (p.isExpired(today)) add(EXPIRED) else if (p.isSoon(today, soonDays)) add(SOON)
             if (p.isLow) add(LOW)
         }
+
+        /** Every mark [g]'s card has: from any of its packages that isn't empty, and low for all of them together. */
+        fun of(g: Group, today: LocalDate, soonDays: Int): Set<Mark> =
+            g.usable.ifEmpty { g.packages }.flatMap { of(it, today, soonDays) }.toSet() - LOW + (if (g.isLow) setOf(LOW) else emptySet())
     }
 }
+
+/** Some was used on another page that has closed since: the list says so and offers to undo it. */
+class Used(val text: String, val change: Long)
+
+val usedElsewhere = MutableStateFlow<Used?>(null)
 
 /** Whether every word of [query] is somewhere in [p]'s name, ingredient, numbers or notes. */
 fun matches(p: MedPackage, query: String): Boolean {
@@ -92,7 +108,7 @@ fun rememberToday(): LocalDate {
     return remember(tick) { LocalDate.now() }
 }
 
-/** The first page: every package, soonest expiry first unless another order is chosen. */
+/** The first page: a card for every product with its packages, soonest expiry first unless another order is chosen. */
 @Composable
 fun MedicinesScreen(open: (Page) -> Unit) {
     val packages by Meds.packages.collectAsStateWithLifecycle()
@@ -101,12 +117,13 @@ fun MedicinesScreen(open: (Page) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf<Mark?>(null) }
     val all = packages ?: return
-    val marks = remember(all, today, soonDays) { all.associate { it.id to Mark.of(it, today, soonDays) } }
+    val groups = remember(all, today) { Group.of(all, today) }
+    val marks = remember(groups, today, soonDays) { groups.associate { it.key to Mark.of(it, today, soonDays) } }
     // The last one of its kind is gone: back to All rather than an empty list.
     LaunchedEffect(marks) { if (filter != null && marks.values.none { filter in it }) filter = null }
     val order by Prefs.order.collectAsStateWithLifecycle()
-    val sorted = remember(all, order) { order.sort(all) }
-    val shown = remember(sorted, query, filter, marks) { sorted.filter { matches(it, query.trim()) && (filter == null || filter in marks.getValue(it.id)) } }
+    val sorted = remember(groups, order) { order.sortGroups(groups) }
+    val shown = remember(sorted, query, filter, marks) { sorted.filter { g -> g.packages.any { matches(it, query.trim()) } && (filter == null || filter in marks.getValue(g.key)) } }
     val outer = if (LocalExpressive.current) 24.dp else 16.dp
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -115,14 +132,22 @@ fun MedicinesScreen(open: (Page) -> Unit) {
     var sorting by rememberSaveable { mutableStateOf(false) }
     var using by rememberSaveable { mutableStateOf<String?>(null) }
     var discarding by rememberSaveable { mutableStateOf<String?>(null) }
+    // The cards that show their packages.
+    var unfolded by rememberSaveable { mutableStateOf(listOf<String>()) }
 
     val swipeTried by Prefs.swipeTried.collectAsStateWithLifecycle()
     val swipeShown by Prefs.swipeShown.collectAsStateWithLifecycle()
     // The card that opens and shuts once by itself: one with something to use, before one to discard.
-    val showing = if (swipeTried || swipeShown) null else (shown.firstOrNull { it.left > 0 && !it.isExpired(today) } ?: shown.firstOrNull { it.isExpired(today) })?.id
+    val showing = if (swipeTried || swipeShown) null else (shown.firstOrNull { it.left > 0 && !it.first.isExpired(today) } ?: shown.firstOrNull { it.first.isExpired(today) })?.key
     // The tip goes once the swiped card is shut again: before that the list would move under the finger.
     var opened by remember { mutableStateOf(false) }
     LaunchedEffect(held) { if (held != null) opened = true else if (opened) Prefs.setSwipeTried() }
+
+    suspend fun told(text: String, change: Long) {
+        snackbar.currentSnackbarData?.dismiss()
+        if (snackbar.showSnackbar(text, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) Meds.undo(change)
+    }
+    LaunchedEffect(Unit) { usedElsewhere.collect { u -> if (u != null) { usedElsewhere.value = null; scope.launch { told(u.text, u.change) } } } }
 
     Box(Modifier.fillMaxSize()) {
     LazyColumn(
@@ -169,37 +194,53 @@ fun MedicinesScreen(open: (Page) -> Unit) {
             Text("No medicines match \"${query.trim()}\"", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 32.dp))
         }
-        itemsIndexed(shown, key = { _, p -> p.id }) { i, p ->
-            val expired = Mark.EXPIRED in marks.getValue(p.id)
+        itemsIndexed(shown, key = { _, g -> g.key }) { i, g ->
+            val expired = g.first.isExpired(today)
+            val several = g.packages.size > 1
+            val open = several && g.key in unfolded
             Box(Modifier.fillMaxWidth().animateItem()) {
                 SwipeCard(
                     if (expired) "Discard" else "Use", if (expired) R.drawable.ic_delete else R.drawable.ic_medication, danger = expired,
                     // Nothing left to use, and not expired: there's nothing to swipe for.
-                    enabled = expired || p.left > 0, open = held == p.id, onOpen = { held = if (it) p.id else held.takeIf { h -> h != p.id } },
-                    onAct = { held = null; if (expired) discarding = p.id else using = p.id },
+                    enabled = expired || g.left > 0, open = held == g.key, onOpen = { held = if (it) g.key else held.takeIf { h -> h != g.key } },
+                    onAct = { held = null; if (expired) discarding = g.key else using = g.key },
                     // As app-common's tileShape.
                     top = if (i == 0) outer else 4.dp, bottom = if (i == shown.lastIndex) outer else 4.dp, loose = outer,
-                    snow = if (i == 0) Modifier.snowCap(outer) else Modifier, show = p.id == showing, onShown = { Prefs.setSwipeShown() },
-                ) { PackageRow(p, marks.getValue(p.id), today) { if (held != null) held = null else open(Page.Package(p.id)) } }
+                    snow = if (i == 0) Modifier.snowCap(outer) else Modifier, show = g.key == showing, onShown = { Prefs.setSwipeShown() },
+                ) {
+                    Column {
+                        GroupRow(g, marks.getValue(g.key), today, open) {
+                            if (held != null) held = null else if (several) unfolded = if (open) unfolded - g.key else unfolded + g.key else open(Page.Package(g.packages[0].id))
+                        }
+                        AnimatedVisibility(open, enter = expandVertically(spatialSpring()) + fadeIn(effectsSpring()), exit = shrinkVertically(spatialSpring()) + fadeOut(effectsSpring())) {
+                            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                g.packages.forEachIndexed { n, p ->
+                                    OneRow(p, n, g.packages.size, firstToExpire(p, g.packages), onClick = { if (held != null) held = null else open(Page.Package(p.id)) }) {
+                                        MaterialIcon(R.drawable.ic_chevron_right, null, Modifier.size(22.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
     SwipeSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalDockInset.current))
     }
 
-    all.firstOrNull { it.id == using }?.let { p ->
-        UseSheet(p, onDismiss = { using = null }) { amount, at ->
+    groups.firstOrNull { it.key == using && it.usable.isNotEmpty() }?.let { g ->
+        UseSheet(g, g.usable, onDismiss = { using = null }) { p, amount, at ->
             using = null
             scope.launch {
                 val change = Meds.use(p.id, amount, at) ?: return@launch
                 Haptics.play(Haptic.CONFIRM)
-                snackbar.currentSnackbarData?.dismiss()
-                if (snackbar.showSnackbar("${Amounts.show(amount, p.unit)} of ${p.name} used", "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) Meds.undo(change)
+                told("${Amounts.show(amount, p.unit)} of ${p.name} used", change)
             }
         }
     }
     if (sorting) SortSheet(order, { sorting = false }) { Prefs.setOrder(order.tapped(it)) }
-    all.firstOrNull { it.id == discarding }?.let { p -> DiscardDialog(p) { discarding = null } }
+    groups.firstOrNull { it.key == discarding }?.let { g -> DiscardDialog(g.packages) { discarding = null } }
 }
 
 /** What to sort the list by. It stays open, so that a second tap on the picked one can reverse it; the list changes behind it. */
@@ -266,34 +307,69 @@ private fun Chip(label: String, mark: Mark?, selected: Boolean, onClick: () -> U
 /** "Famotidine 20 mg"; several are joined with " + ". Empty when there are none. */
 fun substance(p: MedPackage) = p.ingredients.joinToString(" + ")
 
+/** Whether [p] is the one of [all] to say "Expires first" of: not when they all go on the same day. */
+internal fun firstToExpire(p: MedPackage, all: List<MedPackage>): Boolean = all.filter { it.left > 0 }.let { l -> l.firstOrNull()?.id == p.id && l.any { it.expiry != p.expiry } }
+
+/** One package of several, in a card of its product's: the [i]th of [n], with [end] at its right. */
+@Composable
+internal fun OneRow(p: MedPackage, i: Int, n: Int, first: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit, end: @Composable () -> Unit) =
+    Surface(shape = tileShape(i, n, 16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.clickable(onClick = tapped(onClick = onClick)).heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${Amounts.show(p.left)} of ${Amounts.show(p.size, p.unit)}", style = MaterialTheme.typography.bodyMedium)
+                    if (first) Pill("Expires first")
+                }
+                Text(listOfNotNull("${if (p.isExpired(rememberToday())) "Expired" else "Expires"} ${showDate(p.expiryDate)}", p.lot.ifEmpty { null }?.let { "Lot $it" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            end()
+        }
+    }
+
+/** A small label beside some text. */
+@Composable
+internal fun Pill(text: String, back: Color = MaterialTheme.colorScheme.secondaryContainer, front: Color = MaterialTheme.colorScheme.onSecondaryContainer) =
+    Text(text, Modifier.clip(RoundedCornerShape(8.dp)).background(back).padding(horizontal = 7.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = front, maxLines = 1)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PackageRow(p: MedPackage, marks: Set<Mark>, today: LocalDate, onClick: () -> Unit) {
+private fun GroupRow(g: Group, marks: Set<Mark>, today: LocalDate, open: Boolean, onClick: () -> Unit) {
+    val p = g.face
+    val n = g.packages.size
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.clickable(onClick = tapped(onClick = onClick)).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        MedImage(Meds.picture(p), Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)), targetPx = 160)
+    Row(Modifier.clickable(onClickLabel = if (n == 1) null else if (open) "Hide the packages" else "Show the packages", onClick = tapped(onClick = onClick)).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        MedImage(Meds.picture(g.picture), Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)), targetPx = 160)
         Column(Modifier.padding(start = 14.dp)) {
             Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            substance(p).ifEmpty { null }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            Meter(p.left / p.size, if (Mark.LOW in marks) Mark.LOW.color else quiet, Modifier.padding(top = 8.dp, bottom = 4.dp))
+            val what = substance(p)
+            if (what.isNotEmpty() || n > 1) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(what, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (n > 1) Row(Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(start = 10.dp, end = 5.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val turn by animateFloatAsState(if (open) 180f else 0f, fastSpatialSpring(), label = "arrow")
+                    Text("$n packages", style = MaterialTheme.typography.labelMedium)
+                    MaterialIcon(R.drawable.ic_expand_more, null, Modifier.size(18.dp).graphicsLayer { rotationZ = turn }, MaterialTheme.colorScheme.onSurface)
+                }
+            }
+            Meter(g.left / g.size, if (Mark.LOW in marks) Mark.LOW.color else quiet, Modifier.padding(top = 8.dp, bottom = 4.dp))
             // The expiry goes to a line of its own when it doesn't fit beside the count: some formats are long, and so is large print.
             FlowRow(Modifier.fillMaxWidth().heightIn(min = 26.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(
                     buildAnnotatedString {
-                        withStyle(SpanStyle(MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)) { append(Amounts.show(p.left)) }
-                        append(" of ${Amounts.show(p.size, p.unit)}")
+                        withStyle(SpanStyle(MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)) { append(Amounts.show(g.left)) }
+                        append(" of ${Amounts.show(g.size, g.unit)}")
                     },
                     style = MaterialTheme.typography.bodySmall, color = quiet, modifier = Modifier.padding(end = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val days = p.daysLeft(today)
+                    val days = g.first.daysLeft(today)
+                    val date = (if (n > 1) "from " else "") + showDate(g.first.expiryDate)
                     when {
-                        Mark.EXPIRED in marks -> Tag(Mark.EXPIRED, "Expired " + showDate(p.expiryDate))
-                        Mark.SOON in marks -> Tag(Mark.SOON, if (days == 0L) "Today" else "${showDate(p.expiryDate)} · $days day${if (days == 1L) "" else "s"}")
-                        else -> Text(showDate(p.expiryDate), style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1)
+                        Mark.EXPIRED in marks -> Tag(Mark.EXPIRED, "Expired " + showDate(g.first.expiryDate))
+                        Mark.SOON in marks -> Tag(Mark.SOON, if (days == 0L) "Today" else "$date · $days day${if (days == 1L) "" else "s"}")
+                        else -> Text(date, style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1)
                     }
                     // Beside an expiry mark there's only room for the icon; its meaning is read out.
-                    if (Mark.LOW in marks) Tag(Mark.LOW, if (marks.size > 1) null else if (p.left == 0.0) "Empty" else "Low")
+                    if (Mark.LOW in marks) Tag(Mark.LOW, if (marks.size > 1) null else if (g.left == 0.0) "Empty" else "Low")
                 }
             }
         }

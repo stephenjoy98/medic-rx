@@ -190,9 +190,18 @@ object Meds {
         pictures.listFiles()?.forEach { it.delete() }
     }
 
-    /** The newest package with this barcode number: what was checked once needn't be looked up again. */
     /** The packages with this number, newest first; if there are none, those of the same product in another packing, such as the box a single pod came in. */
+    /** The newest package with this barcode number: what was checked once needn't be looked up again. */
     fun known(upc: String): List<MedPackage> = packages.value.orEmpty().let { all -> all.filter { it.hasCode(upc) }.ifEmpty { all.filter { Codes.sameItem(it.upc, upc) } } }.sortedByDescending { it.updatedAt }
+
+    /** [gtin] is the barcode number of [packages] too, from now on. */
+    suspend fun addCode(packages: List<MedPackage>, gtin: String) = withContext(Dispatchers.IO) {
+        for (old in packages) {
+            val p = dao.get(old.id)?.takeIf { !it.hasCode(gtin) } ?: continue
+            dao.update(if (p.upc.isEmpty()) p.copy(upc = gtin, updatedAt = System.currentTimeMillis()) else p.copy(codes = "${p.codes} $gtin".trim(), updatedAt = System.currentTimeMillis()))
+        }
+        SyncWorker.runNow(app, changed = true)
+    }
 
     fun knownDin(din: String): MedPackage? = packages.value.orEmpty().filter { it.din == din }.maxByOrNull { it.updatedAt }
 }

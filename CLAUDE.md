@@ -15,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.7.2**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.8.0**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -167,6 +167,11 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   out of it (`Codes.sameItem`): then the name is known, not the count. `tools/smoke/device.png` and `symbols.png` have made-up numbers.
 - **0.7.2** (user, 2027-01-01, screenshot of an insulin box: "5 pen, 3ml each"): `LabelText.packs`; what each holds (`Label.each`) goes in the notes, as
   the database has no field for it. `tools/smoke/pens.png`. "Add backgrounds to these buttons" (user, same day, the calendar and clock of "How many did you use?"): `FilledTonalButton` and `Button`.
+- **0.8.0** (user, 2027-01-01 and 02): "Group multiple entries of the same product together. Add scan to use option", then "allow the user to scan all the barcodes just in case, If two of the
+  same products have different expiry dates", and "move the add use button to the bottom". Mockups `groups-and-scan-to-use-mockup.png` (`mock_groups.py`) and `several-boxes-mockup.png`
+  (`mock_several.py`), **approved** (2027-01-02). Mine: expired packages keep a card of their own, as they're to be discarded and mustn't count as stock. Add / Use has a tick instead
+  of the mockup's + and −: app-common's `ConnectedButtonGroup` has no icons.
+- **My stats**: mockup `stats-mockup.png` (`mock_stats.py`) sent 2027-01-02, not approved yet.
 
 ## Gotchas
 

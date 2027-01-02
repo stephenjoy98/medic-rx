@@ -20,6 +20,7 @@ import io.github.stephenjoy98.medicrx.data.Prefs
 import io.github.stephenjoy98.common.localization.Dates
 import io.github.stephenjoy98.common.sharing.SharedSettings
 import io.github.stephenjoy98.medicrx.store.Amounts
+import io.github.stephenjoy98.medicrx.store.Group
 import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.Meds
 import io.github.stephenjoy98.medicrx.store.TOLD
@@ -59,22 +60,27 @@ object Reminders {
         },
     )
 
-    /** What there is to tell about [p] today that wasn't told yet. Pure, so it can be tested. */
-    fun due(p: MedPackage, today: LocalDate, now: Long, rules: ReminderRules): Set<About> = buildSet {
+    /** What there is to tell about [p] today that wasn't told yet. Running low is about its whole [group], so only the first of them tells it. Pure, so it can be tested. */
+    fun due(p: MedPackage, today: LocalDate, now: Long, rules: ReminderRules, group: Group = Group(listOf(p))): Set<About> = buildSet {
         // An empty package has nothing left to expire.
         if (rules.expired && p.left > 0 && p.isExpired(today) && now >= p.quietExpired) add(About.EXPIRED)
         if (rules.soon && p.left > 0 && p.isSoon(today, rules.soonDays) && now >= p.quietSoon) add(About.SOON)
-        if (rules.low && p.isLow && now >= p.quietLow) add(About.LOW)
+        if (rules.low && group.isLow && group.first.id == p.id && now >= group.quietLow) add(About.LOW)
     }
 
     private fun rules() = ReminderRules(Prefs.remindSoon.value, Prefs.soonDays.value, Prefs.remindExpired.value, Prefs.remindLow.value)
 
-    /** Low stock of one package, right after its count changed. */
+    /** Low stock of one package's product, right after its count changed. */
     suspend fun check(context: Context, id: String) {
         val p = Meds.dao.get(id) ?: return
         // Refilled or put right: what the notification says is no longer so.
-        if (!p.isLow) NotificationManagerCompat.from(context).cancel(tag(id, About.LOW), 0)
-        tell(context, listOf(p)) { it == About.LOW }
+        val g = Group.with(p, Meds.dao.list(), LocalDate.now())
+        for (o in g.packages) if (!g.isLow) {
+            NotificationManagerCompat.from(context).cancel(tag(o.id, About.LOW), 0)
+            // A later low may be told again.
+            if (o.quietLow != 0L) Meds.dao.setQuiet(o.id, o.quietSoon, o.quietExpired, 0)
+        }
+        tell(context, listOf(g.first)) { it == About.LOW }
     }
 
     /** Everything, once a day. */
@@ -99,14 +105,16 @@ object Reminders {
         for (stale in packages) {
             // Read again under the lock: another check may just have told it.
             val p = Meds.dao.get(stale.id) ?: continue
-            val due = due(p, LocalDate.now(), System.currentTimeMillis(), rules()).filter(wanted)
+            val g = Group.with(p, Meds.dao.list(), LocalDate.now())
+            val due = due(p, LocalDate.now(), System.currentTimeMillis(), rules(), g).filter(wanted)
             if (due.isEmpty()) continue
-            for (about in due) manager.notify(tag(p.id, about), 0, build(context, p, about))
+            for (about in due) manager.notify(tag(p.id, about), 0, build(context, p, about, g))
             if (About.EXPIRED in due) manager.cancel(tag(p.id, About.SOON), 0)
             Meds.dao.setQuiet(
                 p.id, if (About.SOON in due) TOLD else p.quietSoon, if (About.EXPIRED in due) TOLD else p.quietExpired,
                 if (About.LOW in due) TOLD else p.quietLow,
             )
+            if (About.LOW in due) for (o in g.packages) if (o.id != p.id) Meds.dao.setQuiet(o.id, o.quietSoon, o.quietExpired, TOLD)
             any = true
         }
         if (any) summary(context)
@@ -120,12 +128,12 @@ object Reminders {
 
     private fun day(d: LocalDate) = Dates.show(d)
 
-    private fun build(context: Context, p: MedPackage, about: About): Notification {
+    private fun build(context: Context, p: MedPackage, about: About, g: Group): Notification {
         val left = Amounts.show(p.left, p.unit)
         val days = p.daysLeft(LocalDate.now())
         val (title, text) = when (about) {
-            About.LOW -> if (p.left == 0.0) "${p.name} is empty" to "Time to think about a refill."
-            else "${p.name} is running low" to "${Amounts.show(p.left)} of ${Amounts.show(p.size, p.unit)} left. Time to think about a refill."
+            About.LOW -> if (g.left == 0.0) "${p.name} is empty" to "Time to think about a refill."
+            else "${p.name} is running low" to "${Amounts.show(g.left)} of ${Amounts.show(g.size, p.unit)} left. Time to think about a refill."
             About.SOON -> (if (days == 0L) "${p.name} expires today" else "${p.name} expires in $days day${if (days == 1L) "" else "s"}") to "${day(p.expiryDate)} · $left left"
             About.EXPIRED -> "${p.name} has expired" to "On ${day(p.expiryDate)} · $left left. Pharmacies take back old medicine."
         }
@@ -176,6 +184,8 @@ object Reminders {
             id, if (about == About.SOON) then else p.quietSoon, if (about == About.EXPIRED) then else p.quietExpired,
             if (about == About.LOW) then else p.quietLow,
         )
+        // Told for all of the same product at once, so put off for all of them.
+        if (about == About.LOW) for (o in Group.with(p, Meds.dao.list(), LocalDate.now()).packages) if (o.id != id) Meds.dao.setQuiet(o.id, o.quietSoon, o.quietExpired, then)
     }
 
     /** Sets the daily check to the next time it's [Prefs.reminderTime]; called again after each run, so a clock change doesn't shift it. */

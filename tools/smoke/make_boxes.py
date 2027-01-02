@@ -36,6 +36,8 @@ box("barcode", [("Pepcid AC", 64)], ("upca", "06260038892"))
 # A box of insulin pens: how many and what each holds, in two languages.
 box("pens", [("Example SoloPen", 56), ("100 units / unités / mL", 52), ("For single patient use only /", 40), ("5 x 3 mL SoloPen® Injection Pens /", 40), ("5 stylos injecteurs SoloPen® de 3 mL", 40)])
 box("date", [("80 TABLETS", 56), ("DIN 02273357", 48), ("LOT: K23A17", 56), ("EXP: 2028 SE", 56)])
+# Another box of the same, which expires before it.
+box("sooner", [("80 TABLETS", 56), ("DIN 02273357", 48), ("LOT: A1204", 56), ("EXP: 2028 JL", 56)])
 # A date long gone, asked about before it is used.
 box("passed", [("DIN 02273357", 48), ("EXP: 2020 JA", 56)])
 # March or April? The app must leave this one alone.

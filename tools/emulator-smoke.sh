@@ -652,6 +652,100 @@ suite_boxes() {
     tap text "Yes, that's it"
     expect "10 pods"
     tap desc "Close"
+
+    several_boxes
+    scan_to_use
+}
+
+# Three boxes of the medicine that's here already, each with its own date; they end up on its card.
+several_boxes() {
+    tap desc "Scan a package"
+    look_at barcode
+    expect "How many boxes?"
+    tap desc "One box more"
+    tap desc "One box more"
+    shot 11a-how-many 1
+    tap text "Next: the first box"
+    expect "3 boxes"
+    expect "Box 1 of 3"
+    look_at date
+    tap text "Yes, that's it"
+    expect "Box 2 of 3"
+    expect "Put it aside, take the next one"
+    shot 11b-box-2 1
+    # Out of view and back: is it another one? Its lot was confirmed, so that isn't asked again.
+    look_at barcode
+    look_at date
+    expect "Is this another box?"
+    expect "Is this the lot number?" not
+    shot 11c-again 1
+    tap text "It's box 1 again"
+    expect "Box 2 of 3"
+    look_at barcode
+    look_at date
+    tap text "Yes, it's box 2"
+    expect "Box 3 of 3"
+    # One with a date that comes sooner.
+    look_at barcode
+    look_at sooner
+    expect 'text="A1204"'
+    tap text "Yes, that's it"
+    expect "3 boxes read"
+    expect "Sooner"
+    shot 11d-all-read 1
+    tap text "Check them"
+    expect "3 new packages"
+    expect "Each box"
+    shot 11e-check-all 2
+    tap_scrolling desc "Correct box 2"
+    expect "Leave this box out"
+    shot 11f-correct-box 1
+    tap text "Cancel"
+    tap text "Save all"
+    expect "5 packages"
+    expect "372 of 400 tablets"
+    tap text "Pepcid AC Maximum Strength"
+    expect "Expires 2028-07-31 · Lot A1204"
+    shot 11g-one-card 2
+}
+
+# The barcode of what was used finds it in the list; one that isn't there can be tied to a medicine that was typed in.
+scan_to_use() {
+    tap desc "Scan a package"
+    tap text "Use"
+    expect "Scan what you used"
+    shot 12a-use 1
+    look_at barcode
+    expect "Found in your list"
+    expect "From which one?"
+    shot 12b-found 1
+    tap text "Save"
+    expect "1 tablet of Pepcid AC Maximum Strength used"
+    expect "371 of 400 tablets"
+    shot 12c-used 1
+    tap text "Undo"
+    expect "372 of 400 tablets"
+    tap desc "Scan a package"
+    # Always starts on adding.
+    expect "Looking for a barcode"
+    tap text "Use"
+    look_at device
+    expect "This one isn't in your list"
+    shot 12d-not-in-list 1
+    tap text "Pick from the list"
+    shot 12e-pick 1
+    tap text "Vitamin D"
+    expect "71 of 100 tablets left"
+    shot 12f-one 1
+    tap desc "Close"
+    # Remembered, though nothing was used.
+    tap desc "Scan a package"
+    tap text "Use"
+    look_at device
+    expect "Found in your list"
+    expect "71 of 100 tablets left"
+    tap text "Save"
+    expect "70 of 100 tablets"
 }
 
 # Suite stamps: lots and dates in dots or pressed in, out of line, askew, in letters easily taken for others.
@@ -805,7 +899,19 @@ suite_medicines() {
     back 1
     tap desc "Clear"
     sorting
+    # Two packages of one product share a card, which opens to show them.
+    expect "132 of 160 tablets"
+    expect "2 packages"
     tap text "Pepcid AC Maximum Strength"
+    expect "Expires first"
+    shot 22g-group-open 2
+    swipe_card "Pepcid AC Maximum Strength" 900 480
+    tap text "Use"
+    expect "From which one?"
+    shot 22h-which-one 2
+    tap text "Cancel"
+    expect "From which one?" not
+    tap text "52 of 80 tablets"
     shot 23-package 3
     tap text "I used some"
     tap desc "More"
@@ -881,6 +987,7 @@ suite_medicines() {
     back
     shot 31-list-dark 3
     tap text "Pepcid AC Maximum Strength"
+    tap text "51 of 80 tablets"
     shot 32-package-dark 3
     tap text "Correct count"
     shot 32a-correct-dark 2
@@ -1102,6 +1209,7 @@ suite_backup() {
     expect "All · 6"
     shot 67-list 2
     tap text "Pepcid AC Maximum Strength"
+    tap text "52 of 80 tablets"
     expect "52"
     shot 68-package 2
     adb shell input swipe 540 1700 540 700 300

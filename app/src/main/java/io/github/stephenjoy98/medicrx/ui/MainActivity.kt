@@ -283,13 +283,13 @@ private fun App(requested: String?, onHandled: () -> Unit) {
                             null -> MedicinesScreen { if (it == Page.Scan) scan() else open(it) }
                             // A page that's animating out may still call back (what it showed just went away): it only
                             // closes itself while it's still on top.
-                            Page.Scan -> ScanScreen(onClose = { if (stack.lastOrNull() == Page.Scan) pop() }, onForm = { open(Page.Form) })
+                            Page.Scan -> ScanScreen(onClose = { if (stack.lastOrNull() == Page.Scan) pop() }, onForm = { open(Page.Form) }, onUsed = ::home)
                             Page.Form -> FormScreen(
                                 // Back to the camera, or to the page it was opened from.
                                 onClose = { if (stack.lastOrNull() == Page.Form) pop() },
                                 onSaved = { id ->
                                     if (stack.getOrNull(stack.lastIndex - 1) is Page.Package) pop()
-                                    else { home(); open(Page.Package(id)) }
+                                    else { home(); if (id.isNotEmpty()) open(Page.Package(id)) }
                                 },
                                 open = ::open,
                             )

@@ -27,7 +27,9 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
   have one, several or none, like needles.
 - **Soonest expiry first**, or by name or date added, each both ways, with marks for expired, expiring soon (30, 60 or 90 days) and running low. Search and filter.
 - **Count what's left**: swipe a card to note how much you used and when, or put the count right. Every change can be undone.
-- **Several packages of the same medicine**, each with its own expiry date and count.
+- **Several packages of the same medicine** on one card, added up, each with its own expiry date and count inside. Low stock is about all of them together.
+- **Several boxes in one go**: say how many there are, and only the lot and expiry date are read from each.
+- **Scan to use some**: scan a box you have, and say how many you used from it.
 - **Reminders** before a package expires, once it has expired and when it runs low, at the time you choose. Names stay off the
   lock screen unless you allow them.
 - **Discard** what has expired with one red button, after it asks.

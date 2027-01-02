@@ -20,6 +20,9 @@ enum class From { NAME, INGREDIENTS, EXPIRY, SIZE, DIN }
 /** Boxes on the form that want the person's attention, and so are yellow. */
 enum class Need { NAME, EXPIRY, SIZE, LEFT, DIN, LOT }
 
+/** One of several boxes of a product that are added in one go: what differs from box to box. [left] is null while it's as many as are in a box; [printed] is how its date was printed, if it was read. */
+data class EachBox(val expiry: LocalDate? = null, val lot: String = "", val printed: String? = null, val left: String? = null)
+
 /**
  * A package as it's being checked or typed in. Numbers are kept as typed. [expiry] is null until it's read from the box or
  * picked: nothing ever fills it in with a guess.
@@ -47,11 +50,16 @@ data class Draft(
     val listed: Listed? = null,
     /** The other barcodes on the box that are this product's too. */
     val codes: List<String> = emptyList(),
+    /** Several boxes at once: then these have the dates, lots and counts, and [expiry], [lot] and [left] aren't used. */
+    val boxes: List<EachBox> = emptyList(),
 ) {
     val sizeValue get() = Amounts.read(size)?.takeIf { it > 0 }
     val leftValue get() = Amounts.read(left)
     val lowValue get() = if (lowAt.isBlank()) 0.0 else Amounts.read(lowAt)
     val tooMany get() = (leftValue ?: 0.0) > (sizeValue ?: Double.MAX_VALUE)
+    /** What's left in box [b], null when it isn't a number or more than fits. */
+    fun leftIn(b: EachBox): Double? = Amounts.read(b.left ?: size)?.takeIf { it <= (sizeValue ?: Double.MAX_VALUE) }
+
     val dinOk get() = din.isEmpty() || (din.length == 8 && din.all { it in '0'..'9' })
 
     /** What may go to the shared list: about the product, nothing about this package. */
@@ -62,16 +70,22 @@ data class Draft(
 
     val needs: Set<Need> get() = buildSet {
         if (name.isBlank()) add(Need.NAME)
-        if (expiry == null) add(Need.EXPIRY)
+        if (if (boxes.isEmpty()) expiry == null else boxes.any { it.expiry == null }) add(Need.EXPIRY)
         if (sizeValue == null) add(Need.SIZE)
         // Without a size, "Left now" is empty too, but only as it follows it.
-        else if (leftValue == null) add(Need.LEFT)
+        else if (if (boxes.isEmpty()) leftValue == null else boxes.any { leftIn(it) == null }) add(Need.LEFT)
         if (!dinOk) add(Need.DIN)
-        if (lotAsk != null && lot.isNotBlank()) add(Need.LOT)
+        if (boxes.isEmpty() && lotAsk != null && lot.isNotBlank()) add(Need.LOT)
     }
 
     /** Everything a package can't do without is there. */
-    val canSave get() = name.isNotBlank() && expiry != null && sizeValue != null && leftValue != null && lowValue != null && !tooMany && dinOk
+    val canSave: Boolean get() = name.isNotBlank() && sizeValue != null && lowValue != null && dinOk &&
+        if (boxes.isEmpty()) expiry != null && leftValue != null && !tooMany else boxes.all { it.expiry != null && leftIn(it) != null }
+
+    /** A package for each box, or the one there is. */
+    fun toPackages(): List<MedPackage> = if (boxes.isEmpty()) listOf(toPackage()) else boxes.mapIndexed { i, b ->
+        copy(id = if (i == 0) id else UUID.randomUUID().toString(), expiry = b.expiry, lot = b.lot, left = b.left ?: size, boxes = emptyList()).toPackage()
+    }
 
     fun toPackage(): MedPackage {
         val now = System.currentTimeMillis()

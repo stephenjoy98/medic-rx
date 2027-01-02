@@ -61,6 +61,16 @@ add it to `Page`, give it a key in `PLAIN`, and draw it in the `when`. Notificat
 5. `ScanSession.draft()` makes a `Draft` that says where each value is from; `FormScreen` shows it. `Draft.needs` are the boxes shown in yellow, and
    `Draft.canSave` is false without an expiry date. Only Save calls `Meds.save`.
 
+### Several boxes, and scanning to use
+
+`ScanState.boxes` is how many there are to add. The first is read as any package; `ScanSession.nextBox` then moves its date and lot to `read` and only looks for
+those of the next. In between, `aside` keeps the box that's done from being read as the next one: it ends when nothing of a lot or date was in view for a
+moment, when another date is, or after twice `PATIENCE`. A box with the same lot and date as an earlier one is asked about (`again`). A lot that was confirmed once isn't
+asked about again. `Draft.boxes` has each box's own values, and `Draft.toPackages` makes a package of each.
+
+With `ScanState.using` the scanner looks for what was used: nothing is looked up, and `inList` finds the barcode among the groups below. `UseCard` is the same card as on
+the list and a package's page. `Meds.addCode` ties a barcode to a package that was typed in.
+
 ### Stamps
 
 Lots and dates stamped with ink dots or pressed in are read a second time, by a small network of our own. `StampRows` finds the rows beside "LOT" and "EXP"
@@ -83,6 +93,11 @@ the difference.
 button as an action of the card. `Pull` (`PullTest`) is how far the card follows the finger: a bit less than the finger, much less once the button is in view, and
 one drag only ever opens one side. The snow of the first card lies over it and fades while it moves, as snow on a card that changes its width starts anew. Once
 (`swipe_shown`), and only with Android's animations on, a card opens and shuts by itself; the tip above the list stays until the first swipe (`swipe_tried`).
+
+## One card per product
+
+`store/Group` (`GroupTest`) puts packages together that have a barcode number in common, or DIN and size, and the same unit. Expired ones are a group of their
+own. Nothing of it is stored. Low stock is about a group: `Reminders.due` tells it for the package that expires first and marks the others as told.
 
 ## The list's order
 
