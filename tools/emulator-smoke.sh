@@ -1178,6 +1178,9 @@ suite_history() {
     expect "Night Cold"
     shot 156-both-questions 1
     tap text "Cancel"
+    # The sheet is gone first: Back while it still slides away closes only that.
+    expect "checked by you"
+    expect 'text="93"'
     back
     tap_scrolling text "Night Cold"
     expect "Ask when it's too soon"
