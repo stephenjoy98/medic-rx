@@ -192,7 +192,7 @@ also updates from the last release, to see that the choices stay.
 ## Tests
 
 `./gradlew testDebugUnitTest` covers barcodes, print, the services' answers, marks and reminders. CI
-(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs ten smoke test suites on emulators (scan, boxes, stamps, medicines, app, backup, shared, together, names, camera) and
+(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs eleven smoke test suites on emulators (scan, boxes, several, stamps, medicines, app, backup, shared, together, names, camera) and
 puts their pictures on the `ci-screenshots` branch. The smoke test asks UPCitemdb about one ordinary
 product, and `tools/fake_health_canada.py` in place of Health Canada, Google Images and GitHub's releases, whose first answer there is an error on purpose. It also stands in for the usernames service (`TestFirebase` sets the address), so no test writes to the real one. The backup, shared and names suites use
 Firebase's local emulators with the real `firestore.rules`, never the real project, and the others leave the shared list out (`no_list`): sign-in with a real Google account can only be tried by hand.

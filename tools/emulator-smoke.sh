@@ -653,6 +653,15 @@ suite_boxes() {
     expect "10 pods"
     tap desc "Close"
 
+}
+
+# Suite several: several boxes of one product in one go, then the barcode to use some.
+suite_several() {
+    sleep 3
+    fake_services
+    seed
+    adb shell am start -n "$PKG/.ui.MainActivity" --es drug_api http://10.0.2.2:8092 --ez no_list true > /dev/null
+    sleep 1
     several_boxes
     scan_to_use
 }
@@ -716,7 +725,7 @@ scan_to_use() {
     expect "Scan what you used"
     shot 12a-use 1
     look_at barcode
-    expect "Found in your list"
+    expect "372 left in 5 packages"
     expect "From which one?"
     shot 12b-found 1
     tap text "Save"
@@ -745,6 +754,9 @@ scan_to_use() {
     expect "Found in your list"
     expect "71 of 100 tablets left"
     tap text "Save"
+    expect "1 tablet of Vitamin D used"
+    # Below the open card of five.
+    adb shell input swipe 540 1700 540 700 500
     expect "70 of 100 tablets"
 }
 
@@ -924,7 +936,8 @@ suite_medicines() {
     expect "At what time?"
     shot 24c-use-time 2
     tap text "OK"
-    expect "left after this"
+    # Of the two packages together, as on their card.
+    expect "50 left in it after this, 130 in all"
     tap text "Save"
     # Undo goes away by itself after 10 s, so first that, then the pictures.
     tap text "Undo"
@@ -986,7 +999,7 @@ suite_medicines() {
     expect "Dates as 2028-01-31"
     back
     shot 31-list-dark 3
-    tap text "Pepcid AC Maximum Strength"
+    # Its card is still open from before.
     tap text "51 of 80 tablets"
     shot 32-package-dark 3
     tap text "Correct count"
@@ -1737,13 +1750,14 @@ case "$SUITE" in
     camera) suite_camera ;;
     scan) suite_scan ;;
     boxes) suite_boxes ;;
+    several) suite_several ;;
     stamps) suite_stamps ;;
     medicines) suite_medicines ;;
     app) suite_app ;;
     backup) suite_backup ;;
     shared) suite_shared ;;
     together) suite_together ;;
-    all) suite_app; suite_scan; suite_boxes; suite_stamps; suite_medicines ;;
+    all) suite_app; suite_scan; suite_boxes; suite_several; suite_stamps; suite_medicines ;;
     *) note "Unknown suite: $SUITE"; exit 2 ;;
 esac
 
