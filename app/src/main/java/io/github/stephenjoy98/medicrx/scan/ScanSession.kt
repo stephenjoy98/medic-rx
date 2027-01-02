@@ -18,6 +18,7 @@ import io.github.stephenjoy98.medicrx.store.MedPackage
 import io.github.stephenjoy98.medicrx.store.Meds
 import io.github.stephenjoy98.medicrx.store.Pictures
 import io.github.stephenjoy98.medicrx.ui.Draft
+import io.github.stephenjoy98.medicrx.ui.EachBox
 import io.github.stephenjoy98.medicrx.ui.From
 import io.github.stephenjoy98.medicrx.ui.NO_DAY
 import kotlinx.coroutines.CoroutineScope
@@ -95,8 +96,18 @@ data class ScanState(
     val notLot: Set<String> = emptySet(),
     /** How many the box says there are, with their unit. */
     val size: Pair<Double, String>? = null,
+    /** What each of them holds, when the box says so: "3 mL". */
+    val each: String? = null,
     /** How many the barcode says there are. Medical devices do; for a medicine it can mean how many bottles, so it's not used with a DIN. */
     val counted: Int? = null,
+    /** How far apart the directions say two are, and the most in 24 hours: nothing until the person says so. */
+    val apartAsk: Apart? = null,
+    val mostRead: Pair<Double, String>? = null,
+    /** The person answered [apartAsk]: with [apart] hours and [most], or with neither. */
+    val apartDone: Boolean = false,
+    val apart: Double = 0.0,
+    val most: Pair<Double, String>? = null,
+    val directions: String = "",
     /** The person picked [expiry] in the calendar; true when the box has no day. */
     val picked: Boolean? = null,
     /** What the last picture showed. */
@@ -105,7 +116,22 @@ data class ScanState(
     val failed: Set<Look> = emptySet(),
     /** The steps the person left out: no DIN on the box, or nothing that can be read. */
     val skipped: Set<Int> = emptySet(),
+    /** Scanning to use some of a package that's here, not to add one. */
+    val using: Boolean = false,
+    /** How many boxes with this barcode are being added, and those that are done. The date and lot above are the next one's. */
+    val boxes: Int = 1,
+    val read: List<EachBox> = emptyList(),
+    /** The box that's done is still in view: nothing is read until it's gone, or it would count as the next one. */
+    val aside: Boolean = false,
+    /** The box (from 0) with the same lot and date as this one: maybe it is that one again. */
+    val again: Int? = null,
 ) {
+    val several get() = boxes > 1
+    val allRead get() = several && read.size >= boxes
+
+    /** The box in [read] that expires before all the others, or null. */
+    val sooner: Int? get() = read.mapNotNull { it.expiry }.minOrNull()?.let { first -> read.indices.filter { read[it].expiry == first }.singleOrNull() }?.takeIf { read.size > 1 }
+
     /** The earlier package, if it has the same barcode: then it's the same size too. A DIN is the medicine, not the package. */
     val twin: MedPackage? get() = known?.takeIf { gtin != null && it.hasCode(gtin) }
 
@@ -117,7 +143,14 @@ data class ScanState(
         when (it) { Look.EXPIRY -> expiry == null; Look.SIZE -> size == null && count == null && twin == null && listed?.facts?.size == null; Look.DIN -> din == null; Look.LOT -> lot == null }
     }
     /** The step the scan is at: 1 to 3, or null when there's nothing left to look for. */
-    val at: Int? get() = missing.map { it.step }.filter { it !in skipped }.minOrNull()
+    val at: Int? get() = if (read.isNotEmpty()) 2.takeIf { !allRead && (expiry == null || lot == null) } else missing.map { it.step }.filter { it !in skipped }.minOrNull()
+
+    /** Every box for the page where they're checked: also what's read of the one in front of the camera, and the ones that weren't read at all. */
+    fun forCheck(): List<EachBox> {
+        if (!several) return emptyList()
+        val now = EachBox(expiry, (lot ?: lotAsk?.first).orEmpty(), expiryText).takeIf { !allRead && (it.expiry != null || it.lot.isNotEmpty()) }
+        return (read + listOfNotNull(now)).let { l -> l + List(boxes - l.size) { EachBox() } }
+    }
 
     val name: String? get() = known?.name ?: listed?.facts?.name ?: product?.title ?: drug?.brand
 }
@@ -156,11 +189,21 @@ object ScanSession {
     /** How long to try before saying that something can't be read, in ms. */
     const val PATIENCE = 6000L
 
+    /** For how long a box that's done has to be out of view, in ms. */
+    private const val GONE = 600L
+
+    /** As many boxes as can be added in one go. */
+    const val MOST = 20
+
     fun reset() {
         scope.coroutineContext.cancelChildren()
         forgetLabel()
         state.value = ScanState()
     }
+
+    /** For how long the last box has been out of view, and how long it's been waited for, in ms. */
+    private var gone = 0L
+    private var waited = 0L
 
     /** In how many pictures there was a Data Matrix without a product number, and nothing better. */
     private var unknown = 0
@@ -170,6 +213,15 @@ object ScanSession {
      * after the product's own, the others are still looked at for a date and lot.
      */
     fun onBarcodes(context: Context, found: List<Pair<Symbology, String>>) {
+        val last = state.value.read.lastOrNull()
+        if (state.value.allRead) return
+        if (state.value.aside && last != null) {
+            val dated = found.mapNotNull { (kind, raw) -> Codes.read(kind, raw) as? Code.Product }.filter { it.expiry != null || it.lot != null }
+            // The code of the last box keeps it in view; one with another date or lot is the next box.
+            if (dated.any { it.expiry == last.expiry && it.lot.orEmpty() == last.lot }) gone = 0
+            if (dated.none { it.expiry != null && it.expiry != last.expiry || it.lot != null && it.lot != last.lot }) return
+            state.update { it.copy(aside = false) }
+        }
         for ((kind, raw) in found.sortedBy { (kind, raw) -> Codes.read(kind, raw) !is Code.Product }) onBarcode(context, kind, raw)
     }
 
@@ -193,6 +245,7 @@ object ScanSession {
             is Code.Product -> {
                 Haptics.play(context, Haptic.CONFIRM)
                 if (s.step == ScanStep.ONE) { state.update { it.copy(gtin = code.gtin) }; return }
+                if (s.using) { state.update { it.copy(gtin = code.gtin, privateLabel = false, expiry = code.expiry, lot = code.lot) }; return }
                 val known = Meds.known(code.gtin).firstOrNull()
                 state.update { it.copy(gtin = code.gtin, privateLabel = false, known = known, counted = code.count, notExpiry = setOfNotNull(code.made), expiry = code.expiry, expiryText = null, lot = code.lot, lotFromBarcode = code.lot != null, din = it.din ?: known?.din?.ifEmpty { null }) }
                 if (known == null) lookUp(context.applicationContext, code.gtin)
@@ -262,7 +315,43 @@ object ScanSession {
     fun one() { reset(); state.update { it.copy(step = ScanStep.ONE) } }
 
     /** Back to looking for a barcode. */
-    fun rescan() { if (state.value.step == ScanStep.ONE) one() else reset() }
+    fun rescan() { val using = state.value.using; if (state.value.step == ScanStep.ONE) one() else { reset(); state.update { it.copy(using = using) } } }
+
+    /** From here on the scanner looks for what was used ([using]), or for something to add. */
+    fun mode(using: Boolean) { reset(); state.update { it.copy(using = using) } }
+
+    /** What was scanned to use isn't here yet, so it's added instead: as if it had been scanned for that. */
+    fun addInstead(context: Context) {
+        val gtin = state.value.gtin ?: return
+        state.update { it.copy(using = false) }
+        lookUp(context.applicationContext, gtin)
+    }
+
+    /** How many boxes with this barcode there are to add. */
+    fun boxes(n: Int) = state.update { it.copy(boxes = n.coerceIn(1, MOST)) }
+
+    /**
+     * On to the next box, with what was read of this one. When it's just like one before it, that's asked about first, unless the person [surely]
+     * has another. [same] takes the last one's date and lot without reading them.
+     */
+    fun nextBox(context: Context, same: Boolean = false, surely: Boolean = false) {
+        val s = state.value
+        if (s.allRead) return
+        val box = if (same) s.read.last() else EachBox(s.expiry, s.lot.orEmpty(), s.expiryText)
+        val before = if (same || surely || box.expiry == null) -1 else s.read.indexOfFirst { it.expiry == box.expiry && it.lot == box.lot }
+        if (before >= 0) { state.update { it.copy(again = before) }; Haptics.play(context, Haptic.WARNING); return }
+        state.update { it.unread().copy(step = ScanStep.DATE, read = it.read + box, skipped = it.skipped - 2) }
+        Haptics.play(context, if (state.value.allRead) Haptic.DONE else Haptic.CONFIRM)
+    }
+
+    /** It was the last box again, or one before it: on to another. */
+    fun sameBox() = state.update { it.unread() }
+
+    /** Without this box's date and lot, waiting for the next one to come into view. */
+    private fun ScanState.unread(): ScanState {
+        forgetLabel(); gone = 0; waited = 0
+        return copy(expiry = null, expiryText = null, expiryAsk = null, laterOfTwo = false, picked = null, lot = null, lotAsk = null, lotFromBarcode = false, lotTyped = false, view = null, failed = emptySet(), again = null, aside = true)
+    }
 
     private fun lookUp(context: Context, gtin: String) {
         if (!Prefs.lookUp.value) { state.update { it.copy(productNote = "Looking up is off in Settings. Type its name on the next page.") }; return }
@@ -322,16 +411,21 @@ object ScanSession {
     /** Words the camera read in one picture, in each way it was read: as it is, then with a stamp drawn anew. */
     fun onText(context: Context, texts: List<String>) {
         val s = state.value
-        if (s.step != ScanStep.DATE) return
+        if (s.step != ScanStep.DATE || s.allRead) return
         val read = texts.map { LabelText.read(it) }
+        if (s.aside) {
+            // Another date is another box; a lot is misread too easily to tell by.
+            if (read.none { it.expiry != null && it.expiry != s.read.lastOrNull()?.expiry }) return
+            state.update { it.copy(aside = false) }
+        }
         /** What all that found it agree on. */
         fun <T> same(of: (Label) -> T?): Label? = read.filter { of(it) != null }.let { l -> l.firstOrNull()?.takeIf { l.all { o -> of(o) == of(it) } } }
         val dated = same { it.expiry }
-        val now = Label(dated?.expiry, dated?.expiryText, din = same { it.din }?.din, size = same { it.size }?.size, maybe = if (read.all { it.expiry == null }) same { it.maybe }?.maybe else null, later = read.any { it.later })
+        val now = Label(dated?.expiry, dated?.expiryText, din = same { it.din }?.din, size = same { it.size }?.size, maybe = if (read.all { it.expiry == null }) same { it.maybe }?.maybe else null, later = read.any { it.later }, each = same { it.size }?.size?.let { n -> read.filter { it.size == n }.mapNotNull { it.each }.distinct().singleOrNull() }, apart = same { it.apart }?.apart, most = same { it.most }?.most)
         val before = lastLabel
         // Read twice the same is enough, also with a picture in between that showed nothing; not when the ways of reading it disagree.
         fun <T> kept(of: (Label) -> T?): T? = of(now) ?: if (read.any { of(it) != null }) null else of(before)
-        lastLabel = Label(kept { it.expiry }, din = kept { it.din }, size = kept { it.size }, maybe = kept { it.maybe })
+        lastLabel = Label(kept { it.expiry }, din = kept { it.din }, size = kept { it.size }, maybe = kept { it.maybe }, apart = kept { it.apart }, most = kept { it.most })
         read.forEach { l -> l.expiry?.let { textDates.putIfAbsent(it, l.expiryText.orEmpty()) }; l.maybe?.let { textDates.putIfAbsent(it.first, it.second) } }; read.mapNotNullTo(textLots) { it.lot }
         // A stamp is read by another reader too, which is slower. A date counts once that one has had a look and saw no other.
         val looked = !hasStamps || stamps > 0
@@ -343,8 +437,12 @@ object ScanSession {
         val maybe = (passed?.let { it to now.expiryText.orEmpty() } ?: now.maybe?.takeIf { it.first == before.maybe?.first })?.takeIf { s.expiry == null && s.expiryAsk == null && it.first !in s.notExpiry }
         val din = now.din?.takeIf { it == before.din && s.din == null }
         val size = now.size?.takeIf { it == before.size && s.size == null }
+        // Directions are only asked about once, and not when it's known already from another box of the same.
+        val apart = now.apart?.takeIf { it == before.apart && s.apartAsk == null && !s.apartDone && s.known.let { k -> k == null || k.apart == 0.0 && k.most == 0.0 } }
+        val most = now.most?.takeIf { it == before.most && s.mostRead == null && !s.apartDone }
+        if (apart != null || most != null) { state.update { it.copy(apartAsk = apart ?: it.apartAsk, mostRead = most ?: it.mostRead) }; if (apart != null) Haptics.play(context, Haptic.CONFIRM) }
         if (expiry == null && ask == null && maybe == null && din == null && size == null) return
-        state.update { it.copy(expiry = expiry ?: it.expiry, expiryText = if (expiry != null) now.expiryText else it.expiryText, lotAsk = ask ?: it.lotAsk, expiryAsk = if (expiry != null) null else maybe ?: it.expiryAsk, laterOfTwo = if (maybe != null) passed == null && now.later else it.laterOfTwo, size = size ?: it.size) }
+        state.update { it.copy(expiry = expiry ?: it.expiry, expiryText = if (expiry != null) now.expiryText else it.expiryText, lot = ask?.first?.takeIf { l -> s.before(l) } ?: it.lot, lotAsk = ask?.takeIf { (l) -> !s.before(l) } ?: it.lotAsk, expiryAsk = if (expiry != null) null else maybe ?: it.expiryAsk, laterOfTwo = if (maybe != null) passed == null && now.later else it.laterOfTwo, size = size ?: it.size, each = if (size != null) now.each else it.each) }
         Haptics.play(context, if (expiry != null || ask != null || maybe != null) Haptic.CONFIRM else Haptic.TAP)
         if (din != null) onDin(din)
     }
@@ -356,7 +454,7 @@ object ScanSession {
      */
     fun onStamp(context: Context, round: Int, found: StampRows.Found) {
         val s = state.value
-        if (s.step != ScanStep.DATE || round != this.round) return
+        if (s.step != ScanStep.DATE || round != this.round || s.aside || s.allRead) return
         val before = stamp
         stamp = found; stamps++
         found.date?.let { stampDates += it.first }
@@ -366,7 +464,7 @@ object ScanSession {
         if (date == null && lot == null) return
         state.update { it.copy(
             expiry = if (sure) date?.first else it.expiry, expiryText = if (sure) date?.second else it.expiryText,
-            expiryAsk = if (date != null && !sure) date else it.expiryAsk, laterOfTwo = if (date != null && !sure) false else it.laterOfTwo, lotAsk = lot?.let { l -> l to "LOT $l" } ?: it.lotAsk,
+            expiryAsk = if (date != null && !sure) date else it.expiryAsk, laterOfTwo = if (date != null && !sure) false else it.laterOfTwo, lot = lot?.takeIf { l -> s.before(l) } ?: it.lot, lotAsk = lot?.takeIf { l -> !s.before(l) }?.let { l -> l to "LOT $l" } ?: it.lotAsk,
         ) }
         Haptics.play(context, Haptic.CONFIRM)
     }
@@ -381,6 +479,14 @@ object ScanSession {
         val now = System.nanoTime() / 1_000_000
         // A slow picture isn't a long try.
         val since = (now - last).coerceIn(0, 1000); last = now
+        if (s.allRead) return
+        if (s.aside) {
+            gone = if (view.seen.keys.any { it.step == 2 }) 0 else gone + since
+            waited += since
+            // A box that's the same and took its place at once is never out of view, so it isn't waited for forever: then it's asked about.
+            if (gone >= GONE || waited >= 2 * PATIENCE) state.update { it.copy(aside = false) }
+            return
+        }
         val open = s.missing.filter { it.step == s.at && !(it == Look.LOT && s.lotAsk != null) && !(it == Look.EXPIRY && s.expiryAsk != null) }
         for (l in open) if (l in view.seen) tried.merge(l, since, Long::plus)
         val failed = open.filter { (tried[it] ?: 0) >= PATIENCE }.toSet()
@@ -414,6 +520,11 @@ object ScanSession {
         if (yes) s.copy(lot = lot, lotTyped = lot != value, lotAsk = null) else s.copy(lotAsk = null, notLot = s.notLot + value)
     }
 
+    /** The answer to "How far apart?": [hours], and [most] in 24 hours if that's wanted too. 0 and false for no questions. */
+    fun onApart(hours: Double, most: Boolean) = state.update { s ->
+        s.copy(apartAsk = null, apartDone = true, apart = hours, most = s.mostRead.takeIf { most }, directions = s.apartAsk?.takeIf { hours > 0 && (hours == it.from.toDouble() || hours == it.to.toDouble()) }?.printed.orEmpty())
+    }
+
     /** A DIN, read or typed: asks Health Canada, unless a package here has it already. */
     fun onDin(din: String) {
         dinJob?.cancel()
@@ -438,6 +549,9 @@ object ScanSession {
 
     fun toDate() { forgetLabel(); state.update { it.copy(step = ScanStep.DATE, privateLabel = false) } }
 
+    /** Whether a box before this one has lot [l], which the person has said is right: then it isn't asked about again. */
+    private fun ScanState.before(l: String) = read.any { it.lot == l }
+
     /** What was found, ready to be checked, each value with where it's from. */
     fun draft(): Draft {
         val s = state.value
@@ -448,14 +562,18 @@ object ScanSession {
         val name = pick(From.NAME, k?.name to EARLIER, s.listed?.facts?.name to LIST, s.product?.title to BARCODE, s.drug?.brand.some() to CANADA)
         val ingredients = pick(From.INGREDIENTS, s.drug?.ingredients?.ifEmpty { null } to CANADA, k?.ingredients?.ifEmpty { null } to EARLIER, s.listed?.facts?.parts?.ifEmpty { null } to LIST)
         val twin = s.twin
-        val size = pick(From.SIZE, s.size?.first to BOX, twin?.size to EARLIER, s.listed?.facts?.size to LIST, s.product?.size to BARCODE, s.count?.first to BARCODE)
+        val size = pick(From.SIZE, s.size?.first to (s.each?.let { "$BOX: $it each" } ?: BOX), twin?.size to EARLIER, s.listed?.facts?.size to LIST, s.product?.size to BARCODE, s.count?.first to BARCODE)
         if (s.din != null && s.din == s.listed?.facts?.din) from[From.DIN] = LIST
         if (s.expiry != null && s.picked != false) from[From.EXPIRY] = if (s.picked == true) NO_DAY else s.expiryText?.let { "Read from the box: $it" } ?: BARCODE
         val shown = size?.let(Amounts::show).orEmpty()
+        val unit = s.size?.second ?: twin?.unit ?: s.listed?.facts?.unit?.ifEmpty { null } ?: s.product?.unit ?: s.count?.second ?: k?.unit ?: Amounts.UNITS.first()
         return Draft(
-            scanned = true, name = name.orEmpty(), ingredients = ingredients.orEmpty(), din = s.din.orEmpty(),
-            upc = s.gtin.orEmpty(), lot = s.lot ?: s.lotAsk?.first.orEmpty(), lotAsk = s.lotAsk?.second, expiry = s.expiry, size = shown, left = shown,
-            unit = s.size?.second ?: twin?.unit ?: s.listed?.facts?.unit?.ifEmpty { null } ?: s.product?.unit ?: s.count?.second ?: k?.unit ?: Amounts.UNITS.first(),
+            // A limit in tablets means nothing for something counted in mL.
+            apart = if (s.apartDone) s.apart else twin?.apart ?: 0.0, most = if (s.apartDone) s.most?.takeIf { it.second == unit }?.first ?: 0.0 else twin?.most ?: 0.0,
+            directions = if (s.apartDone) s.directions else twin?.directions.orEmpty(),
+            boxes = s.forCheck(), scanned = true, name = name.orEmpty(), ingredients = ingredients.orEmpty(), din = s.din.orEmpty(),
+            upc = s.gtin.orEmpty(), lot = s.lot ?: s.lotAsk?.first.orEmpty(), lotAsk = s.lotAsk?.second, notes = s.each?.let { "$it each" }.orEmpty(), expiry = s.expiry, size = shown, left = shown,
+            unit = unit,
             lowAt = twin?.let { Amounts.show(it.lowAt) } ?: Prefs.usualLow.value,
             picture = s.picture ?: k?.let(Meds::picture),
             askDin = s.din != null && s.drug == null && ingredients == null && Prefs.lookUp.value, from = from, listed = s.listed, codes = s.otherGtins.toList(),

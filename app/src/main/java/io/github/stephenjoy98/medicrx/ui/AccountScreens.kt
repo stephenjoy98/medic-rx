@@ -217,21 +217,23 @@ fun BackupScreen(onBack: () -> Unit) {
 
     preview?.let { p ->
         val n = p.toRestore.size
+        // Discarded ones only bring their history, for My stats.
+        val live = p.toRestore.count { it.pack.gone == 0L }
         WideAlertDialog(
             onDismiss = { preview = null }, title = "Restore from backup?",
             text = {
                 Text(
-                    "Your backup has ${packages(p.total)}. " + when (n) {
-                        0 -> "This phone already has everything in it."
+                    "Your backup has ${packages(p.total)}. " + when (live) {
+                        0 -> if (n == 0) "This phone already has everything in it." else "The history of ones you discarded comes back, for My stats."
                         1 -> "1 isn't on this phone, or is newer in the backup, and comes back with its history. Packages only on this phone stay as they are."
-                        else -> "$n aren't on this phone, or are newer in the backup, and come back with their history. Packages only on this phone stay as they are."
+                        else -> "$live aren't on this phone, or are newer in the backup, and come back with their history. Packages only on this phone stay as they are."
                     },
                 )
             },
             confirm = {
                 TextButton(enabled = n > 0, onClick = tapped {
                     preview = null
-                    work.start("Restoring…", "Restore failed") { "Restored " + packages(Backup.restore(p) { done -> work.doing = "Restoring… $done of $n" }) }
+                    work.start("Restoring…", "Restore failed") { Backup.restore(p) { done -> work.doing = "Restoring… $done of $n" }.let { if (it == 0) "Restored your history" else "Restored " + packages(it) } }
                 }) { Text("Restore") }
             },
             dismiss = { TextButton(onClick = tapped { preview = null }) { Text("Cancel") } },

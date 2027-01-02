@@ -10,7 +10,9 @@ app/src/main/java/io/github/stephenjoy98/medicrx/
 │                   value belongs to which word, by where it's printed), ScanSession (one scan)
 ├── lookup/         ProductLookup (barcode services, swappable), UpcItemDb, HealthCanada, Titles, Facts (what the shared list may know)
 ├── store/          MedPackage and Use (Room entities), Meds (database, pictures), Pictures (resizing, loading),
-│                   Kind (the drawn icons), PackageJson (a package as text, for the backup)
+│                   Kind (the drawn icons), PackageJson (a package as text, for the backup),
+│                   Group (packages of one product), Stats (what My stats shows, worked out from the uses),
+│                   Spacing (what's too soon)
 ├── cloud/          FirebaseGate (is it set up?), Account (Google sign-in), Backup (Firestore), SyncWorker (by itself),
 │                   SharedList (the products everyone shares), ShareWorker (sends to it), Names (the username)
 ├── remind/         Reminders (what's due, notifications), ReminderWorker, LaterReceiver
@@ -61,6 +63,16 @@ add it to `Page`, give it a key in `PLAIN`, and draw it in the `when`. Notificat
 5. `ScanSession.draft()` makes a `Draft` that says where each value is from; `FormScreen` shows it. `Draft.needs` are the boxes shown in yellow, and
    `Draft.canSave` is false without an expiry date. Only Save calls `Meds.save`.
 
+### Several boxes, and scanning to use
+
+`ScanState.boxes` is how many there are to add. The first is read as any package; `ScanSession.nextBox` then moves its date and lot to `read` and only looks for
+those of the next. In between, `aside` keeps the box that's done from being read as the next one: it ends when nothing of a lot or date was in view for a
+moment, when another date is, or after twice `PATIENCE`. A box with the same lot and date as an earlier one is asked about (`again`). A lot that was confirmed once isn't
+asked about again. `Draft.boxes` has each box's own values, and `Draft.toPackages` makes a package of each.
+
+With `ScanState.using` the scanner looks for what was used: nothing is looked up, and `inList` finds the barcode among the groups below. `UseCard` is the same card as on
+the list and a package's page. `Meds.addCode` ties a barcode to a package that was typed in.
+
 ### Stamps
 
 Lots and dates stamped with ink dots or pressed in are read a second time, by a small network of our own. `StampRows` finds the rows beside "LOT" and "EXP"
@@ -84,6 +96,11 @@ button as an action of the card. `Pull` (`PullTest`) is how far the card follows
 one drag only ever opens one side. The snow of the first card lies over it and fades while it moves, as snow on a card that changes its width starts anew. Once
 (`swipe_shown`), and only with Android's animations on, a card opens and shuts by itself; the tip above the list stays until the first swipe (`swipe_tried`).
 
+## One card per product
+
+`store/Group` (`GroupTest`) puts packages together that have a barcode number in common, or DIN and size, and the same unit. Expired ones are a group of their
+own. Nothing of it is stored. Low stock is about a group: `Reminders.due` tells it for the package that expires first and marks the others as told.
+
 ## The list's order
 
 `store/Order` (`OrderTest`) sorts the packages by expiry, name or `created_at`, each both ways, and is kept as text in the setting `order`. Among equals the soonest
@@ -103,16 +120,33 @@ A service with a key needs a small server of ours in between that holds it.
 ## Storage
 
 - `databases/medicrx.db` (Room): `packages`, one row per package at home, and `uses`, every change to a count. Expiry dates are
-  ISO text (`2028-09-30`). Each version's shape is in `app/schemas`. Raise the version with a migration, never a destructive one.
+  ISO text (`2028-09-30`). A package with `gone` above 0 was discarded with its history kept: `MedDao.all` and `list` leave it out, so only My stats
+  (`everything`) and the backup (`listAll`) ever see it. Each version's shape is in `app/schemas`. Raise the version with a migration, never a destructive one.
 - `files/pictures/`: one JPEG per package that has a picture. `cache/drafts/`: pictures not saved yet, emptied at start.
 - Preferences `medicrx`: settings.
+
+## My stats
+
+`Stats` turns the packages and uses into what `StatsScreen` shows, with no state of its own. Pods, sensors, vials and pens (`Stats.LASTING`) are used
+one at a time, so each lasts from its use until the next of the same product (`Group.products`); everything else is only counted. One that lasted
+far longer than the median is `unsure`: one in between probably wasn't noted, so it's left out of the averages and the rest of its time is hatched. Several at once
+have no length either. Corrections of a count aren't uses.
+
+## History, and when it's too soon
+
+`HistoryScreen` lists every `Use`. `Spacing.check` compares one with the time between two (`MedPackage.apart`, in hours) and the most in 24 hours (`most`),
+which are only ever what the person confirmed from the box (`LabelText.apart` reads "every 4 to 6 hours", `ApartCard` asks) or typed in (`ApartDialog`). They belong to the product: `Meds.save`
+and `Meds.setApart` write them to all its boxes. Not set means no question; the app has no dosing data of its own and must not get any by guessing. `UseCard` is the
+one place that notes a use, so it asks there (`TooSoonDialog`), for the list, a package's page and the scanner alike. A medicine with the same ingredient counts for as long as
+either one's own rule reaches. The marks in History are worked out from the times each time, not stored, so correcting a time corrects them.
 
 ## Backup
 
 Optional: only in a build with `app/google-services.json`, and only once signed in. Firestore, all under `users/{uid}`, which
 `firestore.rules` opens to that person alone:
 
-- `packages/{id}`: `j` the package with its history (`PackageJson`), `u` when it last changed, `p` the picture the backup has, `b` its size.
+- `packages/{id}`: `j` the package with its history (`PackageJson`), `u` when it last changed, `p` the picture the backup has, `b` its size, `g` true for one that's discarded and only
+  kept for My stats. Versions before 0.9.0 don't know `gone` and would restore those as packages.
 - `files/{picture}__{n}`: pictures in parts of up to 900 KB, since a document can be 1 MiB at most and Cloud Storage isn't free.
 
 `Backup.backUp` reads `packages` and sends what's newer here; a picture goes before its package, and an old one is removed last.
@@ -177,7 +211,7 @@ also updates from the last release, to see that the choices stay.
 ## Tests
 
 `./gradlew testDebugUnitTest` covers barcodes, print, the services' answers, marks and reminders. CI
-(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs ten smoke test suites on emulators (scan, boxes, stamps, medicines, app, backup, shared, together, names, camera) and
+(`.github/workflows/android.yml`, app-common's `docs/CI.md`) runs thirteen smoke test suites on emulators (scan, boxes, several, stamps, medicines, stats, history, app, backup, shared, together, names, camera) and
 puts their pictures on the `ci-screenshots` branch. The smoke test asks UPCitemdb about one ordinary
 product, and `tools/fake_health_canada.py` in place of Health Canada, Google Images and GitHub's releases, whose first answer there is an error on purpose. It also stands in for the usernames service (`TestFirebase` sets the address), so no test writes to the real one. The backup, shared and names suites use
 Firebase's local emulators with the real `firestore.rules`, never the real project, and the others leave the shared list out (`no_list`): sign-in with a real Google account can only be tried by hand.

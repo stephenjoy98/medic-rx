@@ -65,7 +65,7 @@ fun showDate(d: LocalDate): String = Dates.show(d)
 /** Under an expiry date the person picked for a box with only a month. */
 const val NO_DAY = "No day on the box, so it's the last day of the month"
 
-/** Checking a scanned package, typing one in, or editing one: nothing is saved before Save. */
+/** Checking a scanned package, typing one in, or editing one: nothing is saved before Save. [onSaved] gets the package's id, or nothing when there were several. */
 @Composable
 fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> Unit) {
     val draft by Drafts.current.collectAsStateWithLifecycle()
@@ -76,6 +76,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
     var pickDate by rememberSaveable { mutableStateOf(false) }
     var confirmClose by rememberSaveable { mutableStateOf(false) }
     var picture by rememberSaveable { mutableStateOf(false) }
+    var apart by rememberSaveable { mutableStateOf(false) }
     val needs = d.needs
     val username by Names.api.name.collectAsStateWithLifecycle()
     // Chosen anew for every package, starting with what's set on the username's page.
@@ -94,8 +95,10 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
         if (saving || !d.canSave) return
         saving = true
         scope.launch {
-            val p = d.toPackage()
-            Meds.save(p, d.picture?.takeIf { it != d.editing?.let(Meds::picture) })
+            val packages = d.toPackages()
+            packages.forEach { Meds.save(it, d.picture?.takeIf { f -> f != d.editing?.let(Meds::picture) }) }
+            // Several are shown together in the list, one on its own page.
+            val saved = packages.singleOrNull()?.id.orEmpty()
             // Only what's checked for the first time: later edits are about this package. The carton's number finds it too.
             // The name goes on the product itself, not on its carton too; a correction is a suggestion, and those have no names.
             if (d.editing == null && Prefs.share.value) for (gtin in (listOf(d.upc) + d.codes).distinct()) {
@@ -103,9 +106,9 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
             }
             if (Build.VERSION.SDK_INT >= 33 && !Prefs.askedNotifications) {
                 Prefs.askedNotifications = true
-                savedId = p.id
+                savedId = saved
                 notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-            } else finish(p.id)
+            } else finish(saved)
         }
     }
 
@@ -146,11 +149,11 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
         topBar = {
             @OptIn(ExperimentalMaterial3Api::class)
             TopAppBar(
-                title = { Text(if (d.editing != null) "Edit package" else "New package", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { Text(if (d.editing != null) "Edit package" else if (d.boxes.size > 1) "${d.boxes.size} new packages" else "New package", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 // Lambdas, not ::close and ::save: Compose takes two references to one function as equal, so the buttons would keep
                 // the first one, which only knows the draft as it was when the page opened.
                 navigationIcon = { TipIconButton(R.drawable.ic_close, "Close", { close() }) },
-                actions = { Button(onClick = tapped { save() }, enabled = !saving && d.canSave, modifier = Modifier.padding(end = 12.dp)) { Text("Save") } },
+                actions = { Button(onClick = tapped { save() }, enabled = !saving && d.canSave, modifier = Modifier.padding(end = 12.dp)) { Text(if (d.boxes.size > 1) "Save all" else "Save") } },
             )
         },
     ) { padding ->
@@ -167,9 +170,9 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
                     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                         MaterialIcon(R.drawable.ic_rule, null, tint = if (yellow) Mark.SOON.color else null)
                         Column(Modifier.padding(start = 14.dp)) {
-                            Text(if (needs.size == 1) "1 box needs a look" else if (yellow) "${needs.size} boxes need a look" else "Check it against the box", style = MaterialTheme.typography.bodyLarge)
+                            Text(if (needs.size == 1) "1 box needs a look" else if (yellow) "${needs.size} boxes need a look" else if (d.boxes.size > 1) "Check them against the boxes" else "Check it against the box", style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                if (!yellow) "Nothing is saved until you tap Save" else if (d.scanned) "In yellow. Check the rest against the box too." else "In yellow, below",
+                                if (!yellow) "Nothing is saved until you tap Save${if (d.boxes.size > 1) " all" else ""}" else if (d.scanned) "In yellow. Check the rest against the box too." else "In yellow, below",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -198,21 +201,21 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
             Ingredients(d.ingredients, d.from[From.INGREDIENTS], onEdit = { editIngredient = it }) { i ->
                 Drafts.edit(From.INGREDIENTS) { copy(ingredients = ingredients.filterIndexed { n, _ -> n != i }) }
             }
-            PressField(
+            if (d.boxes.isEmpty()) PressField(
                 "Expiry date", d.expiry?.let(::showDate).orEmpty(), Modifier.fillMaxWidth(), R.drawable.ic_event, R.drawable.ic_edit, hint = "Pick the date on the box",
                 note = if (d.expiry == null) "Needed to save. It's never filled in with a guess." else d.from[From.EXPIRY], attention = d.expiry == null,
             ) { pickDate = true }
             Pair({ m ->
-                Field("In the package", d.size, { v -> Drafts.edit(From.SIZE) { copy(size = v, left = if (leftTouched) left else v) } }, m, note = if (Need.SIZE in needs) NEEDED else d.from[From.SIZE],
+                Field(if (d.boxes.isEmpty()) "In the package" else "In each box", d.size, { v -> Drafts.edit(From.SIZE) { copy(size = v, left = if (leftTouched) left else v) } }, m, note = if (Need.SIZE in needs) NEEDED else d.from[From.SIZE],
                     hint = "How many", attention = Need.SIZE in needs, number = true)
-            }, { m -> UnitField(d.unit, m) { v -> Drafts.edit { copy(unit = v) } } })
-            Pair({ m ->
+            }, { m -> UnitField(d.unit, m) { v -> Drafts.edit { copy(unit = v, most = if (v == unit) most else 0.0) } } })
+            @Composable
+            fun Low(m: Modifier) = Field("Low at", d.lowAt, { v -> Drafts.edit { copy(lowAt = v) } }, m, number = true, note = d.lowValue?.let { if (d.boxes.size > 1) "All of them together: tells you at ${Amounts.show(it)} left" else "Tells you at ${Amounts.show(it)} left" },
+                problem = "A number".takeIf { d.lowValue == null })
+            if (d.boxes.isNotEmpty()) { EachOfThem(d); Low(Modifier.fillMaxWidth()) } else Pair({ m ->
                 Field("Left now", d.left, { v -> Drafts.edit { copy(left = v, leftTouched = true) } }, m, number = true, hint = "Same as above",
                     note = NEEDED.takeIf { Need.LEFT in needs }, attention = Need.LEFT in needs, problem = "More than the package".takeIf { d.tooMany })
-            }, { m ->
-                Field("Low at", d.lowAt, { v -> Drafts.edit { copy(lowAt = v) } }, m, number = true, note = d.lowValue?.let { "Tells you at ${Amounts.show(it)} left" },
-                    problem = "A number".takeIf { d.lowValue == null })
-            })
+            }, { m -> Low(m) })
             Field(
                 "DIN", d.din, { v -> dinNote = null; Drafts.edit(From.DIN) { copy(din = v.filter { it in '0'..'9' }.take(8)) } }, Modifier.fillMaxWidth(), icon = R.drawable.ic_tag,
                 hint = "8 digits, on the box", number = true, attention = Need.DIN in needs,
@@ -223,13 +226,18 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
                     else if (on) FilledTonalButton(onClick = tapped { lookUpDin() }, enabled = d.din.length == 8, modifier = Modifier.padding(end = 8.dp), contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Look up") }
                 },
             )
-            Pair({ m ->
+            if (d.boxes.isNotEmpty()) Field("UPC", d.upc, { v -> Drafts.edit { copy(upc = v.filter { it in '0'..'9' }.take(14)) } }, Modifier.fillMaxWidth(), hint = "Optional", number = true)
+            else Pair({ m ->
                 Field("UPC", d.upc, { v -> Drafts.edit { copy(upc = v.filter { it in '0'..'9' }.take(14)) } }, m, hint = "Optional", number = true)
             }, { m ->
                 val ask = Need.LOT in needs
                 Field("Lot", d.lot, { v -> Drafts.edit { copy(lot = v, lotAsk = null) } }, m, hint = "Optional", attention = ask, note = if (ask) "Printed as “${d.lotAsk}”: is it right?" else null,
                     end = if (ask) ({ TipIconButton(R.drawable.ic_check, "The lot is right", { Drafts.edit { copy(lotAsk = null) } }, kind = Haptic.CONFIRM) }) else null)
             })
+            if (d.apart > 0 || d.most > 0) PressField(
+                "When it's too soon", listOfNotNull(hoursText(d.apart).takeIf { d.apart > 0 }?.let { "$it apart" }, "${Amounts.show(d.most)} in 24 hours".takeIf { d.most > 0 }).joinToString(", "),
+                Modifier.fillMaxWidth(), R.drawable.ic_timer, R.drawable.ic_edit, note = if (d.directions.isNotEmpty() && d.apart > 0) "The box says “${d.directions}”" else "MedicRx asks before you note one sooner",
+            ) { apart = true }
             Field("Notes", d.notes, { v -> Drafts.edit { copy(notes = v) } }, Modifier.fillMaxWidth(), hint = "Where it's kept, who it's for…", lines = 4)
             val account by Account.user.collectAsStateWithLifecycle()
             if (d.editing == null && account != null && Facts.shareable(d.upc)) {
@@ -251,6 +259,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
         }
     }
 
+    if (apart) ApartDialog(d.apart, d.most, d.unit, { apart = false }) { h, m -> apart = false; Drafts.edit { copy(apart = h, most = m, directions = if (h == this.apart) directions else "") } }
     if (picture) PictureSheet(d, { picture = false }, open)
     if (pickDate) ExpiryDialog(d.expiry, { pickDate = false }) { v, noDay ->
         pickDate = false
@@ -264,7 +273,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
         }
     }
     if (confirmClose) WideAlertDialog(
-        onDismiss = { confirmClose = false }, title = if (d.editing == null) "Discard this package?" else "Discard your changes?",
+        onDismiss = { confirmClose = false }, title = if (d.boxes.size > 1) "Discard these packages?" else if (d.editing == null) "Discard this package?" else "Discard your changes?",
         confirm = { TextButton(onClick = tapped(Haptic.REJECT) { confirmClose = false; onClose() }) { Text("Discard") } },
         dismiss = { TextButton(onClick = tapped { confirmClose = false }) { Text("Keep editing") } },
     )
@@ -275,6 +284,76 @@ private fun sharing(changed: List<Fact>, hasName: Boolean): String {
     val words = changed.map { it.words }
     return if (words.isEmpty()) "Shares the name, ingredients, strength, size and DIN. Never the date" + if (hasName) " or the count." else ", the count or who you are."
     else "Your change to the ${if (words.size == 1) words[0] else words.dropLast(1).joinToString(", ") + " and " + words.last()} is suggested to others. The list takes it once a second person agrees." + if (hasName) " Suggestions never show your name." else ""
+}
+
+/** The boxes that are added together, each with its own date, lot and count; a tap corrects one. */
+@Composable
+private fun EachOfThem(d: Draft) {
+    var edit by rememberSaveable { mutableStateOf<Int?>(null) }
+    val first = d.boxes.mapNotNull { it.expiry }.minOrNull()
+    Text("Each box", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        d.boxes.forEachIndexed { i, b ->
+            val left = d.leftIn(b)
+            val need = b.expiry == null || d.sizeValue != null && left == null
+            val shape = tileShape(i, d.boxes.size, if (LocalExpressive.current) 24.dp else 16.dp)
+            Surface(onClick = tapped { edit = i }, shape = shape, color = if (need) Mark.SOON.back else MaterialTheme.colorScheme.surfaceContainer, border = if (need) BorderStroke(2.dp, Mark.SOON.color) else null, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BoxNumber(i + 1, false)
+                    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(b.expiry?.let(::showDate) ?: "Pick the date on the box", style = MaterialTheme.typography.bodyLarge)
+                            if (b.expiry != null && b.expiry == first && d.boxes.count { it.expiry == first } == 1 && d.boxes.size > 1) SoonerPill()
+                        }
+                        Text(
+                            listOfNotNull(b.lot.ifBlank { null }?.let { "Lot $it" } ?: "No lot", b.printed?.let { "printed as “$it”" }, d.sizeValue?.let { n -> if (left == null) "how many are left?" else "${Amounts.show(left)} of ${Amounts.show(n, d.unit)} left" }).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    MaterialIcon(R.drawable.ic_edit, "Correct box ${i + 1}", Modifier.size(20.dp))
+                }
+            }
+        }
+    }
+    edit?.let { i -> d.boxes.getOrNull(i)?.let { b -> BoxDialog(d, i, b) { edit = null } } }
+}
+
+/** A box's number, [on] for the one in front of the camera. */
+@Composable
+internal fun BoxNumber(n: Int, on: Boolean) = Box(Modifier.size(28.dp).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape), contentAlignment = Alignment.Center) {
+    Text("$n", style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+}
+
+/** On the box that expires before the others. */
+@Composable
+internal fun SoonerPill() = Pill("Sooner", Mark.SOON.back, Mark.SOON.color)
+
+/** One box's date, lot and count. */
+@Composable
+private fun BoxDialog(d: Draft, i: Int, b: EachBox, onDone: () -> Unit) {
+    var date by rememberSaveable { mutableStateOf(b.expiry) }
+    var lot by rememberSaveable { mutableStateOf(b.lot) }
+    var left by rememberSaveable { mutableStateOf(b.left ?: d.size) }
+    var pick by rememberSaveable { mutableStateOf(false) }
+    val ok = d.sizeValue == null || d.leftIn(b.copy(left = left)) != null
+    WideAlertDialog(
+        onDone, "Box ${i + 1}",
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PressField("Expiry date", date?.let(::showDate).orEmpty(), Modifier.fillMaxWidth(), R.drawable.ic_event, R.drawable.ic_edit, hint = "Pick the date on the box", note = "Needed to save".takeIf { date == null }, attention = date == null) { pick = true }
+                Field("Lot", lot, { lot = it }, Modifier.fillMaxWidth(), hint = "Optional")
+                Field("Left now", left, { left = it }, Modifier.fillMaxWidth(), number = true, problem = if (ok) null else "0 to ${d.sizeValue?.let(Amounts::show)}")
+                if (d.boxes.size > 1) TextButton(onClick = tapped(Haptic.REJECT) { onDone(); Drafts.edit { copy(boxes = boxes.filterIndexed { n, _ -> n != i }) } }) { Text("Leave this box out") }
+            }
+        },
+        confirm = { Button(enabled = ok, onClick = tapped {
+            // The printed words belong to the date that was read, not to one that was picked.
+            Drafts.edit { copy(boxes = boxes.mapIndexed { n, o -> if (n == i) EachBox(date, lot.trim(), b.printed.takeIf { date == b.expiry }, left.takeIf { it != size }) else o }) }
+            onDone()
+        }) { Text("OK") } },
+        dismiss = { FilledTonalButton(onClick = tapped(onClick = onDone)) { Text("Cancel") } },
+    )
+    if (pick) ExpiryDialog(date, { pick = false }) { v, _ -> pick = false; date = v }
 }
 
 private const val NEEDED = "Needed to save"

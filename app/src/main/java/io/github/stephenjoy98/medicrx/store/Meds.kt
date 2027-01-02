@@ -29,10 +29,39 @@ import java.io.File
 /** The questions asked of the database. */
 @Dao
 interface MedDao {
-    @Query("SELECT * FROM packages ORDER BY expiry, name COLLATE NOCASE, created_at")
+    @Query("SELECT * FROM packages WHERE gone = 0 ORDER BY expiry, name COLLATE NOCASE, created_at")
     fun all(): Flow<List<MedPackage>>
 
+    /** With the discarded ones whose history is kept. */
     @Query("SELECT * FROM packages")
+    fun everything(): Flow<List<MedPackage>>
+
+    /** As [everything], once. */
+    @Query("SELECT * FROM packages")
+    suspend fun listAll(): List<MedPackage>
+
+    @Query("SELECT * FROM uses ORDER BY at, id")
+    fun allUses(): Flow<List<Use>>
+
+    /** As [allUses], once. */
+    @Query("SELECT * FROM uses ORDER BY at, id")
+    suspend fun listUses(): List<Use>
+
+    @Query("UPDATE packages SET apart_hours = :apart, most_in_day = :most, directions = :directions, updated_at = :now WHERE id IN (:ids)")
+    suspend fun setApart(ids: List<String>, apart: Double, most: Double, directions: String, now: Long)
+
+    @Query("UPDATE uses SET at = :at WHERE id = :id")
+    suspend fun setUseAt(id: Long, at: Long)
+
+    /** Corrects when something was used. */
+    @Transaction
+    suspend fun moveUse(id: Long, at: Long) {
+        val p = get(getUse(id)?.packageId ?: return) ?: return
+        setUseAt(id, at)
+        update(p.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    @Query("SELECT * FROM packages WHERE gone = 0")
     suspend fun list(): List<MedPackage>
 
     @Query("SELECT * FROM packages WHERE id = :id")
@@ -104,7 +133,7 @@ interface MedDao {
 }
 
 /** The database file. Raise the version with a migration, never with a fallback that empties it: this is people's own data. */
-@Database(entities = [MedPackage::class, Use::class], version = 2, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2)])
+@Database(entities = [MedPackage::class, Use::class], version = 4, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)])
 @TypeConverters(IngredientConverter::class)
 abstract class MedDatabase : RoomDatabase() {
     abstract fun dao(): MedDao
@@ -142,6 +171,10 @@ object Meds {
             p.copy(image = name)
         }
         dao.save(saved)
+        // What's set about the time between two is the product's, so all its boxes have the same: a new one without takes it over from them.
+        val others = Group.products(dao.list()).firstOrNull { l -> l.any { it.id == saved.id } }.orEmpty().filter { it.id != saved.id }
+        val rule = if (old == null && saved.apart == 0.0 && saved.most == 0.0) others.firstOrNull { it.apart > 0 || it.most > 0 } ?: saved else saved
+        (others + saved).filter { it.apart != rule.apart || it.most != rule.most }.ifEmpty { null }?.let { l -> dao.setApart(l.map { it.id }, rule.apart, rule.most, rule.directions, System.currentTimeMillis()) }
         old?.image?.takeIf { it != saved.image }?.let { File(pictures, it).delete() }
         changed(saved.id)
     }
@@ -167,10 +200,22 @@ object Meds {
         dao.change(id, { it.left - amount }, at, Use.USED).also { changed(id) }
     }
 
+    /** What to ask before [amount] of package [id] is noted as used at [at]: nothing, unless the person set a time between two. */
+    suspend fun tooSoon(id: String, amount: Double, at: Long): List<TooSoon> = withContext(Dispatchers.IO) { Spacing(dao.listAll(), dao.listUses()).check(id, amount, at) }
+
+    /** Sets the time between two for every box of a product; 0 turns it off. */
+    suspend fun setApart(product: List<MedPackage>, apart: Double, most: Double, directions: String) = withContext(Dispatchers.IO) {
+        dao.setApart(product.map { it.id }, apart, most, directions, System.currentTimeMillis())
+        SyncWorker.runNow(app, changed = true)
+    }
+
     /** The count was off: there are [left]. */
     suspend fun correct(id: String, left: Double): Long? = withContext(Dispatchers.IO) {
         dao.change(id, { left }, System.currentTimeMillis(), Use.CORRECTED).also { changed(id) }
     }
+
+    /** Puts back [u], which was taken back. */
+    suspend fun again(u: Use) = withContext(Dispatchers.IO) { dao.change(u.packageId, { it.left - u.amount }, u.at, u.kind); changed(u.packageId) }
 
     suspend fun undo(useId: Long) = withContext(Dispatchers.IO) { dao.undo(useId); SyncWorker.runNow(app, changed = true) }
 
@@ -183,6 +228,21 @@ object Meds {
         SyncWorker.runNow(app, changed = true)
     }
 
+    /** It leaves the list as if it were deleted, but what was used of it stays for My stats, with its lot. Its notes don't: they're about having it. */
+    suspend fun discardKeepingHistory(id: String) = withContext(Dispatchers.IO) {
+        val p = dao.get(id) ?: return@withContext
+        val now = System.currentTimeMillis()
+        dao.update(p.copy(gone = now, updatedAt = now, notes = ""))
+        Reminders.cancel(app, id)
+        SyncWorker.runNow(app, changed = true)
+    }
+
+    /** Deletes the history of everything that was discarded, here and, with the next one, in the backup. */
+    suspend fun forgetDiscarded() = withContext(Dispatchers.IO) { dao.listAll().filter { it.gone > 0 }.forEach { delete(it.id) } }
+
+    /** One was used at another time than it says. */
+    suspend fun moveUse(useId: Long, at: Long) = withContext(Dispatchers.IO) { dao.moveUse(useId, at); SyncWorker.runNow(app, changed = true) }
+
     /** Empties this phone only: a backup keeps what it has until it's deleted on its own page. */
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
         dao.list().forEach { Reminders.cancel(app, it.id) }
@@ -190,9 +250,18 @@ object Meds {
         pictures.listFiles()?.forEach { it.delete() }
     }
 
-    /** The newest package with this barcode number: what was checked once needn't be looked up again. */
     /** The packages with this number, newest first; if there are none, those of the same product in another packing, such as the box a single pod came in. */
     fun known(upc: String): List<MedPackage> = packages.value.orEmpty().let { all -> all.filter { it.hasCode(upc) }.ifEmpty { all.filter { Codes.sameItem(it.upc, upc) } } }.sortedByDescending { it.updatedAt }
 
+    /** [gtin] is the barcode number of [packages] too, from now on. */
+    suspend fun addCode(packages: List<MedPackage>, gtin: String) = withContext(Dispatchers.IO) {
+        for (old in packages) {
+            val p = dao.get(old.id)?.takeIf { !it.hasCode(gtin) } ?: continue
+            dao.update(if (p.upc.isEmpty()) p.copy(upc = gtin, updatedAt = System.currentTimeMillis()) else p.copy(codes = "${p.codes} $gtin".trim(), updatedAt = System.currentTimeMillis()))
+        }
+        SyncWorker.runNow(app, changed = true)
+    }
+
+    /** The newest package with this DIN: what was checked once needn't be looked up again. */
     fun knownDin(din: String): MedPackage? = packages.value.orEmpty().filter { it.din == din }.maxByOrNull { it.updatedAt }
 }

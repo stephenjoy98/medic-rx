@@ -4,6 +4,57 @@ Everything that changes in MedicRx, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2027-01-02
+
+### Added
+
+- **History**, a new page between Medicines and My stats: everything you used, by day, for all your medicines or one of them. Tap one to correct its time, see
+  which package it was from, or take it back.
+- **A question when it's too soon**: set the hours between two, and the most in 24 hours, as your box says, and MedicRx asks before you note one sooner. Cancel, or
+  use it anyway: History then shows how much sooner it was. The scanner reads "every 4 to 6 hours" from the directions on the box, and you pick. Nothing is asked unless you set
+  it, and it can be changed or turned off on the medicine's page.
+- It also tells you when another medicine you used shortly before has the same ingredient.
+
+## [0.9.0] - 2027-01-02
+
+### Added
+
+- **My stats**, a new page beside Medicines: how long you've counted, what you used of everything, and for pods, sensors, vials and pens a
+  timeline of each one, how long they last, and how long by lot. Tap one on the timeline to see its lot or correct its time. A stretch where one
+  probably wasn't noted is hatched, and left out of the averages.
+- **Keep what you discard in My stats**: discarding or deleting a package now asks whether what you used of it, with its lot, stays. It does unless you
+  turn that off. It's in your backup too, and Settings → Your data can delete all of it.
+
+### Changed
+
+- The scanner's Add and Use buttons have a plus and a minus.
+
+## [0.8.0] - 2027-01-02
+
+### Added
+
+- **Scan to use some**: the scanner has Add and Use at the bottom. With Use, the barcode finds the medicine in your list and you say how many you
+  used. When you have several packages, the one that expires first is picked, and you can pick another. One you typed in without a barcode can
+  be picked from the list, and is found by its barcode from then on.
+- **Several boxes in one go**: after the barcode, say how many boxes you have. Then only the lot and expiry date are read from each. A box that
+  expires before the others is marked, one that's shown twice is asked about, and all of them are checked and saved together.
+
+### Changed
+
+- **One card for each product**: its packages are added up, with the soonest expiry date. Tap the card to see each package. Expired ones stay on a card of
+  their own.
+- **Low** is about all packages of a product together, at the highest level you set on any of them, and is told once.
+
+## [0.7.2] - 2027-01-01
+
+### Added
+
+- **Boxes of pens and vials**: "5 x 3 mL pens" is read as 5 pens, and "3 mL each" goes in the notes.
+
+### Changed
+
+- **Choosing when you used some**: the buttons under the calendar and the clock have a background.
+
 ## [0.7.1] - 2026-12-31
 
 ### Added

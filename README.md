@@ -12,6 +12,7 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
   they're read, yellow when something is in the way ("Blurry: hold still"), and red when they can't be read. It asks before it takes a number for the lot, and a tap corrects a misread one. A GS1 Data Matrix gives the expiry date and lot by itself,
   also in white on a colour.
 - **Medical devices** such as glucose sensors and pump pods: when a box has symbols instead of EXP, it asks whether the later date is the expiry date.
+- **Boxes of pens and vials**: "5 x 3 mL pens" are 5 pens, with "3 mL each" in the notes.
 - **Stamped lots and dates**, in ink dots or pressed into the box, are read by a second reader made for them, on the phone. If the two readers see
   different dates, neither is filled in and you pick the date.
 - **Check before saving**: each value says where it came from. Nothing is saved until you tap Save, and an expiry date that
@@ -26,10 +27,16 @@ It counts packages. It doesn't say what to take, how much or when: for that, rea
   have one, several or none, like needles.
 - **Soonest expiry first**, or by name or date added, each both ways, with marks for expired, expiring soon (30, 60 or 90 days) and running low. Search and filter.
 - **Count what's left**: swipe a card to note how much you used and when, or put the count right. Every change can be undone.
-- **Several packages of the same medicine**, each with its own expiry date and count.
+- **Several packages of the same medicine** on one card, added up, each with its own expiry date and count inside. Low stock is about all of them together.
+- **Several boxes in one go**: say how many there are, and only the lot and expiry date are read from each.
+- **Scan to use some**: scan a box you have, and say how many you used from it.
+- **History**: everything you used, by day, with one tap to correct a time or take it back.
+- **Asks when it's too soon**: you confirm the hours between two and the most in 24 hours from your own box, which the scanner can read. MedicRx has no dosing data and never says
+  how much to take; ask a pharmacist or doctor.
+- **My stats**: what you used, how often, and for pods, sensors, vials and pens a timeline, how long each one lasts, and how long by lot.
 - **Reminders** before a package expires, once it has expired and when it runs low, at the time you choose. Names stay off the
   lock screen unless you allow them.
-- **Discard** what has expired with one red button, after it asks.
+- **Discard** what has expired with one red button, after it asks. What you used of it can stay in My stats.
 - **A picture for each package**: a photo, one found on Google Images, or one of 12 drawn icons in any colour.
 - **Backup** (optional): sign in with Google and your packages, history and pictures are backed up, by hand or by
   themselves, and can be restored on a new phone.

@@ -30,6 +30,12 @@ data class Order(val by: SortBy = SortBy.EXPIRY, val reversed: Boolean = false) 
         return packages.sortedWith((if (reversed) first.reversed() else first).thenBy { it.expiryDate }.then { a, b -> letters.compare(a.name, b.name) })
     }
 
+    /** [groups] in this order: each by its soonest date, and by when its newest package was added. */
+    fun sortGroups(groups: List<Group>): List<Group> {
+        val of = groups.associateBy { it.key }
+        return sort(groups.map { g -> g.face.copy(id = g.key, expiry = g.first.expiry, createdAt = g.packages.maxOf { it.createdAt }) }).map { of.getValue(it.id) }
+    }
+
     companion object {
         /** The order kept as [key]; the usual one for anything else. */
         fun of(key: String?): Order = SortBy.entries.firstOrNull { it.name == key?.substringBefore(' ') }?.let { Order(it, key!!.endsWith(" reversed")) } ?: Order()

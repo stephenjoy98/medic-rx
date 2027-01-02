@@ -182,7 +182,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [scan, boxes, stamps, medicines, app, backup, shared, together, names, camera]
+        suite: [scan, boxes, several, stamps, medicines, stats, history, app, backup, shared, together, names, camera]
     name: emulator (${{ matrix.suite }})
     steps:
       - uses: actions/checkout@v5

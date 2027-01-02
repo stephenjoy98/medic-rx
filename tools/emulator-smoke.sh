@@ -223,7 +223,7 @@ look_at() {
     adb logcat -d -s DebugScan | tail -n2 | tee -a "$NOTES"
 }
 
-# Fills the app's database with the packages in tools/smoke/seed.py, whose dates are counted from today. $1 = a picture for one.
+# Fills the app's database with the packages in tools/smoke/seed.py, whose dates are counted from today. $1 = a picture for one, "stats" or "history".
 seed() {
     adb shell am force-stop "$PKG"
     adb shell "run-as $PKG sh -c 'cat databases/medicrx.db'" > "$OUT/.db"
@@ -616,6 +616,28 @@ suite_boxes() {
     expect "Is this the expiry date?" not
     tap desc "Close"
 
+    # Pens, with what each holds: it goes in the notes.
+    tap desc "Scan a package"
+    look_at pods
+    tap text "Next: the rest of the box"
+    tap text "There's no DIN"
+    look_at pens
+    expect "5 pens"
+    expect "3 mL each"
+    shot 10p-pens 2
+    tap text "Check it"
+    expect 'text="pens"'
+    expect "Read from the box: 3 mL each"
+    shot 10q-pens-form 2
+    adb shell input swipe 540 1800 540 500 400
+    sleep 1
+    expect 'text="3 mL each"'
+    shot 10r-pens-notes 1
+    tap desc "Close"
+    tap text "Discard"
+    sleep 1
+    tap desc "Close"
+
     # Two dates with a factory and an hourglass beside them: the later one is asked about, never taken.
     tap desc "Scan a package"
     look_at barcode
@@ -630,6 +652,114 @@ suite_boxes() {
     tap text "Yes, that's it"
     expect "10 pods"
     tap desc "Close"
+
+}
+
+# Suite several: several boxes of one product in one go, then the barcode to use some.
+suite_several() {
+    sleep 3
+    fake_services
+    seed
+    adb shell am start -n "$PKG/.ui.MainActivity" --es drug_api http://10.0.2.2:8092 --ez no_list true > /dev/null
+    sleep 1
+    several_boxes
+    scan_to_use
+}
+
+# Three boxes of the medicine that's here already, each with its own date; they end up on its card.
+several_boxes() {
+    tap desc "Scan a package"
+    look_at barcode
+    expect "How many boxes?"
+    tap desc "One box more"
+    tap desc "One box more"
+    shot 11a-how-many 1
+    tap text "Next: the first box"
+    expect "3 boxes"
+    expect "Box 1 of 3"
+    look_at date
+    tap text "Yes, that's it"
+    expect "Box 2 of 3"
+    expect "Put it aside, take the next one"
+    shot 11b-box-2 1
+    # Out of view and back: is it another one? Its lot was confirmed, so that isn't asked again.
+    look_at barcode
+    look_at date
+    expect "Is this another box?"
+    expect "Is this the lot number?" not
+    shot 11c-again 1
+    tap text "It's box 1 again"
+    expect "Box 2 of 3"
+    look_at barcode
+    look_at date
+    tap text "Yes, it's box 2"
+    expect "Box 3 of 3"
+    # One with a date that comes sooner.
+    look_at barcode
+    look_at sooner
+    expect 'text="A1204"'
+    tap text "Yes, that's it"
+    expect "3 boxes read"
+    expect "Sooner"
+    shot 11d-all-read 1
+    tap text "Check them"
+    expect "3 new packages"
+    expect "Each box"
+    shot 11e-check-all 2
+    tap_scrolling desc "Correct box 2"
+    expect "Leave this box out"
+    shot 11f-correct-box 1
+    tap text "Cancel"
+    tap text "Save all"
+    expect "5 packages"
+    expect "372 of 400 tablets"
+    tap text "Pepcid AC Maximum Strength"
+    expect "Expires 2028-07-31 · Lot A1204"
+    shot 11g-one-card 2
+}
+
+# The barcode of what was used finds it in the list; one that isn't there can be tied to a medicine that was typed in.
+scan_to_use() {
+    tap desc "Scan a package"
+    tap text "Use"
+    expect "Scan what you used"
+    shot 12a-use 1
+    look_at barcode
+    expect "372 left in 5 packages"
+    expect "From which one?"
+    shot 12b-found 1
+    tap text "Save"
+    expect "1 tablet of Pepcid AC Maximum Strength used"
+    expect "371 of 400 tablets"
+    shot 12c-used 1
+    tap text "Undo"
+    expect "372 of 400 tablets"
+    tap desc "Scan a package"
+    # Always starts on adding.
+    expect "Looking for a barcode"
+    tap text "Use"
+    look_at device
+    expect "This one isn't in your list"
+    shot 12d-not-in-list 1
+    tap text "Pick from the list"
+    shot 12e-pick 1
+    tap text "Vitamin D"
+    expect "71 of 100 tablets left"
+    shot 12f-one 1
+    tap desc "Close"
+    # Remembered, though nothing was used.
+    tap desc "Scan a package"
+    tap text "Use"
+    look_at device
+    expect "Found in your list"
+    expect "71 of 100 tablets left"
+    tap text "Save"
+    expect "1 tablet of Vitamin D used"
+    # At the end of the list, below the open card of five: more than one screen down.
+    adb shell input swipe 540 1700 540 700 500
+    adb shell input swipe 540 1700 540 700 500
+    sleep 1
+    expect "70 of 100 tablets"
 }
 
 # Suite stamps: lots and dates in dots or pressed in, out of line, askew, in letters easily taken for others.
@@ -746,14 +876,14 @@ suite_medicines() {
     shot 20f-swiped-expired 1
     tap text "Discard"
     expect "Discard this medication?"
-    tap text "Keep it"
+    tap text "Cancel"
     tap text "Ibuprofen Extra Strength"
     expect "Discard medication"
     expect "I used some" not
     shot 20g-expired 2
     tap text "Discard medication"
     shot 20h-discard 2
-    tap text "Keep it"
+    tap text "Cancel"
     # On the page, not in the dialog: Back pressed while the dialog is still closing would be lost (see suite_app).
     expect "Correct count"
     back
@@ -783,11 +913,33 @@ suite_medicines() {
     back 1
     tap desc "Clear"
     sorting
+    # Two packages of one product share a card, which opens to show them.
+    expect "132 of 160 tablets"
+    expect "2 packages"
     tap text "Pepcid AC Maximum Strength"
+    expect "Expires first"
+    shot 22g-group-open 2
+    swipe_card "Pepcid AC Maximum Strength" 900 480
+    tap text "Use"
+    expect "From which one?"
+    shot 22h-which-one 2
+    tap text "Cancel"
+    expect "From which one?" not
+    tap text "52 of 80 tablets"
     shot 23-package 3
     tap text "I used some"
     tap desc "More"
     shot 24-use 3
+    # When: the calendar, then the clock.
+    tap text "When"
+    expect "Next: the time"
+    shot 24b-use-day 2
+    tap text "Next: the time"
+    expect "At what time?"
+    shot 24c-use-time 2
+    tap text "OK"
+    # Of the two packages together, as on their card.
+    expect "50 left in it after this, 130 in all"
     tap text "Save"
     # Undo goes away by itself after 10 s, so first that, then the pictures.
     tap text "Undo"
@@ -849,7 +1001,8 @@ suite_medicines() {
     expect "Dates as 2028-01-31"
     back
     shot 31-list-dark 3
-    tap text "Pepcid AC Maximum Strength"
+    # Its card is still open from before.
+    tap text "51 of 80 tablets"
     shot 32-package-dark 3
     tap text "Correct count"
     shot 32a-correct-dark 2
@@ -869,6 +1022,206 @@ suite_medicines() {
     sleep 2
     expect "All · 4"
     shot 34-discarded 1
+}
+
+# Suite stats: My stats on each of its tabs, correcting a time, and what's left of a package that's discarded.
+suite_stats() {
+    sleep 3
+    # Nothing yet.
+    tap desc "My stats"
+    expect "Nothing used yet"
+    shot 130-stats-empty 1
+    seed stats
+    adb shell am start -n "$PKG/.ui.MainActivity" --ez no_list true > /dev/null
+    tap desc "My stats"
+    expect "counted with MedicRx for"
+    expect "pods used"
+    expect "1 every 3.1 days"
+    expect "From 7 lots"
+    shot 131-overview 2
+    tap text "Timeline"
+    expect "A block is one that you used"
+    expect "Day 3"
+    expect "in use"
+    expect "Nothing noted"
+    shot 132-timeline 2
+    tap text "2.8 d"
+    expect "Example Pod"
+    expect "Lot A1204"
+    shot 133-block 1
+    tap text "Correct the time"
+    tap text "Next: the time"
+    expect "At what time?"
+    tap text "OK"
+    expect "Time corrected"
+    shot 134-corrected 1
+    tap text "Month"
+    tap text "Week"
+    shot 135-week 2
+    tap text "Week"
+    tap text "Year"
+    shot 136-year 2
+    tap text "Year"
+    tap text "Month"
+    tap text "How long"
+    expect "From starting one to starting the next"
+    expect "days each"
+    shot 137-how-long 2
+    tap text "Lots"
+    expect "Lot A1204"
+    expect "Lot D7720"
+    shot 138-lots 2
+
+    # The sensors that expired are discarded, and their lot stays.
+    tap desc "Medicines"
+    tap text "Expired · 2"
+    tap text "Example Sensor"
+    tap text "Discard medication"
+    expect "Keep it in My stats"
+    shot 139-discard-keeping 1
+    tap text "Discard"
+    expect "Expired · 1"
+    tap desc "My stats"
+    tap text "Lots"
+    expect "Lot D7720"
+    shot 140-lot-kept 1
+
+    # Off: the vials go with their history.
+    tap desc "Medicines"
+    tap text "All · 11"
+    tap_scrolling text "Example Vial"
+    tap desc "More"
+    tap text "Delete"
+    tap text "Keep it in My stats"
+    expect "and its history"
+    shot 141-delete-all-of-it 1
+    tap text "Delete"
+    sleep 2
+    tap desc "My stats"
+    tap text "Lots"
+    expect "Lot D7720"
+    expect "Lot B3318" not
+    adb shell cmd uimode night yes > /dev/null
+    sleep 2
+    shot 142-lots-dark 2
+    tap text "Timeline"
+    shot 143-timeline-dark 2
+    tap text "Overview"
+    shot 144-overview-dark 2
+    tap text "How long"
+    shot 145-how-long-dark 2
+}
+
+# Suite history: the time between two read from a box, the question when one is sooner, and the page with everything that was used.
+suite_history() {
+    fake_services
+    sleep 3
+    tap desc "History"
+    expect "Nothing used yet"
+    shot 150-history-empty 1
+    adb shell am start -n "$PKG/.ui.MainActivity" --es drug_api http://10.0.2.2:8092 --ez no_list true > /dev/null
+    sleep 1
+    tap desc "Medicines"
+    tap desc "Scan a package"
+    look_at barcode
+    tap text "Next: the rest of the box"
+    look_at date
+    tap text "Yes, that's it"
+    look_at directions
+    expect "How far apart?"
+    expect "every 4 to 6 hours"
+    expect "At most 8 tablets in 24 hours"
+    shot 151-how-far-apart 1
+    tap text "That's right"
+    tap text "Check it"
+    expect "Check it against the box"
+    adb shell input swipe 540 1700 540 700 300
+    expect "6 hours apart, 8 in 24 hours"
+    shot 152-form 1
+    tap text "Save"
+    expect "At least 6 hours apart"
+    expect "0 in the last 24 hours"
+    shot 153-package 2
+
+    # The first is only noted; a second right after it is asked about.
+    tap text "I used some"
+    tap text "Save"
+    expect "1 tablet used"
+    expect 'text="79"'
+    tap text "I used some"
+    tap text "Save"
+    expect "since the last one"
+    expect "6 hours apart from"
+    shot 154-too-soon 1
+    tap text "Cancel"
+    expect 'text="79"'
+    tap text "I used some"
+    tap text "Save"
+    tap text "Use anyway"
+    expect 'text="78"'
+    expect "2 in the last 24 hours"
+    adb shell input swipe 540 1700 540 700 300
+    tap text "Show all in History"
+    expect "sooner than 6 hours"
+    shot 155-one-medicine 2
+    back; back
+
+    # Turned on by hand, and off again.
+    seed history
+    tap_scrolling text "Pain Relief"
+    expect "At least 6 hours apart"
+    expect "checked by you"
+    tap text "I used some"
+    tap text "Save"
+    expect "Only 3 h"
+    # Another medicine with the same ingredient, in the same question.
+    expect "Night Cold"
+    shot 156-both-questions 1
+    tap text "Cancel"
+    # The sheet is gone first: Back while it still slides away closes only that.
+    expect "checked by you"
+    expect 'text="93"'
+    back
+    tap_scrolling text "Night Cold"
+    expect "Ask when it's too soon"
+    tap text "I used some"
+    tap text "Save"
+    expect "This also has acetaminophen"
+    shot 157-same-ingredient 1
+    tap text "Use anyway"
+    expect "5 mL used"
+    tap text "Ask when it's too soon"
+    tap text "Hours apart, at least"
+    adb shell input text 4
+    sleep 1
+    shot 158-set-by-hand 1
+    tap text "Save"
+    expect "At least 4 hours apart"
+    expect "Set by you"
+    back
+
+    tap desc "History"
+    expect "sooner than 6 hours"
+    expect "which also has acetaminophen"
+    shot 159-history 2
+    tap text "5 mL"
+    expect "From the package that expires"
+    shot 160-entry 1
+    tap text "Correct the time"
+    tap text "Next: the time"
+    tap text "OK"
+    expect "Time corrected"
+    tap text "5 mL"
+    tap text "Take it back"
+    expect "Taken back"
+    expect 'text="5 mL"' not
+    tap text "Undo"
+    expect 'text="5 mL"'
+    adb shell cmd uimode night yes > /dev/null
+    sleep 2
+    shot 161-history-dark 2
+    tap text "Pain Relief"
+    shot 162-chip-dark 1
 }
 
 # Suite app: Settings and its pages, Updates, About, Changelog, the winter switch.
@@ -1019,8 +1372,13 @@ in_cloud() {
 
 # Notes whether the backup has $2 documents in $1.
 cloud_has() {
-    local n
-    n=$(in_cloud "$1")
+    local n try
+    # Backing up takes a moment; what's wrong stays wrong.
+    for try in 1 2 3 4 5; do
+        n=$(in_cloud "$1")
+        [ "$n" = "$2" ] && break
+        sleep 2
+    done
     if [ "$n" = "$2" ]; then note "ok: $n $1 in the backup"; else note "FAILED: ${n:-no answer} $1 in the backup, not $2"; FAILED=1; fi
 }
 
@@ -1071,9 +1429,12 @@ suite_backup() {
     expect "All · 6"
     shot 67-list 2
     tap text "Pepcid AC Maximum Strength"
+    tap text "52 of 80 tablets"
     expect "52"
     shot 68-package 2
     adb shell input swipe 540 1700 540 700 300
+    adb shell input swipe 540 1700 540 700 300
+    sleep 1
     expect "Used 24"
     shot 69-history 1
     adb shell "run-as $PKG sh -c 'cat files/pictures/seed1.jpg'" | cmp -s - tools/smoke/barcode.png && note "ok: the picture is back as it was" || { note "FAILED: the picture isn't as it was"; FAILED=1; }
@@ -1083,6 +1444,9 @@ suite_backup() {
     tap desc "More"
     tap text "Delete"
     sleep 1
+    # Some of it was used, and that stays for My stats unless it's turned off: in the backup too, without counting as a package.
+    expect "Keep it in My stats"
+    shot 69a-delete-keeping 1
     tap text "Delete"
     expect "All · 5"
     tap desc "Settings"
@@ -1090,6 +1454,17 @@ suite_backup() {
     tap text "Backup"
     tap text "Back up now"
     expect "5 packages"
+    cloud_has packages 6
+    cloud_has files 1
+    back; back
+    tap text "Your data"
+    tap text "Delete the history of discarded ones…"
+    expect "1 package you discarded"
+    shot 69b-forget-history 1
+    tap text "Delete"
+    expect "That history is deleted"
+    tap text "Backup"
+    tap text "Back up now"
     cloud_has packages 5
     cloud_has files 0
 
@@ -1099,7 +1474,9 @@ suite_backup() {
     tap text "Delete"
     expect "Backup deleted"
     cloud_has packages 0
-    back
+    # By way of Your data, where this was opened from.
+    back; back
+    tap text "Test Person"
     tap text "Sign out"
     expect "Not signed in"
     shot 71-signed-out 2
@@ -1598,13 +1975,16 @@ case "$SUITE" in
     camera) suite_camera ;;
     scan) suite_scan ;;
     boxes) suite_boxes ;;
+    several) suite_several ;;
     stamps) suite_stamps ;;
     medicines) suite_medicines ;;
+    stats) suite_stats ;;
+    history) suite_history ;;
     app) suite_app ;;
     backup) suite_backup ;;
     shared) suite_shared ;;
     together) suite_together ;;
-    all) suite_app; suite_scan; suite_boxes; suite_stamps; suite_medicines ;;
+    all) suite_app; suite_scan; suite_boxes; suite_several; suite_stamps; suite_medicines; suite_stats; suite_history ;;
     *) note "Unknown suite: $SUITE"; exit 2 ;;
 esac
 

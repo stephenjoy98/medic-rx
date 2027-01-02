@@ -46,6 +46,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -90,6 +92,9 @@ sealed interface Page {
     data object OneCode : Page
     /** One package; [gone] also asks whether to delete it (from "It's gone" on a notification). */
     data class Package(val id: String, val gone: Boolean = false) : Page
+    data object Stats : Page
+    /** Everything that was used; of one medicine when opened from package [id]'s page. */
+    data class History(val id: String? = null) : Page
     data object Settings : Page
     data object Account : Page
     /** The username there is, making or changing one, and what it's on. */
@@ -111,6 +116,7 @@ sealed interface Page {
     /** Its name in a saved page stack, and in what notifications open. */
     fun key(): String = when (this) {
         is Suggest -> "suggest:$id"
+        is History -> if (id == null) "history" else "history:$id"
         is Package -> (if (gone) "gone:" else "package:") + id
         else -> PLAIN.entries.first { it.value == this }.key
     }
@@ -118,7 +124,7 @@ sealed interface Page {
     companion object {
         private val PLAIN by lazy {
             mapOf(
-                "scan" to Scan, "form" to Form, "icon" to Icon, "find-picture" to FindPicture, "change" to Change, "one-code" to OneCode, "settings" to Settings, "account" to Account, "backup" to Backup, "username" to Username, "username-form" to UsernameForm, "shared-as" to SharedAs, "look" to Look, "reminders" to Reminders, "lookup" to Lookup, "localization" to Localization,
+                "scan" to Scan, "form" to Form, "icon" to Icon, "find-picture" to FindPicture, "change" to Change, "one-code" to OneCode, "stats" to Stats, "settings" to Settings, "account" to Account, "backup" to Backup, "username" to Username, "username-form" to UsernameForm, "shared-as" to SharedAs, "look" to Look, "reminders" to Reminders, "lookup" to Lookup, "localization" to Localization,
                 "permissions" to Permissions, "data" to Data, "about" to About, "changelog" to Changelog, "features" to Features, "updates" to Updates,
             )
         }
@@ -126,6 +132,8 @@ sealed interface Page {
         fun fromKey(key: String): Page? = when {
             key.startsWith("package:") -> Package(key.removePrefix("package:"))
             key.startsWith("gone:") -> Package(key.removePrefix("gone:"), gone = true)
+            key == "history" -> History()
+            key.startsWith("history:") -> History(key.removePrefix("history:"))
             key.startsWith("suggest:") -> Suggest(key.removePrefix("suggest:"))
             key in listOf("change", "one-code") && Changes.current.value == null -> null
             // Android may have ended the app since: the draft went with it.
@@ -283,13 +291,13 @@ private fun App(requested: String?, onHandled: () -> Unit) {
                             null -> MedicinesScreen { if (it == Page.Scan) scan() else open(it) }
                             // A page that's animating out may still call back (what it showed just went away): it only
                             // closes itself while it's still on top.
-                            Page.Scan -> ScanScreen(onClose = { if (stack.lastOrNull() == Page.Scan) pop() }, onForm = { open(Page.Form) })
+                            Page.Scan -> ScanScreen(onClose = { if (stack.lastOrNull() == Page.Scan) pop() }, onForm = { open(Page.Form) }, onUsed = ::home)
                             Page.Form -> FormScreen(
                                 // Back to the camera, or to the page it was opened from.
                                 onClose = { if (stack.lastOrNull() == Page.Form) pop() },
                                 onSaved = { id ->
                                     if (stack.getOrNull(stack.lastIndex - 1) is Page.Package) pop()
-                                    else { home(); open(Page.Package(id)) }
+                                    else { home(); if (id.isNotEmpty()) open(Page.Package(id)) }
                                 },
                                 open = ::open,
                             )
@@ -302,6 +310,8 @@ private fun App(requested: String?, onHandled: () -> Unit) {
                                 if (stack.lastOrNull() == Page.OneCode) pop()
                             })
                             is Page.Package -> PackageScreen(page.id, page.gone, { if (stack.lastOrNull() == page) pop() }, ::open)
+                            is Page.History -> HistoryScreen(page.id, if (page.id == null) null else ({ if (stack.lastOrNull() == page) pop() }), ::home)
+                            Page.Stats -> StatsScreen(::home)
                             Page.Settings -> SettingsScreen(::pop, ::open)
                             Page.Account -> AccountScreen(::pop, ::open)
                             Page.Username -> UsernameScreen({ if (stack.lastOrNull() == Page.Username) pop() }, ::open)
@@ -324,22 +334,27 @@ private fun App(requested: String?, onHandled: () -> Unit) {
             }
         }
     }
-    // app-common's dock, the same in every app: Medicines on the left, Settings on the right,
+    // app-common's dock, the same in every app: Medicines on the left, My stats, Settings on the right,
     // and the round button that scans. It shows on the first page
     // and on Settings; the pages opened from them have a back arrow instead.
-    val onSettings = stack.lastOrNull() == Page.Settings
+    // History and My stats are in between.
+    val tab = when (stack.lastOrNull()) { null -> 0; Page.History() -> 1; Page.Stats -> 2; Page.Settings -> 3; else -> -1 }
+    // While it slides away under another page, the tab it was on stays lit.
+    var lastTab by remember { mutableIntStateOf(maxOf(tab, 0)) }
+    SideEffect { if (tab >= 0) lastTab = tab }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(
-            visible = stack.isEmpty() || onSettings,
+            visible = tab >= 0,
             enter = slideInVertically(spatialSpring()) { it } + fadeIn(effectsSpring()),
             exit = slideOutVertically(spatialSpring()) { it } + fadeOut(effectsSpring()),
         ) {
             AppDock(
                 home = DockTab("Medicines", R.drawable.ic_medication),
                 settings = DockTab("Settings", R.drawable.ic_settings),
-                selected = if (onSettings) 1 else 0,
+                selected = lastTab,
+                middle = listOf(DockTab("History", R.drawable.ic_history), DockTab("My stats", R.drawable.ic_insights)),
                 onSelect = { i ->
-                    if (i == 0) home() else if (!onSettings) { home(); open(Page.Settings) }
+                    if (i == 0) home() else if (i != tab) { home(); open(when (i) { 1 -> Page.History(); 2 -> Page.Stats; else -> Page.Settings }) }
                 },
                 actions = { DockButton(R.drawable.ic_qr_code_scanner, "Scan a package", ::scan) },
             )

@@ -214,18 +214,30 @@ fun DataScreen(onBack: () -> Unit, open: (Page) -> Unit) {
     val count = Meds.packages.collectAsStateWithLifecycle().value.orEmpty().size
     val signedIn = Account.user.collectAsStateWithLifecycle().value != null
     val last by Prefs.lastBackup.collectAsStateWithLifecycle()
+    val kept = remember { Meds.dao.everything() }.collectAsStateWithLifecycle(emptyList()).value.count { it.gone > 0 }
     var asking by rememberSaveable { mutableStateOf(false) }
+    var forgetting by rememberSaveable { mutableStateOf(false) }
     SettingsPage("Your data", onBack, snackbar) {
         SettingsGroup(null) {
             tile { SettingRow(R.drawable.ic_smartphone, "On this phone", "${packages(count)}, with their pictures and history") }
             tile { SettingRow(R.drawable.ic_backup, "Backup", if (signedIn) backupStatus(context, last) else "Off: without this phone, your packages are gone", onClick = { open(Page.Backup) }) }
-            if (count > 0) tile { SettingRow(R.drawable.ic_delete, "Delete everything…", "All packages, pictures and history on this phone", onClick = { asking = true }) }
+            if (kept > 0) tile { SettingRow(R.drawable.ic_insights, "Delete the history of discarded ones…", "${packages(kept)} that you no longer have, kept for My stats", onClick = { forgetting = true }) }
+            if (count + kept > 0) tile { SettingRow(R.drawable.ic_delete, "Delete everything…", "All packages, pictures and history on this phone", onClick = { asking = true }) }
         }
+    }
+    if (forgetting) {
+        LaunchedEffect(Unit) { Haptics.play(context, Haptic.WARNING) }
+        WideAlertDialog(
+            { forgetting = false }, "Delete this history?",
+            text = { Text("What you used of ${packages(kept)} you discarded goes from My stats${if (signedIn) ", and from your backup with the next one" else ""}. This can't be undone. What you have now stays, with its history.", style = MaterialTheme.typography.bodyLarge) },
+            confirm = { Button(colors = discardColours(), onClick = tapped { forgetting = false; scope.launch { Meds.forgetDiscarded(); Haptics.play(context, Haptic.REJECT); snackbar.showSnackbar("That history is deleted") } }) { Text("Delete") } },
+            dismiss = { FilledTonalButton(onClick = tapped { forgetting = false }) { Text("Cancel") } },
+        )
     }
     if (asking) {
         LaunchedEffect(Unit) { Haptics.play(context, Haptic.WARNING) }
         WideAlertDialog(
-            { asking = false }, "Delete everything?", text = { Text((if (count == 1) "Your package, with its picture and history." else "All $count packages, with their pictures and history.") +
+            { asking = false }, "Delete everything?", text = { Text((if (count == 1) "Your package, with its picture and history." else if (count == 0) "The history of what you discarded." else "All $count packages, with their pictures and history.") +
                 (if (signedIn) " Your backup keeps what it has: delete that on the Backup page." else " This can't be undone."), style = MaterialTheme.typography.bodyLarge) },
             confirm = { TextButton(onClick = tapped { asking = false; scope.launch { Meds.deleteAll(); Haptics.play(context, Haptic.REJECT); snackbar.showSnackbar("Everything is deleted") } }) { Text("Delete") } },
             dismiss = { TextButton(onClick = tapped { asking = false }) { Text("Cancel") } },

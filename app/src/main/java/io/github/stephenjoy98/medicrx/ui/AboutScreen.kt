@@ -72,8 +72,12 @@ import io.github.stephenjoy98.common.about.*
 /** Everything MedicRx currently does. Keep this in step with every release (see CLAUDE.md). */
 private val FEATURES = listOf(
     R.drawable.ic_qr_code_scanner to "Scans a package: the barcode says what it is, then the camera reads the DIN, the lot and expiry date, and the count, one at a time, with a green, yellow or red box on the words; a misread lot is corrected with a tap",
+    R.drawable.ic_add to "Adds several boxes of a product in one go: each box's lot and expiry date is read, and the one that expires sooner is marked",
     R.drawable.ic_event_busy to "Sorts by expiry date, name or date added, and marks what has expired or expires soon; a date it can't be sure of is left for you to pick",
-    R.drawable.ic_inventory_2 to "Counts what's left: swipe a card to note what you used and when, put the count right, and see when a package runs low",
+    R.drawable.ic_inventory_2 to "Counts what's left: scan a box or swipe a card to note what you used and when, put the count right, and see when a package runs low",
+    R.drawable.ic_history to "History: everything you used, by day; correct a time or take it back",
+    R.drawable.ic_timer to "Asks before you use something sooner than your box says, or right after another medicine with the same ingredient; only for what you set yourself",
+    R.drawable.ic_insights to "My stats: what you used and how often, and for pods, sensors, vials and pens a timeline and how long each one lasts, by lot too, even after you discard the package",
     R.drawable.ic_notifications to "Reminds you 30, 60 or 90 days before a package expires, once it has expired, and when it's time for a refill, at the time you choose",
     R.drawable.ic_rule to "Shows everything it found, and where from, for you to check before anything is saved; what needs a look is yellow",
     R.drawable.ic_center_focus_weak to "Reads lots and dates stamped in dots or pressed into the box with a reader made for them, on your phone",
@@ -81,7 +85,7 @@ private val FEATURES = listOf(
     R.drawable.ic_group to "Fills in products other people have checked, and shares what you check if you sign in: never dates or counts, and anonymously unless you choose otherwise",
     R.drawable.ic_alternate_email to "One username for all my apps, to put on what you share if you like; take it off, change it or delete it at any time",
     R.drawable.ic_autorenew to "Tells you when a product has a new name, box or version, and lets you suggest one",
-    R.drawable.ic_medication to "Keeps several packages of the same medicine apart, each with its own expiry date and count, in tablets, mL, vials, sensors, pods and more",
+    R.drawable.ic_medication to "Shows several packages of the same medicine on one card, added up, each with its own expiry date and count, in tablets, mL, vials, sensors, pods and more",
     R.drawable.ic_backup to "Backs up to your Google account if you sign in, automatically or by hand, and restores on a new phone; only you can see it",
     R.drawable.ic_language to "Writes dates as 2028-01-31, or one of five other ways you choose under Localization, the same in all my apps on this phone",
     R.drawable.ic_lock to "Keeps pharmacy labels private: their barcodes are never looked up, saved or sent",

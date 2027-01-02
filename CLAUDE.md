@@ -15,7 +15,7 @@ Material Round icons from app-common, M3 Expressive springs, haptics, the settin
   reminder; no model names in commits or code.
 - Package `io.github.stephenjoy98.medicrx`, single `app` module, APK `medicrx-X.Y.Z.apk`. Toolchain as the other apps, plus KSP
   2.2.21-2.0.5, Room 2.8.4, CameraX 1.5.3, ML Kit bundled models.
-- Version only in `gradle.properties` → `appVersion` (currently **0.7.1**), with a CHANGELOG entry.
+- Version only in `gradle.properties` → `appVersion` (currently **0.10.0**), with a CHANGELOG entry.
 - Signing: `app/signing/dev.keystore` (pkcs12, alias `dev`, password `medicrxdev`), debug and release. SHA-1
   `26:D9:78:36:7C:75:E9:C9:4B:F2:AA:84:60:A1:4E:C8:3C:B1:08:C0`, SHA-256
   `BF:F9:0F:94:73:6C:67:CE:EA:B1:A1:B4:E7:06:E4:A9:CB:F6:0F:02:CD:D8:99:6F:8C:56:90:01:23:F3:8B:A0`.
@@ -165,6 +165,19 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
   too"). GS1 (11) is when it was made, (30) how many, used only without a DIN. ML Kit can't see the hourglass and factory symbols, so
   `Layout.later` only ever asks about the later of two dates. `Readers.inverse` finds light codes on a dark box. A code's packing digit differs between a box and one
   out of it (`Codes.sameItem`): then the name is known, not the count. `tools/smoke/device.png` and `symbols.png` have made-up numbers.
+- **0.7.2** (user, 2027-01-01, screenshot of an insulin box: "5 pen, 3ml each"): `LabelText.packs`; what each holds (`Label.each`) goes in the notes, as
+  the database has no field for it. `tools/smoke/pens.png`. "Add backgrounds to these buttons" (user, same day, the calendar and clock of "How many did you use?"): `FilledTonalButton` and `Button`.
+- **0.8.0** (user, 2027-01-01 and 02): "Group multiple entries of the same product together. Add scan to use option", then "allow the user to scan all the barcodes just in case, If two of the
+  same products have different expiry dates", and "move the add use button to the bottom". Mockups `groups-and-scan-to-use-mockup.png` (`mock_groups.py`) and `several-boxes-mockup.png`
+  (`mock_several.py`), **approved** (2027-01-02). Mine: expired packages keep a card of their own, as they're to be discarded and mustn't count as stock. Add / Use had a tick instead
+  of the mockup's + and − until 0.9.0 (app-common db0472a, `icons`).
+- **0.9.0 My stats** (user, 2026-12-28 and 2027-01-02): mockup `stats-mockup.png` (`mock_stats.py`), **approved** (2027-01-02), including that a discarded package's history stays
+  when the switch is on (`MedPackage.gone`). Mine: the same switch when deleting one that was used, as an empty box isn't expired; a tile in Your data that deletes that history. Left out on
+  purpose: body map, insulin units, community figures, "ended early" (MedicRx doesn't know how long one should last).
+- **0.10.0 History and a question when it's too soon** (user, 2027-01-02: "a separate page for history … a guard of at least 6 hours with an option to override it or cancel the dosage"): mockup
+  `history-mockup.png` (`mock_history.py`), **approved** the same day. Health Canada's database has no dosing at all; openFDA has US labels as text, which differ from Canadian boxes (Tylenol: every 6 hours there,
+  4 to 6 here) and which it says not to rely on for care. So the time between two comes from the person's own box, confirmed by them: never fill it in from a database, and never suggest an amount. Mine, approved with it: the most
+  in 24 hours, and the same-ingredient question. Not as drawn: the scanner doesn't put green boxes round the directions.
 
 ## Gotchas
 
@@ -174,7 +187,7 @@ app-common's `docs/ROLLOUT.md`; every app's version is in `python3 -I app-common
 ## Working here
 
 - Android SDK in `/opt/android-sdk` (cmdline-tools, platform 36, build-tools 35 and 36); `local.properties` has `sdk.dir`.
-- No emulator locally: CI's suites (scan, boxes, stamps, medicines, app, backup, shared, together, names, camera) put pictures on `ci-screenshots`; look at them before saying it works.
+- No emulator locally: CI's suites (scan, boxes, several, stamps, medicines, stats, history, app, backup, shared, together, names, camera) put pictures on `ci-screenshots`; look at them before saying it works.
   `camera` has the only emulator with a camera. Boxes to "scan" are in `tools/smoke` (made by `make_boxes.py`); `seed.py` fills the database: keep it in step with the schema.
 - Chat updates start with a bar of 20 blocks in backticks (not 16, as older notes in other apps say), with times in the user's own
   time zone (user, 2026-12-28): app-common's CLAUDE.md, `TZ=America/Vancouver python3 -I app-common/tools/ci_progress.py`.
