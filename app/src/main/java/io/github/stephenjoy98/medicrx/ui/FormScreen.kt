@@ -235,7 +235,7 @@ fun FormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, open: (Page) -> U
                     end = if (ask) ({ TipIconButton(R.drawable.ic_check, "The lot is right", { Drafts.edit { copy(lotAsk = null) } }, kind = Haptic.CONFIRM) }) else null)
             })
             if (d.apart > 0 || d.most > 0) PressField(
-                "When it's too soon", listOfNotNull(hoursText(d.apart).takeIf { d.apart > 0 }?.let { "At least $it apart" }, "at most ${Amounts.show(d.most, d.unit)} in 24 hours".takeIf { d.most > 0 }).joinToString(", ").replaceFirstChar(Char::titlecase),
+                "When it's too soon", listOfNotNull(hoursText(d.apart).takeIf { d.apart > 0 }?.let { "$it apart" }, "${Amounts.show(d.most)} in 24 hours".takeIf { d.most > 0 }).joinToString(", "),
                 Modifier.fillMaxWidth(), R.drawable.ic_timer, R.drawable.ic_edit, note = if (d.directions.isNotEmpty() && d.apart > 0) "The box says “${d.directions}”" else "MedicRx asks before you note one sooner",
             ) { apart = true }
             Field("Notes", d.notes, { v -> Drafts.edit { copy(notes = v) } }, Modifier.fillMaxWidth(), hint = "Where it's kept, who it's for…", lines = 4)

@@ -876,14 +876,14 @@ suite_medicines() {
     shot 20f-swiped-expired 1
     tap text "Discard"
     expect "Discard this medication?"
-    tap text "Keep it"
+    tap text "Cancel"
     tap text "Ibuprofen Extra Strength"
     expect "Discard medication"
     expect "I used some" not
     shot 20g-expired 2
     tap text "Discard medication"
     shot 20h-discard 2
-    tap text "Keep it"
+    tap text "Cancel"
     # On the page, not in the dialog: Back pressed while the dialog is still closing would be lost (see suite_app).
     expect "Correct count"
     back
@@ -1136,7 +1136,7 @@ suite_history() {
     tap text "Check it"
     expect "Check it against the box"
     adb shell input swipe 540 1700 540 700 300
-    expect "At least 6 hours apart, at most 8 tablets in 24 hours"
+    expect "6 hours apart, 8 in 24 hours"
     shot 152-form 1
     tap text "Save"
     expect "At least 6 hours apart"
@@ -1168,7 +1168,7 @@ suite_history() {
 
     # Turned on by hand, and off again.
     seed history
-    tap text "Pain Relief"
+    tap_scrolling text "Pain Relief"
     expect "At least 6 hours apart"
     expect "checked by you"
     tap text "I used some"
@@ -1179,7 +1179,7 @@ suite_history() {
     shot 156-both-questions 1
     tap text "Cancel"
     back
-    tap text "Night Cold"
+    tap_scrolling text "Night Cold"
     expect "Ask when it's too soon"
     tap text "I used some"
     tap text "Save"
@@ -1369,8 +1369,13 @@ in_cloud() {
 
 # Notes whether the backup has $2 documents in $1.
 cloud_has() {
-    local n
-    n=$(in_cloud "$1")
+    local n try
+    # Backing up takes a moment; what's wrong stays wrong.
+    for try in 1 2 3 4 5; do
+        n=$(in_cloud "$1")
+        [ "$n" = "$2" ] && break
+        sleep 2
+    done
     if [ "$n" = "$2" ]; then note "ok: $n $1 in the backup"; else note "FAILED: ${n:-no answer} $1 in the backup, not $2"; FAILED=1; fi
 }
 
@@ -1425,6 +1430,8 @@ suite_backup() {
     expect "52"
     shot 68-package 2
     adb shell input swipe 540 1700 540 700 300
+    adb shell input swipe 540 1700 540 700 300
+    sleep 1
     expect "Used 24"
     shot 69-history 1
     adb shell "run-as $PKG sh -c 'cat files/pictures/seed1.jpg'" | cmp -s - tools/smoke/barcode.png && note "ok: the picture is back as it was" || { note "FAILED: the picture isn't as it was"; FAILED=1; }
@@ -1464,7 +1471,9 @@ suite_backup() {
     tap text "Delete"
     expect "Backup deleted"
     cloud_has packages 0
-    back
+    # By way of Your data, where this was opened from.
+    back; back
+    tap text "Test Person"
     tap text "Sign out"
     expect "Not signed in"
     shot 71-signed-out 2
