@@ -755,8 +755,10 @@ scan_to_use() {
     expect "71 of 100 tablets left"
     tap text "Save"
     expect "1 tablet of Vitamin D used"
-    # Below the open card of five.
+    # At the end of the list, below the open card of five: more than one screen down.
     adb shell input swipe 540 1700 540 700 500
+    adb shell input swipe 540 1700 540 700 500
+    sleep 1
     expect "70 of 100 tablets"
 }
 
@@ -1087,8 +1089,7 @@ suite_stats() {
     # Off: the vials go with their history.
     tap desc "Medicines"
     tap text "All · 11"
-    adb shell input swipe 540 1700 540 700 500
-    tap text "Example Vial"
+    tap_scrolling text "Example Vial"
     tap desc "More"
     tap text "Delete"
     tap text "Keep it in My stats"
